@@ -293,8 +293,8 @@ cache by default. Reuse the maintained LRU component with standard hashing.
 
 Reject cycles and missing nodes while decoding persisted Unicode sequences.
 Preserve repeated shared subtrees, UTF-16 code-unit extraction and valid deep
-graphs. Add a checked sequence walker; retain the existing Vec API with bounded
-failure for malformed graphs. Keep name and metadata errors fallible.
+networks. Add a checked sequence walker; retain the existing Vec API with bounded
+failure for malformed networks. Keep name and metadata errors fallible.
 
 Format deep link structures with explicit source-spine frames and one output
 buffer. Preserve reference order, names, cycle handling and generic-store
