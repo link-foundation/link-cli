@@ -259,8 +259,7 @@ impl Migrations {
         storage.begin()?;
         let operation = (|| {
             let processor = QueryProcessor::new(cli.trace);
-            for index in current..target {
-                let definition = &self.definitions[index];
+            for definition in self.definitions.iter().take(target).skip(current) {
                 let before = capture(storage)?;
                 processor
                     .process_query(storage, &definition.up)

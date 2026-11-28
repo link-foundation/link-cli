@@ -739,6 +739,7 @@
           "js/server/src/link-storage-doublets.js",
           "js/server/src/indexed-links.js",
           "js/server/src/storage-lock*.js",
+          "js/server/src/windows-file-retry.js",
           "js/server/src/open-file.js",
           "js/server/src/doublets-storage.js",
           "js/server/src/unit-store*.js"
@@ -752,7 +753,7 @@
           "js/server/test/unit-store*.test.mjs",
           "js/server/test/differential/doublets-storage.test.mjs"
         ],
-        "fingerprint": "ef7d189ca60c4045"
+        "fingerprint": "182bfd8d832ff579"
       },
       "parityExceptions": [
         {
@@ -769,6 +770,13 @@
           },
           "reason": "C#-only: the reflection-based LinksFacadeDisposer now also releases a transitions journal field (FileTransitionLog); Rust drops it and JavaScript closes it explicitly, so they need no change",
           "ref": "https://github.com/link-foundation/link-cli/issues/195"
+        },
+        {
+          "fingerprints": {
+            "javascript": "182bfd8d832ff579"
+          },
+          "reason": "The JavaScript CLI replaces its text store through libuv, which reported a Windows sharing error in CI. Rust and C# use mapped main stores in their CLI paths.",
+          "ref": "https://github.com/link-foundation/link-cli/pull/212"
         }
       ]
     },
@@ -1014,7 +1022,7 @@
         "tests": [
           "rust/tests/cli_migrations_tests.rs"
         ],
-        "fingerprint": "d45458271610d0f7"
+        "fingerprint": "305e992cc207a42a"
       },
       "javascript": {
         "status": "implemented",
@@ -1061,20 +1069,22 @@
         "status": "implemented",
         "scope": "flock needs Deno, Bun or Node.js 26 or later (node:ffi). On older Node.js the default lock is the pid lock, and an explicit --lock flock fails.",
         "sources": [
-          "js/server/src/store-lock.js"
+          "js/server/src/store-lock.js",
+          "js/server/src/windows-file-retry.js"
         ],
         "tests": [
           "js/server/test/store-lock.test.mjs",
           "js/server/test/main-store-lock.test.mjs"
         ],
-        "fingerprint": "fe937e5bfc9389fa"
+        "fingerprint": "9c5d12afd9185fc1"
       },
       "parityExceptions": [
         {
           "fingerprints": {
-            "csharp": "49484bbc5604aaac"
+            "csharp": "49484bbc5604aaac",
+            "javascript": "9c5d12afd9185fc1"
           },
-          "reason": "C# uses its CLI lock helper to enforce migration admission. Rust and JavaScript implement the same exclusive lock admission in their CLI entry points.",
+          "reason": "C# implements exclusive migration admission in its CLI lock helper, while Rust and JavaScript do so in their CLI entry points. JavaScript shares its existing Windows cleanup retry with text-store replacement without changing the lock protocol.",
           "ref": "https://github.com/link-foundation/link-cli/pull/212"
         }
       ]

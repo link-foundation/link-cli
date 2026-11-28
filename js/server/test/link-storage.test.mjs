@@ -9,6 +9,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  renameSync,
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
@@ -16,6 +17,7 @@ import { formatErrorReport } from '../src/error-report.js';
 import { link } from '../src/link.js';
 import { LinkStorage, NO_REVISION, sameRevision, storageRevision } from '../src/link-storage.js';
 import { FileLock, lockBackend, LockMode } from '../src/storage-lock.js';
+import { retryWindowsFileOperation } from '../src/windows-file-retry.js';
 import {
   capture,
   literally,
@@ -32,6 +34,27 @@ function database(text) {
   writeFileSync(path, text);
   return path;
 }
+
+it('retries an atomic replacement after a Windows sharing error', () => {
+  const path = database('(1 1 1)\n');
+  const staged = `${path}.saving`;
+  const next = '(1 1 1)\n(2 2 2)\n';
+  writeFileSync(staged, next);
+  let attempts = 0;
+  retryWindowsFileOperation(
+    () => {
+      if (++attempts === 1) {
+        throw Object.assign(new Error('database file still open'), { code: 'EPERM' });
+      }
+      renameSync(staged, path);
+    },
+    undefined,
+    'win32',
+  );
+  assert.equal(attempts, 2);
+  assert.equal(readFileSync(path, 'utf8'), next);
+  assert.equal(existsSync(staged), false);
+});
 
 describe('LinkStorage basics', () => {
   it('creates, updates, deletes, searches and gets or creates links', () => {

@@ -59,6 +59,7 @@ import { InvalidFormatError, LockError } from './errors.js';
 import { rustTrim } from './query-parser.js';
 import { FileLock, lockBackend, lockFilePath, LockMode, uniqueToken } from './storage-lock.js';
 import { ioError } from './transactions-storage.js';
+import { retryWindowsFileOperation } from './windows-file-retry.js';
 
 /** How long a waiter waits by default, in milliseconds. */
 export const DEFAULT_LOCK_TIMEOUT_MS = 30000;
@@ -342,7 +343,6 @@ export class LockOwner {
  */
 const UNOWNED_GRACE_MS = 10000;
 const OWNER_FILE = 'owner';
-const windowsCleanupWait = new Int32Array(new SharedArrayBuffer(4));
 
 /** `<db>.lock.d`. */
 export const lockDirPath = (store) => `${store}.lock.d`;
@@ -449,24 +449,14 @@ function removePidDirectory(dir, trace) {
 
 // A short synchronous wait preserves the release()/Symbol.dispose contract.
 // Other processes can close their owner handles while the holder waits.
-export function retryPidCleanup(cleanup, trace, platform = process.platform) {
-  let delay = 5;
-  for (;;) {
-    try {
-      return cleanup();
-    } catch (error) {
+export function retryPidCleanup(cleanup, trace, platform) {
+  return retryWindowsFileOperation(
+    cleanup,
+    (error) => {
       trace?.write(`[TRACE] PID-lock cleanup: ${error.code} ${error.message}\n`);
-      if (
-        platform !== 'win32' ||
-        delay > 40 ||
-        !['EACCES', 'EBUSY', 'EPERM'].includes(error.code)
-      ) {
-        throw error;
-      }
-      Atomics.wait(windowsCleanupWait, 0, 0, delay);
-      delay *= 2;
-    }
-  }
+    },
+    platform,
+  );
 }
 
 /**
