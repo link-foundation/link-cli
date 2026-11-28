@@ -71,7 +71,7 @@ public sealed class CliStoreLocks
     /// <paramref name="exitCode"/>: after <c>--lock-status</c>, an invalid
     /// option, or a store that stayed locked.
     /// </summary>
-    public StoreLock? Acquire(ParseResult parsed, IReadOnlyList<string> stores, bool readOnly, bool trace, out int? exitCode)
+    public StoreLock? Acquire(ParseResult parsed, IReadOnlyList<string> stores, bool readOnly, bool trace, out int? exitCode, Func<bool>? needsRecovery = null)
     {
         ArgumentNullException.ThrowIfNull(parsed);
         StoreLockOptions options;
@@ -96,7 +96,18 @@ public sealed class CliStoreLocks
         try
         {
             exitCode = null;
-            return StoreLock.Acquire(ordered, readOnly ? LockMode.Shared : LockMode.Exclusive, options);
+            var held = StoreLock.Acquire(ordered, readOnly ? LockMode.Shared : LockMode.Exclusive, options);
+            if (needsRecovery?.Invoke() != true) return held;
+            if (options.Kind == StoreLockKind.None)
+            {
+                held.Dispose();
+                Console.Error.WriteLine("Migrations require a store lock.");
+                exitCode = 1;
+                return null;
+            }
+            if (!readOnly) return held;
+            held.Dispose();
+            return StoreLock.Acquire(ordered, LockMode.Exclusive, options);
         }
         catch (StoreLockedException error)
         {

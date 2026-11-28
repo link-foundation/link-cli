@@ -18,7 +18,7 @@ internal static class ProbeProgram
             if (args is ["async-worker-pool", "scheduling-control"]) return AsyncWorkerPool(schedulingControl: true);
             if (args is ["mapping-quota", var mappingDirectory]) return MappedGrowthTests.QuotaChild(mappingDirectory);
             if (args is ["deep-structure", var structureDirectory]) return StructureDepthTests.Child(structureDirectory);
-            if (args is ["unicode-cycle", var unicodeOperation, var unicodeDirectory]) return UnicodeGraphCycleTests.Child(unicodeOperation, unicodeDirectory);
+            if (args is ["unicode-cycle", var unicodeOperation, var unicodeDirectory]) return UnicodeNetworkCycleTests.Child(unicodeOperation, unicodeDirectory);
             if (args is ["group-exit", var groupPath, var groupPoint, var delta]) return EngineGroupExitTests.Child(groupPath, groupPoint, bool.Parse(delta));
             if (args is ["group-exit", var encodedPath, var encodedPoint, var physicalDelta, var encoding, var structure])
                 return EngineGroupExitTests.Child(encodedPath, encodedPoint, bool.Parse(physicalDelta),

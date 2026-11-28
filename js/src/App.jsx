@@ -12,7 +12,7 @@ import {
   SquareTerminal,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { buildGraph } from './linkGraph.js';
+import { buildLinksNetwork } from './linksNetwork.js';
 
 const DOUBLETS_WEB_VERSION = '0.1.2';
 
@@ -270,7 +270,7 @@ function App() {
           <div className="panelHeader">
             <div>
               <p className="eyebrow">Links data storage</p>
-              <h2>Graph</h2>
+              <h2>Links network</h2>
             </div>
             <div className="counterStack">
               <Metric value={stats.links} label="links" />
@@ -278,7 +278,7 @@ function App() {
               <Metric value={stats.named} label="named" />
             </div>
           </div>
-          <LinkGraph links={links} />
+          <LinksNetwork links={links} />
         </div>
       </section>
 
@@ -370,28 +370,33 @@ function StatusRow({ icon: Icon, label, value }) {
   );
 }
 
-function LinkGraph({ links }) {
-  const graph = useMemo(() => buildGraph(links), [links]);
+function LinksNetwork({ links }) {
+  const network = useMemo(() => buildLinksNetwork(links), [links]);
 
-  if (graph.nodes.length === 0) {
+  if (network.nodes.length === 0) {
     return (
-      <div className="emptyGraph">
+      <div className="emptyNetwork">
         <Database size={32} />
       </div>
     );
   }
 
   return (
-    <svg className="graphCanvas" viewBox="0 0 760 420" role="img" aria-label="Current links graph">
+    <svg
+      className="networkCanvas"
+      viewBox="0 0 760 420"
+      role="img"
+      aria-label="Current links network"
+    >
       <defs>
         <marker id="arrowTarget" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
           <path d="M0,0 L8,4 L0,8 Z" className="edgeArrow" />
         </marker>
       </defs>
-      <rect x="0" y="0" width="760" height="420" rx="8" className="graphBackground" />
-      {graph.edges.map((edge) => {
+      <rect x="0" y="0" width="760" height="420" rx="8" className="networkBackground" />
+      {network.edges.map((edge) => {
         if (edge.self) {
-          const node = graph.points.get(edge.from);
+          const node = network.points.get(edge.from);
           return (
             <circle
               key={edge.key}
@@ -403,8 +408,8 @@ function LinkGraph({ links }) {
             />
           );
         }
-        const from = graph.points.get(edge.from);
-        const to = graph.points.get(edge.to);
+        const from = network.points.get(edge.from);
+        const to = network.points.get(edge.to);
         return (
           <line
             key={edge.key}
@@ -417,7 +422,7 @@ function LinkGraph({ links }) {
           />
         );
       })}
-      {graph.nodes.map((node) => (
+      {network.nodes.map((node) => (
         <g key={node.id} transform={`translate(${node.x} ${node.y})`}>
           <circle className={node.named ? 'node named' : 'node'} r="28" />
           <text className="nodeLabel" y="-2">

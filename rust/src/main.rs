@@ -3,6 +3,7 @@
 //! This is the Rust implementation of the link-cli tool, providing
 //! similar functionality to the C# version.
 
+mod cli_migrations;
 mod cli_transaction;
 
 use anyhow::{anyhow, bail, Result};
@@ -13,7 +14,7 @@ use link_cli::protocol::{
     export_store_file, import_store_file, AcceptedProtocols, BinaryLinoOptions, BinaryLinoProtocol,
     LinksClient, LinksServer, LinksSessions, LinoProtocol, ServerOptions, TextLinoProtocol,
 };
-use link_cli::store_lock::{self, StoreLock, StoreLockOptions};
+use link_cli::store_lock::{self, StoreLock, StoreLockKind, StoreLockOptions};
 use link_cli::{
     make_triggers_database_filename, open_transitions_journal, CommitMode,
     FileTransactionsDecorator, FileTransitionLog, FileVersionControlDecorator, LinkError,
@@ -43,6 +44,9 @@ fn main() -> Result<()> {
     if cli.serve.is_some() && cli.connect.is_some() {
         bail!("--serve and --connect cannot be used together.");
     }
+    if cli_migrations::requested(&cli) && (cli.forward.is_some() || cli.connect.is_some()) {
+        bail!("Migration options apply to local stores.");
+    }
     if cli.trace {
         ipc::set_trace(true);
     }
@@ -56,9 +60,6 @@ fn main() -> Result<()> {
         return run_client(&cli, address);
     }
 
-    let vc_requested = cli.vc_requested();
-    let transactions_requested = cli.transactions_requested();
-
     let commit_mode = parse_commit_mode(cli.commit_mode.as_deref())?;
     let retention_policy = parse_retention(cli.retention.as_deref())?;
     let lock_options = StoreLockOptions {
@@ -71,12 +72,25 @@ fn main() -> Result<()> {
         return Ok(());
     }
     // Held until the stores are saved: the whole read-modify-write (#194).
-    let _lock = StoreLock::acquire(&stores, lock_mode(&cli), &lock_options)?;
-
-    if vc_requested {
-        run_with_vc(&cli, commit_mode, retention_policy)
-    } else if transactions_requested {
-        run_with_transactions(&cli, commit_mode, retention_policy)
+    let mode = lock_mode(&cli);
+    let mut lock = StoreLock::acquire(&stores, mode, &lock_options)?;
+    if mode == LockMode::Shared && cli_migrations::enabled(&cli) {
+        drop(lock);
+        lock = StoreLock::acquire(&stores, LockMode::Exclusive, &lock_options)?;
+    }
+    let _lock = lock;
+    if cli_migrations::enabled(&cli) && lock_options.kind == StoreLockKind::None {
+        bail!("Migrations require a store lock.");
+    }
+    let migrations = cli_migrations::Migrations::load(&cli)?;
+    let versioned = cli.vc_requested()
+        || (migrations.is_some()
+            && FileVersionControlDecorator::make_version_control_database_filename(&cli.db)
+                .exists());
+    if versioned {
+        run_with_vc(&cli, commit_mode, retention_policy, migrations.as_ref())
+    } else if cli.transactions_requested() || migrations.is_some() {
+        run_with_transactions(&cli, commit_mode, retention_policy, migrations.as_ref())
     } else {
         run_bare(&cli)
     }
@@ -114,7 +128,8 @@ fn lock_mode(cli: &Cli) -> LockMode {
         && cli.serve.is_none()
         && cli.grant_token.is_none()
         && cli.revoke_token.is_none()
-        && !cli.transactions_requested();
+        && !cli.transactions_requested()
+        && !cli_migrations::enabled(cli);
     if read_only {
         LockMode::Shared
     } else {
@@ -404,6 +419,7 @@ fn run_with_transactions(
     cli: &Cli,
     commit_mode: CommitMode,
     retention_policy: LogRetentionPolicy,
+    migrations: Option<&cli_migrations::Migrations>,
 ) -> Result<()> {
     let data_links = open_named_storage(&cli.db, cli)?;
     let log_links = open_journal(cli)?;
@@ -415,6 +431,11 @@ fn run_with_transactions(
         cli.trace,
     )?;
 
+    if let Some(migrations) = migrations {
+        if migrations.run(cli, &mut tx)? {
+            return Ok(());
+        }
+    }
     if cli.show_log {
         for transition in tx.log() {
             println!(
@@ -442,6 +463,7 @@ fn run_with_vc(
     cli: &Cli,
     commit_mode: CommitMode,
     retention_policy: LogRetentionPolicy,
+    migrations: Option<&cli_migrations::Migrations>,
 ) -> Result<()> {
     let data_links = open_named_storage(&cli.db, cli)?;
     let log_links = open_journal(cli)?;
@@ -462,6 +484,11 @@ fn run_with_vc(
     let vc_links = open_named_storage(&vc_path, cli)?;
     let mut vc = FileVersionControlDecorator::new(tx, vc_links, cli.trace)?;
 
+    if let Some(migrations) = migrations {
+        if migrations.run(cli, &mut vc)? {
+            return Ok(());
+        }
+    }
     // 1) --checkout (resolves seq or tag).
     if let Some(checkout_point) = cli.checkout.as_deref() {
         let seq = resolve_sequence(&vc, checkout_point)

@@ -124,7 +124,7 @@ const features = [
     title: 'Unicode strings stored as link sequences',
     csharp: impl(
       p(C, ['UnicodeStringStorage.cs', 'CheckedUnicodeSequenceWalker.cs']),
-      p(CT, ['UnicodeStringStorageTests.cs', 'UnicodeGraph*.cs']),
+      p(CT, ['UnicodeStringStorageTests.cs', 'UnicodeNetwork*.cs']),
     ),
     rust: impl(p(R, ['unicode_string_storage.rs', 'sequences/**']), p(RT, ['unicode_*_tests.rs'])),
     javascript: viaWasm,
@@ -388,7 +388,7 @@ const features = [
       status: 'delegated',
       to: 'rust',
       via: ['js/src/**', 'rust/wasm/src/lib.rs'],
-      tests: ['js/test/linkGraph.test.mjs', 'rust/wasm/tests/web.rs'],
+      tests: ['js/test/linksNetwork.test.mjs', 'rust/wasm/tests/web.rs'],
     },
   },
   {

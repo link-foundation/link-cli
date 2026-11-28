@@ -425,6 +425,7 @@ dependencies = [
  "lru",
  "regex-lite",
  "rpds",
+ "serde",
  "serde_json",
  "sha2",
  "thiserror",

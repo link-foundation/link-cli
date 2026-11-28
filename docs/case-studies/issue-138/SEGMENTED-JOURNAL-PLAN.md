@@ -35,7 +35,7 @@ separate explicit history cost. Preserve all those existing choices and bytes.
 - [x] Exercise the actual engine, physical files and independent-runtime writers.
       Verify following edits, Unicode and owned snapshots, stale groups,
       missing/corrupt chunks, optional SQL and finite admission before I/O.
-- [ ] Extend reclamation deliberately for the new reference graph. Existing
+- [ ] Extend reclamation deliberately for the new network of references. Existing
       blob reclamation must reject an unsupported manifest, without deleting
       referenced chunks. Reader epochs and exact-generation deletion remain
       necessary if chunk deletion is selected.

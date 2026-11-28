@@ -1,4 +1,4 @@
-# Unicode sequence graph integrity
+# Unicode sequence network integrity
 
 Requirement mapping: R1/R7/R8/R12. A bounded one-node native probe did not
 terminate normally; it was stopped under a two-second CPU/256 MiB address-space

@@ -17,6 +17,9 @@ The CLI csproj only contains `Program.cs` plus the `System.CommandLine`
 wiring; every reusable type lives in the library project so external apps
 can recreate or extend the CLI without re-implementing any of the internals.
 
+Use the CLI's [versioned migrations](../docs/MIGRATIONS.md) to deploy and
+roll back changes to a local links network.
+
 ## Install
 
 ```bash
@@ -403,7 +406,7 @@ return for shutdown to complete. Calls from active background callbacks (includi
 checkpoint work and failed checkpoints remain recoverable from committed journal
 records on reopen. Shutdown does not dispose the borrowed stores.
 
-When you own an entire facade graph, `LinksFacadeDisposer.Dispose(outermost)`
+When you own an entire set of connected facades, `LinksFacadeDisposer.Dispose(outermost)`
 releases borrowers before their dependencies. It joins transaction workers and
 finishes version transactions while their stores remain available.
 Nested cleanup shares cycle/duplicate detection and retains references detached
@@ -414,7 +417,7 @@ continues to leave its borrowed stores with the caller.
 If version-transaction rollback fails during undo or persistence, the version
 facade retains that transaction and rejects branch, tag, checkout and new
 transaction operations. Retry the same transaction rollback or owner disposal;
-only a terminal transaction releases admission. A whole-graph cleanup failure
+only a terminal transaction releases admission. A facade cleanup failure
 therefore leaves the stores available for the same retry.
 
 A commit can report a checkpoint error after the journal decision is durable.

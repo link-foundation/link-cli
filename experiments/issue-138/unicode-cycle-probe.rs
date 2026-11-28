@@ -1,4 +1,4 @@
-// Run in a child with finite memory/CPU/wall limits; malformed graph has one node.
+// Run in a child with finite memory/CPU/wall limits; malformed network has one node.
 use link_cli::{LinkStorage, UnicodeStringStorage};
 
 fn main() {
@@ -10,7 +10,7 @@ fn main() {
     storage.links_mut().update(root, root, root).unwrap();
     let sequence = storage.links_mut().get_or_create(root, sequence_type);
     let string = storage.links_mut().get_or_create(string_type, sequence);
-    eprintln!("one-node cyclic Unicode graph prepared");
+    eprintln!("one-node cyclic Unicode network prepared");
     assert!(storage.get_string(string).is_err());
     eprintln!("cyclic Unicode string rejected without exhausting resources");
 }

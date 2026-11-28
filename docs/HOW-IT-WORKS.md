@@ -454,7 +454,7 @@ The WebAssembly workbench uses the Rust query processor in the browser.
    give the same results.
 4. The Rust query processor applies the LiNo query.
 5. The result returns formatted output and a structured `links` array.
-6. React renders the output and graph.
+6. React renders the output and links network.
 7. The app mirrors the snapshot into `doublets-web` `UnitedLinks`.
 
 Supported browser options are:

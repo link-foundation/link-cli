@@ -221,7 +221,7 @@ create an implicit version owner before mutation. Pre-commit write/callback/log
 errors undo through that owner; a failed undo keeps it for cleanup retry. After
 a commit attempt, cleanup resolves that attempt and finishes publication instead
 of undoing a possibly durable decision. Rust `commit`, `rollback` and `save`,
-and C# owner/graph disposal, retry this retained work. Existing/no-op allocation
+and C# owner and facade disposal, retry this retained work. Existing/no-op allocation
 and lookup do not create an owner or decision; C# asynchronous commits retain
 their selected queue policy. This adds the same version-owner bookkeeping as an
 explicit operation, without selecting a stronger inner checkpoint policy.

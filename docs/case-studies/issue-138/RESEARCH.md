@@ -25,7 +25,7 @@ committed pages immutable, synchronize new pages before publishing a checked
 root, and recover without opening a partially overwritten tree. This supplies
 a different physical strategy from SQLite's WAL and the existing in-place
 mapped store. It requires its own shared wire specification, torn-write and
-uncertain-sync tests, ownership, bounded graph validation, language parity and
+uncertain-sync tests, ownership, bounded network validation, language parity and
 explicit space/reclamation costs. It is a candidate, not an implemented guarantee
 or a claim of LMDB format compatibility. The native physical-storage criterion
 remains unfinished.
@@ -282,7 +282,7 @@ components instead of adding another platform package. No upstream code was
 copied. Payload limits do not claim to measure container or temporary memory.
 See [contracts, selected costs and limits](../../ENGINE-OBJECT-CACHE.md).
 
-## Checked Unicode graph traversal (2026-10-25)
+## Checked Unicode network traversal (2026-10-25)
 
 Audited the installed `Platform.Data.Doublets.Sequences` 0.6.5 source at
 `ed32cddd072df0dace57f02dfb537b0eb8e2bfa5`, including its Unlicense,
@@ -305,7 +305,7 @@ standard explicit stacks and hash sets, preserving symbol order and avoiding
 depth-dependent recursion. This adds O(depth) metadata; shared DAG expansion
 can still produce large output. Existing memoization, UTF-16 policies and stored
 bytes remain unchanged. See [contract and limits](../../UNICODE-SEQUENCE-INTEGRITY.md)
-and [execution plan](UNICODE-GRAPH-PLAN.md). No upstream implementation is copied.
+and [execution plan](UNICODE-NETWORK-PLAN.md). No upstream implementation is copied.
 
 ## Source-spine output and reference-order compatibility (2026-10-25)
 
@@ -413,7 +413,7 @@ staging comparison, including cached references. This reduces new payload
 writes for unchanged complete prefixes; staging reads, full replay and catalog
 growth remain explicit costs. Record counts, bytes and manifest length need
 independent finite bounds. The existing epoch collector must reject the new
-format until it can follow its complete reference graph safely. No source or
+format until it can follow its complete network of references safely. No source or
 format is copied. See [protocol](../../protocol/chunked-journal.md) and
 [execution plan](SEGMENTED-JOURNAL-PLAN.md).
 

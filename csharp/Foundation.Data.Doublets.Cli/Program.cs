@@ -224,6 +224,7 @@ var packedWidthsOption = new Option<bool>("--packed-widths")
 
 var graphql = new GraphqlCommand();
 var storeLocks = new CliStoreLocks();
+var migrationOptions = new CliMigrations();
 
 var tripletsOption = new Option<bool>("--triplets")
 {
@@ -263,6 +264,7 @@ var tokenOption = new Option<string?>("--token")
 
 var rootCommand = new RootCommand("LiNo CLI Tool for managing links data store");
 rootCommand.Options.Add(dbOption);
+migrationOptions.AddTo(rootCommand);
 rootCommand.Options.Add(queryOption);
 rootCommand.Arguments.Add(queryArgument);
 rootCommand.Options.Add(traceOption);
@@ -316,6 +318,7 @@ rootCommand.SetAction(
   parseResult =>
   {
       var db = parseResult.GetValue(dbOption)!;
+      var migration = migrationOptions.Read(parseResult, db);
       var queryOptionValue = parseResult.GetValue(queryOption) ?? "";
       var queryArgumentValue = parseResult.GetValue(queryArgument) ?? "";
       var trace = parseResult.GetValue(traceOption);
@@ -382,6 +385,12 @@ rootCommand.SetAction(
       if (serveEndpoints.Length > 0 && connectAddress is not null)
       {
           Console.Error.WriteLine("--serve and --connect cannot be used together.");
+          return 1;
+      }
+
+      if (migration.Requested && (forwardEndpoint is not null || connectAddress is not null))
+      {
+          Console.Error.WriteLine("Migration options apply to local stores.");
           return 1;
       }
 
@@ -456,11 +465,23 @@ rootCommand.SetAction(
       // readers take the lock alone too.
       var readOnly = !OperatingSystem.IsWindows() && File.Exists(db) && string.IsNullOrEmpty(queryOptionValue) && string.IsNullOrEmpty(queryArgumentValue)
         && inputPath is null && binaryInputPath is null && triggerCommandCount == 0 && serveEndpoints.Length == 0
-        && grantToken is null && revokeToken is null && !transactionsRequested;
+        && grantToken is null && revokeToken is null && !transactionsRequested && !migration.Enabled;
       var lockStores = CliStoreLocks.LockedStores(db, transactionsPathRaw, vcFile, triggersFile, tokensSource, permissionsSource);
       // Held until the stores are disposed: the whole read-modify-write (#194).
-      using var storeLock = storeLocks.Acquire(parseResult, lockStores, readOnly, trace, out var lockExit);
+      using var storeLock = storeLocks.Acquire(parseResult, lockStores, readOnly, trace, out var lockExit, () => migration.Enabled);
       if (lockExit is { } exitCode) return exitCode;
+      CliMigrations.Runner? migrations;
+      try
+      {
+          migrations = migration.Load(transactionsPathRaw, checkoutPoint is not null || branchName is not null || branchFrom.HasValue);
+      }
+      catch (Exception error) when (CliMigrations.IsMigrationError(error))
+      {
+          Console.Error.WriteLine($"Error: {error.Message}");
+          return 1;
+      }
+      vcRequested |= migrations is not null && File.Exists(VersionControlDecorator.MakeVersionControlDatabaseFilename(db));
+      transactionsRequested |= migrations is not null;
 
       // Each layer borrows its stores. Dispose wrappers before their stores,
       // including when construction of a later layer fails.
@@ -474,7 +495,7 @@ rootCommand.SetAction(
       var batchWrites = serveEndpoints.Length == 0 && grantToken is null && revokeToken is null
         && (inputPath is not null || binaryInputPath is not null || !string.IsNullOrWhiteSpace(queryOptionValue) || !string.IsNullOrWhiteSpace(queryArgumentValue));
       using var transactionsLinks = transitionsStore is not null
-        ? new TransactionsDecorator(baseLinks, transitionsStore, batchWrites ? RowUndoPolicy.WriteAheadImage : RowUndoPolicy.Observed, retentionPolicy, commitMode, trace)
+        ? new TransactionsDecorator(baseLinks, transitionsStore, batchWrites || migrations is not null ? RowUndoPolicy.WriteAheadImage : RowUndoPolicy.Observed, retentionPolicy, commitMode, trace)
         : null;
       if (transactionsLinks is not null) decoratedLinks = transactionsLinks;
 
@@ -486,6 +507,19 @@ rootCommand.SetAction(
         ? new VersionControlDecorator(transactionsLinks, vcBranchesStore, trace)
         : null;
       if (vcLinks is not null) decoratedLinks = vcLinks;
+      if (migrations is not null && transactionsLinks is not null)
+      {
+          try
+          {
+              Func<ITransaction<uint>> begin = vcLinks is null ? transactionsLinks.BeginTransaction : vcLinks.BeginTransaction;
+              if (migrations.Run(transactionsLinks, decoratedLinks, begin, trace)) return 0;
+          }
+          catch (Exception error) when (CliMigrations.IsMigrationError(error))
+          {
+              Console.Error.WriteLine($"Error: {error.Message}");
+              return 1;
+          }
+      }
 
       PersistentTransformationDecorator? persistentLinks = null;
       var defaultTriggersFile = PersistentTransformationDecorator.MakeTriggersDatabaseFilename(db);

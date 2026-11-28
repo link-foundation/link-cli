@@ -136,11 +136,11 @@ export async function generate(binding, options, seed) {
   }
 }
 
-function reachableFrom(graph, start) {
-  const seen = Array(graph.length).fill(false);
+function reachableFrom(dependencies, start) {
+  const seen = Array(dependencies.length).fill(false);
   const stack = [start];
   while (stack.length > 0)
-    for (const next of graph[stack.pop()])
+    for (const next of dependencies[stack.pop()])
       if (!seen[next]) {
         seen[next] = true;
         stack.push(next);
@@ -149,12 +149,12 @@ function reachableFrom(graph, start) {
 }
 
 /** One cycle, as the transactions on it, or undefined when acyclic. */
-function cycleIn(graph) {
-  const state = Array(graph.length).fill(0); // 0 unvisited, 1 on the path, 2 done
-  for (let root = 0; root < graph.length; root++) {
+function cycleIn(dependencies) {
+  const state = Array(dependencies.length).fill(0); // 0 unvisited, 1 on the path, 2 done
+  for (let root = 0; root < dependencies.length; root++) {
     if (state[root] !== 0) continue;
     const path = [root];
-    const iterators = [[...graph[root]].sort((a, b) => a - b).values()];
+    const iterators = [[...dependencies[root]].sort((a, b) => a - b).values()];
     state[root] = 1;
     while (iterators.length > 0) {
       const { value: next, done } = iterators.at(-1).next();
@@ -165,7 +165,7 @@ function cycleIn(graph) {
       else if (state[next] === 0) {
         state[next] = 1;
         path.push(next);
-        iterators.push([...graph[next]].sort((a, b) => a - b).values());
+        iterators.push([...dependencies[next]].sort((a, b) => a - b).values());
       }
     }
   }

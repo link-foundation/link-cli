@@ -6,7 +6,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 root = Path(__file__).resolve().parent
-progress = (root / "unicode-graph-validation.log").read_text()
+progress = (root / "unicode-network-validation.log").read_text()
 assert progress.endswith("Node, Bun and Deno actual-WASM conformance: passed\n"), (
     progress
 )
@@ -61,13 +61,13 @@ def coverage(name):
 
 
 result = {
-    "native": counts("unicode-graph-native-full.log"),
-    "wasm": counts("unicode-graph-wasm-full.log"),
-    "native_coverage": coverage("unicode-graph-native-coverage.json"),
-    "wasm_coverage": coverage("unicode-graph-wasm-coverage.json"),
+    "native": counts("unicode-network-native-full.log"),
+    "wasm": counts("unicode-network-wasm-full.log"),
+    "native_coverage": coverage("unicode-network-native-coverage.json"),
+    "wasm_coverage": coverage("unicode-network-wasm-coverage.json"),
 }
 for mode in ("Debug", "Release"):
-    log = (root / f"unicode-graph-csharp-{mode}-full.log").read_text()
+    log = (root / f"unicode-network-csharp-{mode}-full.log").read_text()
     match = re.search(
         r"Passed!\s+- Failed:\s+(\d+), Passed:\s+(\d+), Skipped:\s+(\d+), Total:\s+(\d+)",
         log,
@@ -105,7 +105,7 @@ for mode in ("Debug", "Release"):
         ],
     }
 for key, name in [("js", "js-full"), ("repository", "repository-tests")]:
-    log = (root / ("unicode-graph-" + name + ".log")).read_text()
+    log = (root / ("unicode-network-" + name + ".log")).read_text()
     result[key] = {
         field: int(re.search(r"(?:#|ℹ) " + field + r" (\d+)\b", log)[1])
         for field in ("tests", "pass", "fail", "skipped")

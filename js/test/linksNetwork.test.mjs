@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildGraph } from '../src/linkGraph.js';
+import { buildLinksNetwork } from '../src/linksNetwork.js';
 
-test('buildGraph reflects create, delete, and recreate snapshots without stale nodes', () => {
-  const created = buildGraph([
+test('buildLinksNetwork reflects create, delete, and recreate snapshots without stale nodes', () => {
+  const created = buildLinksNetwork([
     { id: 1, source: 1, target: 1, name: 'Type' },
     { id: 2, source: 1, target: 2, name: 'Child' },
   ]);
@@ -15,14 +15,14 @@ test('buildGraph reflects create, delete, and recreate snapshots without stale n
   assert.equal(created.points.get(1).label, 'Type');
   assert.equal(created.points.get(2).label, 'Child');
 
-  const deleted = buildGraph([{ id: 1, source: 1, target: 1, name: 'Type' }]);
+  const deleted = buildLinksNetwork([{ id: 1, source: 1, target: 1, name: 'Type' }]);
   assert.deepEqual(
     deleted.nodes.map((node) => node.id),
     [1],
   );
   assert.equal(deleted.edges.length, 2);
 
-  const recreated = buildGraph([
+  const recreated = buildLinksNetwork([
     { id: 1, source: 1, target: 1, name: 'Type' },
     { id: 2, source: 2, target: 2, name: 'Child' },
   ]);

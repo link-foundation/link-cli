@@ -1055,7 +1055,7 @@ etcd conformance pass.
 
 ## C# whole-facade dependency lifetimes
 
-Three initial runtime regressions fail because graph cleanup closes dependencies
+Three initial runtime regressions fail because facade disposal closes dependencies
 before their borrowers. That includes a real checkpoint still using its mapped
 data store and a borrower whose failed cleanup needs its dependency for retry.
 The bounded integration probe always stops after managed flush and before native
@@ -1064,7 +1064,7 @@ applied-marker writes, then awaits both actual worker and disposer.
 Cleanup now captures inner references before owner cleanup can detach them,
 disposes borrowers first and shares cycle/duplicate detection across synchronous
 nested calls. A borrower failure preserves dependencies for retry. Direct
-transaction disposal still borrows stores; the explicit whole-graph helper owns
+transaction disposal still borrows stores; the explicit facade disposal helper owns
 all reachable facades. Real version rollback, exclusive file reopening, cyclic
 references, detached fields, corrupt construction and idempotence pass.
 
@@ -1092,7 +1092,7 @@ succeeds after inner rollback fails. The version finally block drops admission
 despite pending undo, and owner Dispose drops the reference needed for retry.
 The fix retains that reference until inner rollback becomes terminal. Eight
 before/after undo and persistence phases exercise explicit rollback, owner
-disposal and whole-graph disposal. Every case verifies metadata/begin fencing,
+disposal and facade disposal. Every case verifies metadata/begin fencing,
 rejected commit, retry through the same entry point, exact baseline/head recovery,
 exclusive file reopening and a following committed/tagged transaction.
 
@@ -1420,7 +1420,7 @@ retry, retaining admission if sidecar publication then fails.
 C# has 96 new cases: 80 ordinary-owner cases cover four append/flush points,
 explicit/automatic owners, repeated failing cleanup, five write paths and
 before/after decision reread faults. Sixteen version cases cover transaction,
-owner, graph and rollback cleanup plus a second publication failure. Actual
+owner, facade and rollback cleanup plus a second publication failure. Actual
 mapped files are reopened, checked for exact rows/names/unique markers, changed
 again and reopened. Generic Rust has eleven shared test functions executing 88
 finite schedules, with distinct durable images and a following reopened edit.
@@ -1492,7 +1492,7 @@ by an earlier aborted checkout. Fresh exact-head CI is required after push.
 ## Automatic version ownership
 
 Before: all 32 C# cases and eleven Rust functions fail. Automatic writes have
-no facade transaction after an inner commit/publication error. C# owner/graph
+no facade transaction after an inner commit/publication error. C# owner and facade
 cleanup cannot publish the branch; Rust commit/rollback report no version owner,
 and save leaves head 2 instead of committed head 3. Complete behavioral before
 logs are retained; fixture and assertion corrections are excluded from baseline.
@@ -1505,7 +1505,7 @@ and finishes publication, without undoing a possibly durable commit. Existing an
 zero-address allocation and existing lookup remain no-ops. Explicit ownership and
 C# normal asynchronous checkpoint policy are preserved.
 
-C# covers eight persistence phases before/after errors with owner/graph cleanup,
+C# covers eight persistence phases before/after errors with owner and facade cleanup,
 repeated publication failure, five row/name write fences plus metadata fences,
 exact branch heads, checkout, actual mapped reopening and a following commit.
 Eighteen pre-commit controls cover callback/transition faults, automatic undo and
@@ -1763,7 +1763,7 @@ fenced. Async checkpoints cannot race movement replay.
 
 C#: 102 movement cases and two UTF-16 compatibility cases pass. The movement
 cases include 34 metadata failure schedules, twelve row/data/log fault
-schedules with repeated whole-graph cleanup, 18 real child exits (including two failed async checkpoints), 25 recovery scenarios, twelve
+schedules with repeated facade cleanup, 18 real child exits (including two failed async checkpoints), 25 recovery scenarios, twelve
 failed-constructor/retry cases and shared wire vectors. Rust: 34 metadata fault
 schedules and 25 recovery scenarios pass, with all shared contracts also running
 in actual WASM. Native Rust parents cover sixteen original real process exits
@@ -2674,10 +2674,10 @@ multi-catalog transactions and wider competitor requirements remain unfinished.
 The issue goal stays active and PR 139 stays draft; new code needs exact-head CI.
 
 
-## Unicode sequence graph integrity
+## Unicode sequence network integrity
 
-Reproduce with experiments/issue-138/validate-unicode-graph.sh and summarize-
-unicode-graph.py after the documented LLVM/wasm-bindgen tooling setup. C#
+Reproduce with experiments/issue-138/validate-unicode-network.sh and summarize-
+unicode-network.py after the documented LLVM/wasm-bindgen tooling setup. C#
 Debug/Release completed before strict WASM Clippy rejected a nested test module
 with the same name as its parent. Renaming only the helper to graph_contract
 fixes that composition lint. The resumed driver reuses unchanged completed C#
@@ -2695,7 +2695,7 @@ adds try_walk. Existing UTF-16 and converter memoization policies are preserved.
 
 Portable contracts cover both child directions, self/two-node cycles, repeated
 errors, following healthy reads, names, Unicode order, shared DAGs, 2048-level
-finite graphs, missing nodes, invalid symbols and UTF-16 policies. Native tests
+finite sequences, missing nodes, invalid symbols and UTF-16 policies. Native tests
 also verify persistent reopening twice; Rust preserves file bytes on rejected
 reads. The C# bounded cases exercise GetString and its public sequence converter.
 Actual WASM executes the same portable Rust cases with the maintained test
@@ -2715,7 +2715,7 @@ Complete local validation:
 - Native/WASM formatting and strict Clippy, C# formatting, release fragments,
   source sizes, actionlint, ShellCheck and whitespace checks pass.
 - Generated actual-WASM client conformance passes Node, Bun and Deno. The
-  universal JS API has no direct typed sequence-graph decoder; no new API is
+  universal JS API has no direct typed sequence decoder; no new API is
   added merely for this integrity check.
 
 Official complete-run totals, without filtered denominators or diagnostic unions:
@@ -3864,7 +3864,7 @@ chunks2 reclamation and all wider unmet requirements still need verification.
 
 Full sequential validation finishes 07:27:05Z. Missing selected APIs and JS blob2
 publication first fail against unchanged 58d35f8; an isolated immutable-source
-rerun reproduces all three controls. Current-epoch staging, complete live graph
+rerun reproduces all three controls. Current-epoch staging, complete live links network
 protection and whole-group retry preserve defaults and owned reads. Every
 four-chunk cache mask, second retirement, ten before/after mutation cuts,
 overlapping collectors, exact-generation ABA, late scan failures, aliases,

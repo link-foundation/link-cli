@@ -291,15 +291,15 @@ h2 {
   font-weight: 700;
 }
 
-.graphCanvas,
-.emptyGraph {
+.networkCanvas,
+.emptyNetwork {
   width: 100%;
   aspect-ratio: 16 / 9;
   min-height: 310px;
   border-radius: 8px;
 }
 
-.emptyGraph {
+.emptyNetwork {
   display: grid;
   place-items: center;
   border: 1px dashed #cbd6d1;
@@ -307,7 +307,7 @@ h2 {
   color: #87938f;
 }
 
-.graphBackground {
+.networkBackground {
   fill: #f8faf6;
   stroke: #d6ded9;
 }

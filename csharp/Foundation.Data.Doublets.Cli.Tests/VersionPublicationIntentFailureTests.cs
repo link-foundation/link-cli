@@ -76,7 +76,7 @@ public class VersionPublicationIntentFailureTests
                 foreach (var edge in new[] { "before", "after" })
                 {
                     foreach (var entry in new[] { "commit", "rollback", "dispose" }) data.Add(phase + "-" + edge, false, entry);
-                    foreach (var entry in new[] { "owner", "graph" }) data.Add(phase + "-" + edge, true, entry);
+                    foreach (var entry in new[] { "owner", "facades" }) data.Add(phase + "-" + edge, true, entry);
                 }
             return data;
         }
@@ -147,7 +147,7 @@ public class VersionPublicationIntentFailureTests
                 Cleanup();
                 Assert.Null(fault.Point);
                 Assert.Equal(committed ? attempted : original, vc.CurrentSequence);
-                if (entry != "graph")
+                if (entry != "facades")
                 {
                     Assert.Equal(committed ? 21u : 11u, vc.GetSource(id));
                     vc.Checkout(original);

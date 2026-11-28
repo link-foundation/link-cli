@@ -235,26 +235,26 @@ public class EngineHistoryTests(Xunit.Abstractions.ITestOutputHelper output)
         return found;
     }
 
-    private static bool[] ReachableFrom(SortedSet<int>[] graph, int start)
+    private static bool[] ReachableFrom(SortedSet<int>[] dependencies, int start)
     {
-        var seen = new bool[graph.Length];
+        var seen = new bool[dependencies.Length];
         var stack = new Stack<int>();
         stack.Push(start);
         while (stack.TryPop(out var node))
-            foreach (var next in graph[node])
+            foreach (var next in dependencies[node])
                 if (!seen[next]) { seen[next] = true; stack.Push(next); }
         return seen;
     }
 
     /// <summary>One cycle, as the transactions on it, or null when acyclic.</summary>
-    private static int[]? CycleIn(SortedSet<int>[] graph)
+    private static int[]? CycleIn(SortedSet<int>[] dependencies)
     {
-        var state = new byte[graph.Length]; // 0 unvisited, 1 on the path, 2 done
-        for (var root = 0; root < graph.Length; root++)
+        var state = new byte[dependencies.Length]; // 0 unvisited, 1 on the path, 2 done
+        for (var root = 0; root < dependencies.Length; root++)
         {
             if (state[root] != 0) continue;
             var path = new List<int> { root };
-            var iterators = new List<IEnumerator<int>> { graph[root].GetEnumerator() };
+            var iterators = new List<IEnumerator<int>> { dependencies[root].GetEnumerator() };
             state[root] = 1;
             while (iterators.Count > 0)
             {
@@ -271,7 +271,7 @@ public class EngineHistoryTests(Xunit.Abstractions.ITestOutputHelper output)
                 if (state[next] != 0) continue;
                 state[next] = 1;
                 path.Add(next);
-                iterators.Add(graph[next].GetEnumerator());
+                iterators.Add(dependencies[next].GetEnumerator());
             }
         }
         return null;

@@ -46,14 +46,14 @@ links-notation = "0.32.0"
 lino-arguments = "0.5.0"
 ureq = { version = "3.5.2", features = ["json"], optional = true }
 base64 = { version = "0.23.1", optional = true }
-serde_json = { version = "1.0.154", optional = true }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
 sha2 = { version = "0.11.2", default-features = false }
 # `_regex` and `_iregex` of Hasura comparison expressions.
 regex-lite = "0.1.9"
 
 [dev-dependencies]
 tempfile = "3.27.0"
-serde_json = "1.0.154"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 # Lets `clink --serve` stop cleanly on Ctrl-C and on termination signals.
@@ -88,17 +88,17 @@ windows-sys = { version = "0.61.2", features = [
 ] }
 
 [features]
-address-reservations = ["dep:serde_json"]
-author-fencing = ["dep:serde_json"]
-causal = ["dep:serde_json"]
+address-reservations = []
+author-fencing = []
+causal = []
 causal-batches = ["causal"]
 causal-sessions = ["causal-batches", "causal-projection"]
 causal-projection = ["causal"]
 causal-merkle = ["causal"]
-etcd = ["dep:ureq", "dep:base64", "dep:serde_json"]
+etcd = ["dep:ureq", "dep:base64"]
 sqlite = ["dep:rusqlite"]
 native-pages = ["dep:getrandom"]
-sorted-tables = ["dep:serde_json"]
+sorted-tables = []
 physical-lsm = ["sorted-tables"]
 
 [[example]]

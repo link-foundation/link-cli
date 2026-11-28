@@ -8,6 +8,7 @@
 // `openJournal(database, explicit)` opens the transitions journal (main.js
 // passes `openTransitionsJournal` of transactions-journal-file.js), and `out`
 // and `err` are the standard streams.
+import { runMigrations } from './main-migrations.js';
 import { trim } from './text-storage-format.js';
 import { TransactionsDecorator } from './transactions.js';
 import {
@@ -123,6 +124,8 @@ async function finishLocal(cli, tx, storage, context) {
 /** `--transactions`, `--log` and the other transactions options without version control. */
 export async function runWithTransactions(cli, commitMode, retention, context) {
   await withTransactions(cli, commitMode, retention, context, async (tx) => {
+    if (context.migrations != null && runMigrations(cli, context.migrations, tx, tx, context.out))
+      return;
     if (cli.showLog) {
       printLog(tx, context.out);
       tx.save();
@@ -160,6 +163,8 @@ async function runVc(cli, tx, context) {
   const vc = new VersionControlDecorator(tx, vcLinks, cli.trace, {
     stderr: err,
   });
+
+  if (context.migrations != null && runMigrations(cli, context.migrations, tx, vc, out)) return;
 
   // 1) --checkout (resolves seq or tag).
   if (cli.checkout != null) {

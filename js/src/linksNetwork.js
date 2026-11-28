@@ -1,4 +1,4 @@
-export function buildGraph(links) {
+export function buildLinksNetwork(links) {
   const ids = new Set();
   for (const link of links) {
     ids.add(link.id);

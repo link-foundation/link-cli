@@ -5,7 +5,7 @@ whose rollback finally block currently drops its active transaction even when
 the inner owner still requires rollback retry. Dispose also drops that reference
 before attempting cleanup. Rust already clears its active owner only on success.
 
-- [x] Trace native version rollback, explicit owner disposal and whole-graph
+- [x] Trace native version rollback, explicit owner disposal and facade
   disposal, including transaction rollback's eight existing fault phases.
 - [x] First reproduce metadata admission and missing cleanup retry through all
   three C# entry points with finite mapped-store tests and preserved before logs.
@@ -20,7 +20,7 @@ before attempting cleanup. Rust already clears its active owner only on success.
 All 24 pre-fix cases fail at the first admission assertion: Branch("blocked")
 unexpectedly succeeds after the injected rollback exception. The matrix covers
 eight undo/persistence phases through explicit rollback, owner disposal and
-whole-graph disposal. The first corrected run passes all 24 cases and six facade
+facade disposal. The first corrected run passes all 24 cases and six facade
 lifetime controls. The version finally block now checks the inner terminal state;
 Dispose retains its reference until that rollback operation clears it.
 

@@ -1,12 +1,12 @@
-//! Malformed finite graphs must fail without exhausting the test host.
+//! Malformed finite sequences must fail without exhausting the test host.
 #![cfg(target_os = "linux")]
 use anyhow::{bail, Result};
 use std::{
     process::{Command, Stdio},
     time::{Duration, Instant},
 };
-#[path = "common/unicode_graph.rs"]
-mod unicode_graph;
+#[path = "common/unicode_network.rs"]
+mod unicode_network;
 
 fn bounded(operation: &str) -> Result<()> {
     let mut command = {
@@ -30,14 +30,14 @@ fn bounded(operation: &str) -> Result<()> {
         if Instant::now() >= deadline {
             child.kill()?;
             child.wait()?;
-            bail!("Finite Unicode graph child failed to stop: {operation}");
+            bail!("Finite Unicode network child failed to stop: {operation}");
         }
         std::thread::sleep(Duration::from_millis(10));
     }
     let output = child.wait_with_output()?;
     assert!(
         output.status.success(),
-        "Finite Unicode graph {operation} ({}): {}\n{}",
+        "Finite Unicode network {operation} ({}): {}\n{}",
         output.status,
         String::from_utf8_lossy(&output.stdout),
         String::from_utf8_lossy(&output.stderr)
@@ -99,13 +99,13 @@ fn persistent() -> Result<()> {
 }
 
 #[test]
-#[ignore = "Executed only by bounded Unicode graph parents"]
+#[ignore = "Executed only by bounded Unicode network parents"]
 fn unicode_cycle_child() -> Result<()> {
     let operation = std::env::var("LINK_UNICODE_OPERATION")?;
     if operation == "persistent" {
         persistent()?;
     } else {
-        unicode_graph::cyclic_decoding(&operation)?;
+        unicode_network::cyclic_decoding(&operation)?;
     }
     println!("Unicode cycles rejected");
     Ok(())

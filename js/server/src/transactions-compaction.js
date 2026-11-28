@@ -21,6 +21,7 @@
 // Undo images belong to undecided owners only while a transaction is open or
 // recovery is pending; compaction never runs then, so decided images are
 // dropped. A journal with any undecided record is left untouched.
+import { compactMigrationState } from './transactions-migration-state.js';
 import {
   APPLIED_MARKER_PREFIX,
   COMMIT_MARKER_PREFIX,
@@ -93,6 +94,7 @@ export function compactJournalIfNeeded(tx) {
   if (entries === null) return;
   // Appends are durable before their replacement is published.
   log.flushLog();
+  compactMigrationState(tx, entries);
   const before = tx.journalEntries;
   log.compactLogEntries(entries);
   tx.journalEntries = entries.length;

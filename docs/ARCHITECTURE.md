@@ -10,6 +10,9 @@ model: each link is a doublet with an index, source, and target.
 The CLI accepts LiNo substitution expressions and applies them to a persistent
 links database.
 
+This project calls linked data a **links network** or **network** in code
+and documentation. See the [contribution guide](../CONTRIBUTING.md#terminology).
+
 ## Repository Layout
 
 | Path | Responsibility |
@@ -268,7 +271,7 @@ Key files:
 
 - `rust/wasm/src/lib.rs`: exports `Clink` with `execute`, `snapshot`, `reset`, `version`,
   and `rustCoreVersion`.
-- `js/src/App.jsx`: React application, query editor, graph view, and runtime
+- `js/src/App.jsx`: React application, query editor, links network view, and runtime
   status.
 - `js/src/styles.css`: application styling.
 - `js/vite.config.js`: Vite build configuration.
@@ -364,8 +367,8 @@ the primary filename.
 | `<name>.links.lock.d/` | C#, Rust and JavaScript | The `--lock pid` lock directory with its `owner` record, while one is held. |
 | `<name>.links.<pid>.<random>.saving` | Rust and JavaScript | The temporary file a save writes before renaming it onto the database. |
 
-For `graph.links`, the default names file is `graph.names.links`, and the
-default triggers file is `graph.triggers.links`.
+For `network.links`, the default names file is `network.names.links`, and the
+default triggers file is `network.triggers.links`.
 
 ## Query Pipeline
 
@@ -398,7 +401,7 @@ Public surface:
 
 - `Create / Update / Delete / CreateAndUpdate` — recorded automatically;
   logical writes that affect multiple links record one transition per affected
-  link so rollback and checkout restore the complete graph.
+  link so rollback and checkout restore the complete links network.
 - `BeginTransaction()` / `begin_transaction()` — explicit batches with
   commit and rollback APIs. C# returns a disposable transaction handle;
   Rust keeps the active transaction on the decorator and commits or rolls

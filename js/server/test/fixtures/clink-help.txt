@@ -60,6 +60,14 @@ Options:
       --retention <SPEC>
           Log retention policy: 'infinite', 'sized:<n>', or 'chunked:<n>:<dir>'
           (implies --transactions)
+      --migrate <ACTION>
+          List, plan, apply up, or apply down (list|plan|up|down)
+      --migrations <FILE>
+          Ordered migration manifest (default: <db>.migrations.json)
+      --migration-mode <MODE>
+          On open: manual (default), auto-up, or auto-down
+      --migration-target <TARGET>
+          Target migration ID, base, or latest
       --vc
           Enable the version-control decorator (implies --transactions)
       --vc-file <FILE>

@@ -4,6 +4,9 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) first; everything in it applies to
 agents. This file adds the rules that agents in particular have broken
 before.
 
+Use **links network** or **network** for linked data, following the
+[terminology guide](CONTRIBUTING.md#terminology).
+
 ## The single-pusher rule for CI/CD fixes
 
 1. **Exactly one agent pushes to a branch.** Sub-agents and parallel workers

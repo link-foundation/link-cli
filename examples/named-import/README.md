@@ -28,7 +28,7 @@ cargo run --manifest-path rust/Cargo.toml --release --example named_import_scali
 
 Automated regressions in `rust/tests/cli_indexed_import_tests.rs` import all
 six fixtures, repeat the import in a fresh process, and restore a binary
-archive into another store. They compare the complete exported graph. Each
+archive into another store. They compare the complete exported links network. Each
 child has a loose 60-second limit to accommodate debug CI builds; the release
 benchmark targets the issue's 25-second bound. Unicode/reserved names and
 mutation parity are covered in `rust/tests/indexed_links_tests.rs`.

@@ -16,14 +16,14 @@ impl RightSequenceWalker {
         }
     }
 
-    /// Compatibility wrapper for valid graphs. Use [`Self::try_walk`] when
+    /// Compatibility wrapper for valid sequences. Use [`Self::try_walk`] when
     /// decoding persisted or caller-controlled sequence links.
     ///
     /// # Panics
-    /// Panics if the graph contains a missing node or a cycle.
+    /// Panics if the sequence contains a missing node or a cycle.
     pub fn walk(&self, links: &LinkStorage, sequence: u32) -> Vec<u32> {
         self.try_walk(links, sequence)
-            .expect("Invalid sequence graph; use try_walk for fallible decoding")
+            .expect("Invalid sequence network; use try_walk for fallible decoding")
     }
 
     /// Walk left-to-right, rejecting missing nodes and active-path cycles.

@@ -18,6 +18,9 @@ your process, or serves one to clients over TCP, IPC or GraphQL.
 | Protocol server and client | `LinksServer`, `LinksClient`, `Endpoint` |
 | GraphQL endpoint for Deep | `GraphqlServer`, or `clink --serve ADDR --graphql` |
 
+Use the CLI's [versioned migrations](../../docs/MIGRATIONS.md) to deploy and
+roll back changes to a local links network.
+
 ## Install
 
 ```bash

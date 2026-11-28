@@ -66,7 +66,7 @@ regenerate the fixtures and compare both algorithms on your machine.
 The CLI regressions use 100/1,000/10,000 numeric and named fixtures with a
 60-second per-child deadline suitable for debug CI. They verify text export,
 repeat-import deduplication in another process, and binary archive restoration.
-A small Unicode/punctuation/reserved-name graph also reads back through a
+A small Unicode/punctuation/reserved-name links network also reads back through a
 fresh process using the original scan path. Differential storage tests cover
 raw updates, duplicate pairs, address reuse, uniqueness merges, cascading
 deletes, name reassignment, and persisted reload.
