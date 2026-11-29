@@ -22,7 +22,7 @@ use link_cli::{
     PermissionPolicy, PermissionsDecorator, PersistentTransformationDecorator,
     PersistentTransformationKind, QueryProcessor, TriggerStore, UndoableLinksDecorator,
 };
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 fn main() -> Result<()> {
     let cli = match Cli::parse()? {
@@ -72,11 +72,12 @@ fn main() -> Result<()> {
         return Ok(());
     }
     // Held until the stores are saved: the whole read-modify-write (#194).
-    let mode = lock_mode(&cli);
+    let mut mode = lock_mode(&cli);
     let mut lock = StoreLock::acquire(&stores, mode, &lock_options)?;
-    if mode == LockMode::Shared && cli_migrations::enabled(&cli) {
+    if mode == LockMode::Shared && lock_mode(&cli) == LockMode::Exclusive {
         drop(lock);
-        lock = StoreLock::acquire(&stores, LockMode::Exclusive, &lock_options)?;
+        mode = LockMode::Exclusive;
+        lock = StoreLock::acquire(&stores, mode, &lock_options)?;
     }
     let _lock = lock;
     if cli_migrations::enabled(&cli) && lock_options.kind == StoreLockKind::None {
@@ -92,7 +93,7 @@ fn main() -> Result<()> {
     } else if cli.transactions_requested() || migrations.is_some() {
         run_with_transactions(&cli, commit_mode, retention_policy, migrations.as_ref())
     } else {
-        run_bare(&cli)
+        run_bare(&cli, mode)
     }
 }
 
@@ -120,21 +121,30 @@ fn locked_stores(cli: &Cli) -> Vec<PathBuf> {
 /// it creates its files.
 fn lock_mode(cli: &Cli) -> LockMode {
     let query = cli.query.as_deref().or(cli.query_arg.as_deref());
-    let read_only = std::path::Path::new(&cli.db).exists()
-        && query.is_none_or(str::is_empty)
+    let read_only = query.is_none_or(str::is_empty)
         && cli.lino_input.is_none()
         && cli.binary_input.is_none()
         && cli.trigger_command_count() == 0
         && cli.serve.is_none()
         && cli.grant_token.is_none()
         && cli.revoke_token.is_none()
+        // Opening a permission policy can create marker links in the database.
+        && cli.permissions.as_deref().is_none_or(|source| source.trim().is_empty())
         && !cli.transactions_requested()
-        && !cli_migrations::enabled(cli);
+        && !cli_migrations::enabled(cli)
+        && named_store_exists(Path::new(&cli.db))
+        && (cli.embed_triggers
+            || !persistent_transformations_enabled(cli)
+            || named_store_exists(&triggers_path(cli)));
     if read_only {
         LockMode::Shared
     } else {
         LockMode::Exclusive
     }
+}
+
+fn named_store_exists(path: &Path) -> bool {
+    path.exists() && NamedTypesDecorator::make_names_database_filename(path).exists()
 }
 
 fn parse_commit_mode(raw: Option<&str>) -> Result<CommitMode> {
@@ -175,9 +185,9 @@ fn open_journal(cli: &Cli) -> Result<FileTransitionLog> {
     )?)
 }
 
-fn run_bare(cli: &Cli) -> Result<()> {
+fn run_bare(cli: &Cli, mode: LockMode) -> Result<()> {
     let mut storage = open_named_storage(&cli.db, cli)?;
-    finish(cli, &mut storage)
+    finish(cli, &mut storage, mode)
 }
 
 /// Resolved path of the trigger sidecar store: `--triggers-file` when given,
@@ -204,12 +214,12 @@ fn persistent_transformations_enabled(cli: &Cli) -> bool {
 /// decorator always sits *outermost* — above the transactions and
 /// version-control layers — exactly like in the C# tool, where every replayed
 /// substitution is journalled like any other write.
-fn finish<S>(cli: &Cli, storage: &mut S) -> Result<()>
+fn finish<S>(cli: &Cli, storage: &mut S, mode: LockMode) -> Result<()>
 where
     S: NamedTypeLinks,
 {
     if !persistent_transformations_enabled(cli) {
-        return run(cli, storage, |_, _, _| Ok(false));
+        return run(cli, storage, mode, |_, _, _| Ok(false));
     }
 
     let trigger_store = if cli.embed_triggers {
@@ -219,7 +229,7 @@ where
     };
     let mut storage = PersistentTransformationDecorator::new(storage, trigger_store, cli.trace)
         .with_auto_create_missing_references(cli.auto_create_missing_references);
-    run(cli, &mut storage, run_trigger_command)
+    run(cli, &mut storage, mode, run_trigger_command)
 }
 
 /// The store a `--tokens` or `--permissions` value names: the data itself
@@ -256,7 +266,7 @@ fn resolve_subject<S: NamedTypeLinks>(cli: &Cli, storage: &mut S) -> Result<u32>
 /// Runs the invocation over `storage`: the token commands, the server, or
 /// the query pipeline, as the subject sees the store when `--permissions`
 /// is given (issue #149).
-fn run<S, F>(cli: &Cli, storage: &mut S, trigger_stage: F) -> Result<()>
+fn run<S, F>(cli: &Cli, storage: &mut S, mode: LockMode, trigger_stage: F) -> Result<()>
 where
     S: NamedTypeLinks,
     F: FnOnce(&Cli, &mut S, Option<&str>) -> Result<bool>,
@@ -307,7 +317,9 @@ where
         None => run_query_pipeline_with(cli, storage, trigger_stage)?,
         Some(policy) => run_permitted_query(cli, storage, policy, subject)?,
     }
-    storage.save()?;
+    if mode == LockMode::Exclusive {
+        storage.save()?;
+    }
     Ok(())
 }
 

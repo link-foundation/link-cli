@@ -53,14 +53,39 @@ namespace Foundation.Data.Doublets.Cli
             Justification = "The returned decorator owns its UnitedMemoryLinks and mapping; LinksFacadeDisposer releases the chain.")]
         private static (ILinks<TLinkAddress> Links, DurableMappedMemory Memory) CreateOwnedStore(string filename)
         {
-            var memory = new DurableMappedMemory(filename, UnitedMemoryLinks<TLinkAddress>.DefaultLinksSizeStep);
+            var step = UnitedMemoryLinks<TLinkAddress>.DefaultLinksSizeStep;
+            var memory = new DurableMappedMemory(filename, step);
+            return (CreateStore(memory, step), memory);
+        }
+
+        [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
+            Justification = "The returned facade takes ownership of its memory and links.")]
+        private static ILinks<TLinkAddress> CreateStore(IResizableDirectMemory memory, long step)
+        {
             try
             {
-                var links = new UnitedMemoryLinks<TLinkAddress>(memory, UnitedMemoryLinks<TLinkAddress>.DefaultLinksSizeStep,
+                var links = new UnitedMemoryLinks<TLinkAddress>(memory, step,
                     new LinksConstants<TLinkAddress>(), IndexTreeType.Default);
-                return (links.DecorateWithAutomaticUniquenessAndUsagesRepointing(), memory);
+                return links.DecorateWithAutomaticUniquenessAndUsagesRepointing();
             }
             catch { memory.Dispose(); throw; }
+        }
+
+        [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
+            Justification = "The returned decorator owns both facade chains; failure releases the data chain.")]
+        internal static NamedTypesDecorator<TLinkAddress> OpenReadOnly(string filename, bool tracingEnabled)
+        {
+            var namesFilename = MakeNamesDatabaseFilename(filename);
+            var step = UnitedMemoryLinks<TLinkAddress>.DefaultLinksSizeStep;
+            var data = new ReadOnlyMappedMemory(filename);
+            var pinned = PinOwnedStore(CreateStore(data, Math.Min(step, data.ReservedCapacity)));
+            try
+            {
+                var names = new ReadOnlyMappedMemory(namesFilename);
+                var (facade, named) = NamesDatabase<TLinkAddress>.Open(names, Math.Min(step, names.ReservedCapacity));
+                return new NamedTypesDecorator<TLinkAddress>(pinned, facade, named, namesFilename, tracingEnabled);
+            }
+            catch { LinksFacadeDisposer.Dispose(pinned); throw; }
         }
 
         public static string MakeNamesDatabaseFilename(string databaseFilename)

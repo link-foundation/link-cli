@@ -64,6 +64,10 @@ public sealed class CliStoreLocks
         return stores;
     }
 
+    internal static bool NamedStoreExists(string path) =>
+        new FileInfo(path) is { Exists: true, Length: > 0 } &&
+        new FileInfo(NamedTypesDecorator<uint>.MakeNamesDatabaseFilename(path)) is { Exists: true, Length: > 0 };
+
     /// <summary>
     /// Locks <paramref name="stores"/>, shared for a read-only run and
     /// exclusively otherwise. Returns the lock to hold until the stores are

@@ -3,6 +3,53 @@ namespace Foundation.Data.Doublets.Cli.Tests;
 public class CliExportIntegrationTests
 {
     [Fact]
+    public async Task PlainExportPreservesInputStores()
+    {
+        var directory = CreateTempDirectory();
+        var state = Directory.CreateDirectory(Path.Combine(directory, "state")).FullName;
+        try
+        {
+            var db = Path.Combine(state, "bot.links");
+            var names = Path.Combine(state, "bot.names.links");
+            var input = Path.Combine(directory, "input.lino");
+            const string expected = "(root: root root)";
+            await File.WriteAllTextAsync(input, expected + "\n");
+            Clink.AssertSucceeded(await Clink.RunAsync("--db", db, "--in", input));
+            var files = new[] { db, names };
+            var old = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+            foreach (var path in files) File.SetLastWriteTimeUtc(path, old);
+            var before = files.Select(File.ReadAllBytes).ToArray();
+            var modified = files.Select(File.GetLastWriteTimeUtc).ToArray();
+
+            async Task Export(string file)
+            {
+                var output = Path.Combine(directory, file);
+                Clink.AssertSucceeded(await Clink.RunAsync("--db", db, "--out", output));
+                Assert.Equal(new[] { expected }, File.ReadAllLines(output));
+            }
+
+            await Export("writable.lino");
+            if (!OperatingSystem.IsWindows())
+            {
+                foreach (var path in new[] { db, names, db + ".lock" })
+                    File.SetUnixFileMode(path, UnixFileMode.UserRead);
+                File.SetUnixFileMode(state, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+                try { await Export("read-only.lino"); }
+                finally { File.SetUnixFileMode(state, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute); }
+            }
+            for (var i = 0; i < files.Length; i++)
+            {
+                Assert.Equal(before[i], File.ReadAllBytes(files[i]));
+                Assert.Equal(modified[i], File.GetLastWriteTimeUtc(files[i]));
+            }
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task ExportAlias_WritesNumberedReferences()
     {
         var tempDirectory = CreateTempDirectory();

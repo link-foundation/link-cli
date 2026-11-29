@@ -617,8 +617,6 @@ permission stores) for its whole read-modify-write. A run that writes locks
 them exclusively. A run that only reads, such as `--out` or a bare
 `--after`, shares the lock with other readers once the database exists. The
 first run on a new store creates it, so it locks alone even when it only reads.
-The C# `clink` on Windows locks alone to read as well: it maps the store for
-writing, which Windows allows one process at a time.
 `--serve` holds its lock until the server stops.
 
 | Option | Lock |
@@ -626,6 +624,10 @@ writing, which Windows allows one process at a time.
 | `--lock flock` (default) | An OS lock (`flock`, `LockFileEx` on Windows) on `<db>.lock`. The OS releases it when the holder exits, even after a crash. The exclusive holder records itself in `<db>.lock.owner`. |
 | `--lock pid` | The directory `<db>.lock.d`, published atomically with an `owner` record (pid, host, PID namespace, process start time). A waiter breaks it once the owner is on the same host and in the same PID namespace and its process is gone, or its PID now belongs to a newer process. For file systems where `flock` is unreliable, such as some network file systems and bind mounts shared by containers. Always exclusive. |
 | `--lock none`, `--no-lock` | No lock, for callers that serialize access themselves. Concurrent writers then lose each other's updates. |
+
+A plain `--out` can export from a read-only mount when the data, names and
+`flock` lock files already exist and the output path is writable. The export
+preserves the data and names files, including their modification times.
 
 `--lock-timeout <ms>` bounds the wait (default 30000, `0` fails at once).
 When it runs out, `clink` exits 1 and names the holder:

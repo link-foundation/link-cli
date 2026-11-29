@@ -3,8 +3,8 @@
 // and `unlock` do on Windows (library/std/src/sys/fs/windows.rs), called on
 // kernel32.dll through `bun:ffi` or `node:ffi`.
 //
-// The sidecar is opened with `CreateFileW` itself -- `GENERIC_READ |
-// GENERIC_WRITE`, every `FILE_SHARE_*`, `OPEN_ALWAYS` -- on the path Rust's
+// The sidecar is opened with `CreateFileW` itself, every `FILE_SHARE_*`,
+// and `GENERIC_READ` alone for existing shared sidecars, on the path Rust's
 // `maybe_verbatim` makes, and closed with `CloseHandle`: a Node.js file
 // descriptor is a C runtime one, and its `HANDLE` is out of reach. Locks are
 // `LockFileEx` over the whole range (offset 0, length `u32::MAX` twice) with
@@ -20,6 +20,7 @@
 const GENERIC_READ = 0x80000000;
 const GENERIC_WRITE = 0x40000000;
 const FILE_SHARE_ALL = 0x1 | 0x2 | 0x4; // FILE_SHARE_READ | _WRITE | _DELETE
+const OPEN_EXISTING = 3;
 const OPEN_ALWAYS = 4;
 const LOCKFILE_FAIL_IMMEDIATELY = 0x1;
 const LOCKFILE_EXCLUSIVE_LOCK = 0x2;
@@ -132,10 +133,11 @@ export function kernel32Backend(primitive, kernel32, pointerSize) {
 
   return {
     primitive,
-    open: (path) => {
+    open: (path, write = true) => {
       const name = maybeVerbatim(kernel32, path, lastOsError);
-      const access = (GENERIC_READ | GENERIC_WRITE) >>> 0;
-      const handle = kernel32.CreateFileW(name, access, FILE_SHARE_ALL, null, OPEN_ALWAYS, 0, null);
+      const access = (GENERIC_READ | (write ? GENERIC_WRITE : 0)) >>> 0;
+      const disposition = write ? OPEN_ALWAYS : OPEN_EXISTING;
+      const handle = kernel32.CreateFileW(name, access, FILE_SHARE_ALL, null, disposition, 0, null);
       if (Number(handle) === -1) throw lastOsError();
       return handle;
     },

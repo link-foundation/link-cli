@@ -127,6 +127,22 @@ const fakeBackend = (kernel32, pointerSize = 8) =>
 const ALL = 0xffffffff;
 
 describe('the kernel32 lock of Bun and Node.js on Windows', () => {
+  it('opens an existing shared sidecar with read access', () => {
+    const kernel32 = fakeKernel32();
+    const backend = fakeBackend(kernel32);
+    backend.close(backend.open('C:\\db.lock', false));
+    assert.deepEqual(kernel32.calls[0], [
+      'CreateFileW',
+      'C:\\db.lock',
+      0x80000000,
+      7,
+      null,
+      3,
+      0,
+      null,
+    ]);
+  });
+
   it('lays OVERLAPPED out for 64-bit and 32-bit pointers', () => {
     assert.deepEqual(overlappedLayout(8), { size: 32, hEvent: 24 });
     assert.deepEqual(overlappedLayout(4), { size: 20, hEvent: 16 });

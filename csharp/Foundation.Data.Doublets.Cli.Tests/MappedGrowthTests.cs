@@ -12,6 +12,54 @@ public class MappedGrowthTests
     [DllImport("libc", EntryPoint = "setrlimit", SetLastError = true)]
     private static extern int SetLimit(int resource, ref ResourceLimit limit);
 
+    [Fact]
+    public void ReadOnlyMappingPreservesPrivateBytesAcrossGrowth()
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            byte[] original = [17, 18];
+            File.WriteAllBytes(path, original);
+            using (var memory = new ReadOnlyMappedMemory(path))
+            {
+                Assert.Equal(original.Length, memory.UsedCapacity);
+                Marshal.WriteByte(memory.Pointer, 42);
+                memory.ReservedCapacity = 4096;
+                Assert.Equal(42, Marshal.ReadByte(memory.Pointer));
+                Marshal.WriteByte(memory.Pointer, 2, 21);
+                memory.UsedCapacity = 3;
+
+                memory.ReservedCapacity = 8192;
+                var copy = new byte[3];
+                Marshal.Copy(memory.Pointer, copy, 0, copy.Length);
+                Assert.Equal(new byte[] { 42, 18, 21 }, copy);
+            }
+            Assert.Equal(original, File.ReadAllBytes(path));
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public void ReadOnlyNamedStoreReleasesDataWhenNamesCannotOpen()
+    {
+        var path = Path.GetTempFileName();
+        var names = NamedTypesDecorator<uint>.MakeNamesDatabaseFilename(path);
+        try
+        {
+            using (var store = new NamedTypesDecorator<uint>(path))
+                store.Flush();
+            File.WriteAllBytes(names, []);
+            Assert.Throws<InvalidDataException>(() => NamedTypesDecorator<uint>.OpenReadOnly(path, tracingEnabled: false));
+            using var reopened = File.Open(path, FileMode.Truncate, FileAccess.Write, FileShare.None);
+            Assert.Equal(0, reopened.Length);
+        }
+        finally
+        {
+            File.Delete(names);
+            File.Delete(path);
+        }
+    }
+
     [Fact(Timeout = 30000)]
     public async Task FailedGrowthKeepsTheCurrentMappingUsable()
     {

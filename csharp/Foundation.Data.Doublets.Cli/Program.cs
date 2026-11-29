@@ -459,13 +459,18 @@ rootCommand.SetAction(
           }
       }
 
-      // Opening a store that does not exist yet creates it, so a first run
-      // takes the lock alone even when it only reads. Windows also refuses a
-      // second process the store, which every run maps for writing, so there
-      // readers take the lock alone too.
-      var readOnly = !OperatingSystem.IsWindows() && File.Exists(db) && string.IsNullOrEmpty(queryOptionValue) && string.IsNullOrEmpty(queryArgumentValue)
+      var defaultTriggersFile = PersistentTransformationDecorator.MakeTriggersDatabaseFilename(db);
+      var effectiveTriggersFile = string.IsNullOrWhiteSpace(triggersFile) ? defaultTriggersFile : triggersFile;
+      bool TransformationsEnabled() => always || once || never || triggers || embedTriggers
+        || !string.IsNullOrWhiteSpace(triggersFile) || File.Exists(effectiveTriggersFile);
+      // A first run initializes its files. Opening a permission policy can
+      // also create marker links, so both paths take the lock exclusively.
+      var readOnly = string.IsNullOrEmpty(queryOptionValue) && string.IsNullOrEmpty(queryArgumentValue)
         && inputPath is null && binaryInputPath is null && triggerCommandCount == 0 && serveEndpoints.Length == 0
-        && grantToken is null && revokeToken is null && !transactionsRequested && !migration.Enabled;
+        && grantToken is null && revokeToken is null && string.IsNullOrEmpty(permissionsSource)
+        && !transactionsRequested && !migration.Enabled && CliStoreLocks.NamedStoreExists(db)
+        && (embedTriggers || !TransformationsEnabled() || CliStoreLocks.NamedStoreExists(effectiveTriggersFile))
+        && (string.IsNullOrEmpty(tokensSource) || tokensSource == "self" || CliStoreLocks.NamedStoreExists(tokensSource));
       var lockStores = CliStoreLocks.LockedStores(db, transactionsPathRaw, vcFile, triggersFile, tokensSource, permissionsSource);
       // Held until the stores are disposed: the whole read-modify-write (#194).
       using var storeLock = storeLocks.Acquire(parseResult, lockStores, readOnly, trace, out var lockExit, () => migration.Enabled);
@@ -482,10 +487,15 @@ rootCommand.SetAction(
       }
       vcRequested |= migrations is not null && File.Exists(VersionControlDecorator.MakeVersionControlDatabaseFilename(db));
       transactionsRequested |= migrations is not null;
+      readOnly &= !transactionsRequested;
+
+      NamedTypesDecorator<uint> OpenNamedStore(string path) => readOnly
+        ? NamedTypesDecorator<uint>.OpenReadOnly(path, trace)
+        : new NamedTypesDecorator<uint>(path, trace);
 
       // Each layer borrows its stores. Dispose wrappers before their stores,
       // including when construction of a later layer fails.
-      using var baseLinks = new NamedTypesDecorator<uint>(db, trace);
+      using var baseLinks = OpenNamedStore(db);
       INamedTypesLinks<uint> decoratedLinks = baseLinks;
       // The journal is an append-only text file whose size retention bounds;
       // a links-backed journal older versions wrote is imported once (#195).
@@ -522,18 +532,10 @@ rootCommand.SetAction(
       }
 
       PersistentTransformationDecorator? persistentLinks = null;
-      var defaultTriggersFile = PersistentTransformationDecorator.MakeTriggersDatabaseFilename(db);
-      var effectiveTriggersFile = string.IsNullOrWhiteSpace(triggersFile) ? defaultTriggersFile : triggersFile;
-      var persistentTransformationsEnabled = always
-        || once
-        || never
-        || triggers
-        || embedTriggers
-        || !string.IsNullOrWhiteSpace(triggersFile)
-        || File.Exists(effectiveTriggersFile);
+      var persistentTransformationsEnabled = TransformationsEnabled();
 
       using var separateTriggersStore = persistentTransformationsEnabled && !embedTriggers
-        ? new NamedTypesDecorator<uint>(effectiveTriggersFile, trace)
+        ? OpenNamedStore(effectiveTriggersFile)
         : null;
       if (persistentTransformationsEnabled)
       {
@@ -563,7 +565,7 @@ rootCommand.SetAction(
           }
           if (!string.IsNullOrWhiteSpace(tokensSource))
           {
-              tokensStore = tokensSource == "self" ? null : new NamedTypesDecorator<uint>(tokensSource, trace);
+              tokensStore = tokensSource == "self" ? null : OpenNamedStore(tokensSource);
           }
           else if (grantToken is not null || revokeToken is not null)
           {
