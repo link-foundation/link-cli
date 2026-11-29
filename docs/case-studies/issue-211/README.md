@@ -31,3 +31,12 @@ the PR branch to verify its removal.
 ```sh
 node --test --test-name-pattern='generated evidence stay out' js/test/repositoryLayout.test.mjs
 ```
+
+On November 29, 2026, after `main` was merged in at `04ab3072`, the PR audit
+found `lucide-react` 1.84.0 in the registry. The workbench manifest and
+lockfile still used 1.83.0. A local audit later that day also found
+`Platform.Data.Doublets` 1.0.1. The C# library and both issue-100 evidence
+projects still used 1.0.0. This PR updates all five entries and adds a C# patch
+changeset. The C# solution builds, all 3,575 C# tests pass and the enforcement
+audit passes locally.
+[PR audit](https://github.com/link-foundation/link-cli/actions/runs/46235305982/job/141260036569)
