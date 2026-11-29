@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- changelog-insert-here -->
 
+## [3.4.0] - 2026-11-29
+
+Add versioned links network migrations with manual and automatic up and down,
+conflict-checked rollback, and history that survives transaction retention.
+
 ## [3.3.2] - 2026-11-28
 
 Keep Rust checks for each main revision and move transaction serialization tests below the source-size warning threshold.
