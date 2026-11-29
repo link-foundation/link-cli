@@ -61,6 +61,10 @@ const OPTIONS = [
   { field: 'transactions', kind: 'bool', names: ['--transactions'] },
   { field: 'transactionsFile', kind: 'value', names: ['--transactions-file'] },
   { field: 'commitMode', kind: 'value', names: ['--commit-mode'] },
+  { field: 'migrate', kind: 'value', names: ['--migrate'] },
+  { field: 'migrations', kind: 'value', names: ['--migrations'] },
+  { field: 'migrationMode', kind: 'value', names: ['--migration-mode'] },
+  { field: 'migrationTarget', kind: 'value', names: ['--migration-target'] },
   { field: 'retention', kind: 'value', names: ['--retention'] },
   { field: 'vc', kind: 'bool', names: ['--vc'] },
   { field: 'vcFile', kind: 'value', names: ['--vc-file'] },
@@ -170,6 +174,14 @@ const HELP_TEXT = [
   '      --retention <SPEC>\n',
   "          Log retention policy: 'infinite', 'sized:<n>', or 'chunked:<n>:<dir>'\n",
   '          (implies --transactions)\n',
+  '      --migrate <ACTION>\n',
+  '          List, plan, apply up, or apply down (list|plan|up|down)\n',
+  '      --migrations <FILE>\n',
+  '          Ordered migration manifest (default: <db>.migrations.json)\n',
+  '      --migration-mode <MODE>\n',
+  '          On open: manual (default), auto-up, or auto-down\n',
+  '      --migration-target <TARGET>\n',
+  '          Target migration ID, base, or latest\n',
   '      --vc\n',
   '          Enable the version-control decorator (implies --transactions)\n',
   '      --vc-file <FILE>\n',
@@ -362,6 +374,10 @@ export class Cli {
     this.transactionsFile = null;
     this.commitMode = null;
     this.retention = null;
+    this.migrate = null;
+    this.migrations = null;
+    this.migrationMode = null;
+    this.migrationTarget = null;
     this.vc = false;
     this.vcFile = null;
     this.branch = null;

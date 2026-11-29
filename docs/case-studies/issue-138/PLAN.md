@@ -220,17 +220,17 @@ No direct merges or default-branch pushes. Preserve forward-moving history.
     object-cache-ci.txt preserves exact SHA, timestamps and links.
     Wider acceptance criteria remain open.
 
-16. Unicode sequence graph integrity now has bounded native before failures:
+16. Unicode sequence network integrity now has bounded native before failures:
     cyclic strings do not terminate, and Rust silently accepts missing children
     as truncated output. Checked iterative traversal rejects these cases while
-    preserving Unicode order, repeated shared subtrees, deep finite graphs,
+    preserving Unicode order, repeated shared subtrees, deep finite sequences,
     converter APIs and UTF-16 compatibility. C# reuses the installed converter
     through its walker interface. Focused tests include malformed names,
     repeated errors, healthy following reads and persistent reopening. Complete
     local suites pass: 875 native, 2,022 C# per configuration, 516 actual WASM,
     177 JS and 221 repository checks. The checked walker reaches 100% measured
     component coverage; whole-project totals remain below target. See
-    UNICODE-GRAPH-PLAN.md, unicode-graph-before.txt and unicode-graph.txt.
+    UNICODE-NETWORK-PLAN.md, unicode-graph-before.txt and unicode-graph.txt.
     All nine workflows pass on `1a482ac`; the second recovery is recorded in
     SESSION-RECOVERY.md. Wider criteria stay open.
 
@@ -772,13 +772,13 @@ acceptance criterion continue independently.
     SEGMENTED-JOURNAL-PLAN.md records selected costs and open chunk
     reclamation work. Every wider unmet R1–R12 criterion remains active.
 
-56. Extend the separately selected epoch collector to the chunk reference graph.
+56. Extend the separately selected epoch collector to the chunk network of references.
     Independent finite models first reproduce live chunk loss when old-epoch
     keys are reused or epoch CAS is omitted. Current-epoch staging passes all
     modeled interleavings, including two writers/two collectors, under finite
     state and memory limits. A separate JS API control first reproduces ignored
     chunk selection (blob2 instead of chunks2); native Rust/C# API controls also
-    fail before production changes. The selected chunks2 codecs, complete graph
+    fail before production changes. The selected chunks2 codecs, complete links network
     protection, current-epoch staging and whole-group refresh pass 46 focused
     Rust tests, 60 C# tests, all 640 Node tests with enforced 100% production
     coverage and fourteen new controls in Bun/Deno. Every four-chunk cache mask,

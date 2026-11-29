@@ -97,7 +97,7 @@ public class VersionRollbackFailureTests
             var cases = new TheoryData<string, string>();
             foreach (var point in new[] { "undo-before", "undo-after", "data-before", "data-after",
                 "marker-before", "marker-after", "log-before", "log-after" })
-                foreach (var entry in new[] { "transaction", "owner", "graph" }) cases.Add(point, entry);
+                foreach (var entry in new[] { "transaction", "owner", "facades" }) cases.Add(point, entry);
             return cases;
         }
     }
@@ -144,9 +144,9 @@ public class VersionRollbackFailureTests
                 Assert.Throws<InvalidOperationException>(() => pending.Commit());
                 Cleanup();
                 Assert.True(pending.IsRolledBack);
-                // Only the explicit graph helper owns the stores. Complete the
+                // Only the explicit facade disposal helper owns the stores. Complete the
                 // other ownership paths before exclusively reopening mappings.
-                if (entry != "graph") LinksFacadeDisposer.Dispose(vc);
+                if (entry != "facades") LinksFacadeDisposer.Dispose(vc);
             }
             foreach (var path in Directory.EnumerateFiles(directory))
             {

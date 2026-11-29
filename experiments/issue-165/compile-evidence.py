@@ -30,7 +30,7 @@ def comparison(lang, path):
         return (
             "product-specific",
             "",
-            "No desktop/container product or translated JavaScript-first source graph is shipped here; preserve independent Rust/C#/JS products.",
+            "No desktop/container product or translated JavaScript-first source dependency network is shipped here; preserve independent Rust/C#/JS products.",
         )
     if (
         "/artifact" in lowered

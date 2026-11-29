@@ -176,11 +176,11 @@ pub fn check(history: &History) -> BTreeMap<Anomaly, Vec<usize>> {
     found
 }
 
-fn reachable_from(graph: &[BTreeSet<usize>], start: usize) -> Vec<bool> {
-    let mut seen = vec![false; graph.len()];
+fn reachable_from(dependencies: &[BTreeSet<usize>], start: usize) -> Vec<bool> {
+    let mut seen = vec![false; dependencies.len()];
     let mut stack = vec![start];
     while let Some(node) = stack.pop() {
-        for &next in &graph[node] {
+        for &next in &dependencies[node] {
             if !seen[next] {
                 seen[next] = true;
                 stack.push(next);
@@ -190,16 +190,16 @@ fn reachable_from(graph: &[BTreeSet<usize>], start: usize) -> Vec<bool> {
     seen
 }
 
-/// One cycle, as the transactions on it, or `None` when the graph is acyclic.
-fn cycle_in(graph: &[BTreeSet<usize>]) -> Option<Vec<usize>> {
+/// One cycle, as the transactions on it, or `None` when the dependencies is acyclic.
+fn cycle_in(dependencies: &[BTreeSet<usize>]) -> Option<Vec<usize>> {
     // 0 unvisited, 1 on the current path, 2 done.
-    let mut state = vec![0u8; graph.len()];
-    for root in 0..graph.len() {
+    let mut state = vec![0u8; dependencies.len()];
+    for root in 0..dependencies.len() {
         if state[root] != 0 {
             continue;
         }
         let mut path = vec![root];
-        let mut iterators = vec![graph[root].iter()];
+        let mut iterators = vec![dependencies[root].iter()];
         state[root] = 1;
         while let Some(iterator) = iterators.last_mut() {
             match iterator.next() {
@@ -210,7 +210,7 @@ fn cycle_in(graph: &[BTreeSet<usize>]) -> Option<Vec<usize>> {
                 Some(&next) if state[next] == 0 => {
                     state[next] = 1;
                     path.push(next);
-                    iterators.push(graph[next].iter());
+                    iterators.push(dependencies[next].iter());
                 }
                 Some(_) => {}
                 None => {

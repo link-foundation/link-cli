@@ -24,6 +24,8 @@ import {
   runTokens,
   triggerCommandCount,
 } from './main-permissions.js';
+import { loadMigrations, migrationsEnabled, migrationsRequested } from './main-migrations.js';
+import { makeVersionControlDatabaseFilename } from './version-control.js';
 import { runClient, runRelay, runServer } from './main-protocol.js';
 import {
   parseCommitMode,
@@ -38,7 +40,13 @@ import { exportStoreFile, importStoreFile } from './protocol-store-file.js';
 import { QueryProcessor } from './query-processor.js';
 import { rustTrim } from './query-parser.js';
 import { LockMode } from './storage-lock.js';
-import { lockOrder, lockStatus, parseStoreLockOptions, StoreLock } from './store-lock.js';
+import {
+  lockOrder,
+  lockStatus,
+  parseStoreLockOptions,
+  StoreLock,
+  StoreLockKind,
+} from './store-lock.js';
 
 /** `NamedTypesDecorator::new`, with the lookup indexes of `--indexed-lookups` or `--graphql`. */
 export function openNamedStorage(path, cli, io = {}) {
@@ -191,7 +199,8 @@ export function lockMode(cli) {
     cli.serve.length === 0 &&
     cli.grantToken == null &&
     cli.revokeToken == null &&
-    !cli.transactionsRequested();
+    !cli.transactionsRequested() &&
+    !migrationsEnabled(cli);
   return readOnly ? LockMode.Shared : LockMode.Exclusive;
 }
 
@@ -218,6 +227,9 @@ export async function main(args, io = {}) {
     if (cli.serve.length > 0 && cli.connect != null) {
       throw new Error('--serve and --connect cannot be used together.');
     }
+    if (migrationsRequested(cli) && (cli.forward != null || cli.connect != null)) {
+      throw new Error('Migration options apply to local stores.');
+    }
     if (cli.trace) setTrace(true);
     if (cli.forward != null) {
       await runRelay(cli, cli.forward, io);
@@ -239,12 +251,17 @@ export async function main(args, io = {}) {
       return 0;
     }
     // Held until the stores are saved: the whole read-modify-write (#194).
-    const lock = await StoreLock.acquire(stores, lockMode(cli), {
-      ...lockOptions,
-      trace: cli.trace,
-      stderr: err,
-    });
+    const mode = lockMode(cli);
+    const settings = { ...lockOptions, trace: cli.trace, stderr: err };
+    let lock = await StoreLock.acquire(stores, mode, settings);
     try {
+      if (mode === LockMode.Shared && migrationsEnabled(cli)) {
+        lock.release();
+        lock = await StoreLock.acquire(stores, LockMode.Exclusive, settings);
+      }
+      if (lockOptions.kind === StoreLockKind.None && migrationsEnabled(cli)) {
+        throw new Error('Migrations require a store lock.');
+      }
       await runLocked(cli, commitMode, retention, io);
     } finally {
       lock.release();
@@ -259,7 +276,9 @@ export async function main(args, io = {}) {
 /** Opens the store -- bare, in transactions or under version control -- and runs the invocation. */
 async function runLocked(cli, commitMode, retention, io) {
   const err = io.stderr ?? process.stderr;
+  const migrations = loadMigrations(cli);
   const context = {
+    migrations,
     finish: (finishCli, storage) => finish(finishCli, storage, io),
     openNamedStorage: (path, openCli) => openNamedStorage(path, openCli, io),
     openJournal: (database, explicit) =>
@@ -267,8 +286,11 @@ async function runLocked(cli, commitMode, retention, io) {
     out: io.stdout ?? process.stdout,
     err,
   };
-  if (cli.vcRequested()) await runWithVc(cli, commitMode, retention, context);
-  else if (cli.transactionsRequested())
+  const versioned =
+    cli.vcRequested() ||
+    (migrations !== null && existsSync(makeVersionControlDatabaseFilename(cli.db)));
+  if (versioned) await runWithVc(cli, commitMode, retention, context);
+  else if (cli.transactionsRequested() || migrations !== null)
     await runWithTransactions(cli, commitMode, retention, context);
   else await runBare(cli, io);
 }

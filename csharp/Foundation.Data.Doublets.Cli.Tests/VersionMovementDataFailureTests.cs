@@ -34,7 +34,7 @@ public class VersionMovementDataFailureTests
 
     [Theory(Timeout = 30000)]
     [MemberData(nameof(Cases))]
-    public async Task PartialReplayAndDataFlushFailuresRetainWholeGraph(string point)
+    public async Task PartialReplayAndDataFlushFailuresPreserveLinksNetwork(string point)
     {
         await Task.CompletedTask;
         var directory = Directory.CreateTempSubdirectory("movement-data-fault-").FullName;

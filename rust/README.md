@@ -18,6 +18,9 @@ literals such as `~1{31}` are names, while bare `1` is an address. This applies
 to the CLI, library, and WebAssembly query engine, including definitions,
 restrictions, updates, and deletions.
 
+Use the CLI's [versioned migrations](../docs/MIGRATIONS.md) to deploy and
+roll back changes to a local links network.
+
 ## Install
 
 ```bash
@@ -79,7 +82,7 @@ In the library, call `NamedTypesDecorator::new(path, false)?.with_indexed_lookup
 `IndexedLinksDecorator` under both the data store and names sidecar. Exact
 pair, source and target indexes live for the store's lifetime and follow raw
 writes, uniqueness merges, cascading deletes and reloads. They add O(n)
-memory and are rebuilt when a fresh process opens the persisted graph.
+memory and are rebuilt when a fresh process opens the persisted links network.
 `--trace` reports when they are enabled. The flag works with transactions,
 version control and a local TCP server; remote clients enable it on the server.
 
@@ -94,7 +97,7 @@ portable latency guarantee. Numeric imports also benefit. See the
 Current limits: the baseline named algorithm still scales poorly; the Unicode
 facade and its conversion caches are still reconstructed per name operation.
 The index removes the growing scans but does not eliminate that fixed cost.
-Unconstrained queries still enumerate the full graph, save rewrites the whole
+Unconstrained queries still enumerate the full links network, save rewrites the whole
 file, and import parses the input into memory. C# and the browser do not expose
 this CLI flag; library consumers opt in explicitly. Numeric-only names remain
 ambiguous in Rust text export; [issue #112](https://github.com/link-foundation/link-cli/issues/112)

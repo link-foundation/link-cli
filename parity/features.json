@@ -275,9 +275,9 @@
         ],
         "tests": [
           "csharp/Foundation.Data.Doublets.Cli.Tests/UnicodeStringStorageTests.cs",
-          "csharp/Foundation.Data.Doublets.Cli.Tests/UnicodeGraph*.cs"
+          "csharp/Foundation.Data.Doublets.Cli.Tests/UnicodeNetwork*.cs"
         ],
-        "fingerprint": "e062800b2fa78f50"
+        "fingerprint": "d3ef7cae0cc42f47"
       },
       "rust": {
         "status": "implemented",
@@ -288,7 +288,7 @@
         "tests": [
           "rust/tests/unicode_*_tests.rs"
         ],
-        "fingerprint": "72a5a62a0a4c0c5f"
+        "fingerprint": "978c04ab4742dee6"
       },
       "javascript": {
         "status": "implemented",
@@ -301,7 +301,17 @@
           "js/server/test/sequences.test.mjs"
         ],
         "fingerprint": "a0c788c61527c759"
-      }
+      },
+      "parityExceptions": [
+        {
+          "fingerprints": {
+            "csharp": "d3ef7cae0cc42f47",
+            "rust": "978c04ab4742dee6"
+          },
+          "reason": "Use links network terminology for the Rust and C# typed Unicode sequence walkers and their tests. JavaScript does not expose a typed sequence walker.",
+          "ref": "https://github.com/link-foundation/link-cli/pull/212"
+        }
+      ]
     },
     {
       "id": "lino-input-output",
@@ -409,7 +419,7 @@
           "csharp/Foundation.Data.Doublets.Cli.Tests/LinksFileLockTests.cs",
           "csharp/Foundation.Data.Doublets.Cli.Tests/ChunkArchiveOwnershipTests.cs"
         ],
-        "fingerprint": "139b15089d50d089"
+        "fingerprint": "19b852bd76c22eba"
       },
       "rust": {
         "status": "implemented",
@@ -422,7 +432,7 @@
           "rust/tests/transaction_*_tests.rs",
           "rust/tests/undoable_links_edges_tests.rs"
         ],
-        "fingerprint": "997ca9e3e4df4ac9"
+        "fingerprint": "0d86805565889370"
       },
       "javascript": {
         "status": "implemented",
@@ -435,7 +445,7 @@
           "js/server/test/undoable-links.test.mjs",
           "js/server/test/differential/transactions.test.mjs"
         ],
-        "fingerprint": "73bf66999f669e5a"
+        "fingerprint": "31b3439bf0c5a616"
       },
       "parityExceptions": [
         {
@@ -729,6 +739,7 @@
           "js/server/src/link-storage-doublets.js",
           "js/server/src/indexed-links.js",
           "js/server/src/storage-lock*.js",
+          "js/server/src/windows-file-retry.js",
           "js/server/src/open-file.js",
           "js/server/src/doublets-storage.js",
           "js/server/src/unit-store*.js"
@@ -742,7 +753,7 @@
           "js/server/test/unit-store*.test.mjs",
           "js/server/test/differential/doublets-storage.test.mjs"
         ],
-        "fingerprint": "ef7d189ca60c4045"
+        "fingerprint": "182bfd8d832ff579"
       },
       "parityExceptions": [
         {
@@ -759,6 +770,13 @@
           },
           "reason": "C#-only: the reflection-based LinksFacadeDisposer now also releases a transitions journal field (FileTransitionLog); Rust drops it and JavaScript closes it explicitly, so they need no change",
           "ref": "https://github.com/link-foundation/link-cli/issues/195"
+        },
+        {
+          "fingerprints": {
+            "javascript": "182bfd8d832ff579"
+          },
+          "reason": "The JavaScript CLI replaces its text store through libuv, which reported a Windows sharing error in CI. Rust and C# use mapped main stores in their CLI paths.",
+          "ref": "https://github.com/link-foundation/link-cli/pull/212"
         }
       ]
     },
@@ -932,7 +950,7 @@
           "csharp/Foundation.Data.Doublets.Cli.Tests/Cli*.cs",
           "csharp/Foundation.Data.Doublets.Cli.Tests/Diagnostic*.cs"
         ],
-        "fingerprint": "0b820926931a6841"
+        "fingerprint": "3ad30f2216eae926"
       },
       "rust": {
         "status": "implemented",
@@ -948,7 +966,7 @@
           "rust/tests/cli_*_tests.rs",
           "rust/tests/diagnostic_*.rs"
         ],
-        "fingerprint": "0f8bf6bd9617298a"
+        "fingerprint": "8f222b6e9684b8d3"
       },
       "javascript": {
         "status": "implemented",
@@ -969,7 +987,7 @@
           "js/server/test/env-files.test.mjs",
           "js/server/test/differential/cli.test.mjs"
         ],
-        "fingerprint": "cfdcd5b102bf7cb9"
+        "fingerprint": "86738dd20c30503d"
       },
       "parityExceptions": [
         {
@@ -980,6 +998,44 @@
           "ref": "https://github.com/link-foundation/link-cli/pull/208"
         }
       ]
+    },
+    {
+      "id": "schema-migrations",
+      "title": "Versioned links network migrations with checked rollback",
+      "csharp": {
+        "status": "implemented",
+        "sources": [
+          "csharp/Foundation.Data.Doublets.Cli/CliMigrations*.cs",
+          "csharp/Foundation.Data.Doublets.Cli.Library/TransactionsDecorator.Migrations.cs"
+        ],
+        "tests": [
+          "csharp/Foundation.Data.Doublets.Cli.Tests/CliMigrationsTests.cs"
+        ],
+        "fingerprint": "b699d34198d25e4c"
+      },
+      "rust": {
+        "status": "implemented",
+        "sources": [
+          "rust/src/cli_migrations/**",
+          "rust/src/transactions/migration_state.rs"
+        ],
+        "tests": [
+          "rust/tests/cli_migrations_tests.rs"
+        ],
+        "fingerprint": "305e992cc207a42a"
+      },
+      "javascript": {
+        "status": "implemented",
+        "sources": [
+          "js/server/src/main-migrations.js",
+          "js/server/src/migration-rollback.js",
+          "js/server/src/transactions-migration-state.js"
+        ],
+        "tests": [
+          "js/server/test/main-migrations.test.mjs"
+        ],
+        "fingerprint": "94c36bfd1380862c"
+      }
     },
     {
       "id": "cli-store-locking",
@@ -997,7 +1053,7 @@
           "csharp/Foundation.Data.Doublets.Cli.Tests/StoreLockTests.cs",
           "csharp/Foundation.Data.Doublets.Cli.Tests/CliStoreLockTests.cs"
         ],
-        "fingerprint": "f6978dbbc6b1efd7"
+        "fingerprint": "49484bbc5604aaac"
       },
       "rust": {
         "status": "implemented",
@@ -1013,14 +1069,25 @@
         "status": "implemented",
         "scope": "flock needs Deno, Bun or Node.js 26 or later (node:ffi). On older Node.js the default lock is the pid lock, and an explicit --lock flock fails.",
         "sources": [
-          "js/server/src/store-lock.js"
+          "js/server/src/store-lock.js",
+          "js/server/src/windows-file-retry.js"
         ],
         "tests": [
           "js/server/test/store-lock.test.mjs",
           "js/server/test/main-store-lock.test.mjs"
         ],
-        "fingerprint": "fe937e5bfc9389fa"
-      }
+        "fingerprint": "9c5d12afd9185fc1"
+      },
+      "parityExceptions": [
+        {
+          "fingerprints": {
+            "csharp": "49484bbc5604aaac",
+            "javascript": "9c5d12afd9185fc1"
+          },
+          "reason": "C# implements exclusive migration admission in its CLI lock helper, while Rust and JavaScript do so in their CLI entry points. JavaScript shares its existing Windows cleanup retry with text-store replacement without changing the lock protocol.",
+          "ref": "https://github.com/link-foundation/link-cli/pull/212"
+        }
+      ]
     },
     {
       "id": "engine-core",

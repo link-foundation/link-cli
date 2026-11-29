@@ -568,18 +568,26 @@ the Rust example is in [`examples/triplets/`](examples/triplets).
 Store a query as a trigger with `--always` to apply it after later write operations:
 
 ```bash
-clink --db graph.links --always '(((1: 1 1)) ((1: 1 2)))'
-clink --db graph.links --auto-create-missing-references '() ((1: 1 1))' --after
+clink --db network.links --always '(((1: 1 1)) ((1: 1 2)))'
+clink --db network.links --auto-create-missing-references '() ((1: 1 1))' --after
 ```
 
 Use `--once` for a trigger that deletes itself after the first successful application, and `--never` to remove matching stored triggers:
 
 ```bash
-clink --db graph.links --once '(((1: 1 1)) ((1: 1 2)))'
-clink --db graph.links --never '(((1: 1 1)) ((1: 1 2)))'
+clink --db network.links --once '(((1: 1 1)) ((1: 1 2)))'
+clink --db network.links --never '(((1: 1 1)) ((1: 1 2)))'
 ```
 
-Triggers are stored as binary links using the structure `(Always ((Condition ...) (Substitution ...)))` or `(Once ((Condition ...) (Substitution ...)))`. By default they are kept in a companion `<database-name>.triggers.links` file, such as `graph.triggers.links` for `graph.links`. Use `--triggers-file path/to/triggers.links` to choose a different companion file, `--triggers` to enable trigger evaluation explicitly, or `--embed-triggers` to store trigger links in the main database file.
+Triggers are stored as binary links using the structure `(Always ((Condition ...) (Substitution ...)))` or `(Once ((Condition ...) (Substitution ...)))`. By default they are kept in a companion `<database-name>.triggers.links` file, such as `network.triggers.links` for `network.links`. Use `--triggers-file path/to/triggers.links` to choose a different companion file, `--triggers` to enable trigger evaluation explicitly, or `--embed-triggers` to store trigger links in the main database file.
+
+## Versioned schema migrations
+
+Use `clink --db state.links --migrate plan` to see the changes between the
+stored schema and the target defined by an ordered manifest.
+`--migrate up` and `--migrate down` apply the changes under the store lock.
+See the [migration guide](docs/MIGRATIONS.md) and
+[runnable example](examples/migrations/README.md).
 
 ## Database files
 

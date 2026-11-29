@@ -80,7 +80,7 @@ public class VersionCommitFailureTests
             foreach (var point in new[] { "data-before", "data-after", "marker-before", "marker-after",
                 "log-before", "log-after", "vc-transition-before", "vc-transition-after",
                 "vc-head-before", "vc-head-after", "vc-applied-before", "vc-applied-after" })
-                foreach (var entry in new[] { "transaction", "owner", "graph", "rollback" }) cases.Add(point, entry);
+                foreach (var entry in new[] { "transaction", "owner", "facades", "rollback" }) cases.Add(point, entry);
             return cases;
         }
     }
@@ -135,7 +135,7 @@ public class VersionCommitFailureTests
                 Assert.Equal(tx.LastLoggedSequence, tx.AppliedSequence);
                 Assert.Equal(committedHead, vc.CurrentSequence);
                 Assert.Equal(committedHead, vc.ListBranches().Single(b => b.Name == "topic").Head);
-                if (entry != "graph")
+                if (entry != "facades")
                 {
                     vc.Tag("committed");
                     LinksFacadeDisposer.Dispose(vc);

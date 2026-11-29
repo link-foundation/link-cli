@@ -91,7 +91,7 @@ export const JOURNAL_FILES = /(^|\/)([^/]*\.transitions\.log|log\.links)$/;
 export function maskJournal(text) {
   return text
     .replace(/[0-9a-f]{32}/g, '<transaction>')
-    .replace(/^(__transactions:transition:v1\|<transaction>\|\d+\|)\d+\|/gm, '$1<time>|');
+    .replace(/^(__transactions:transition:v[12]\|<transaction>\|\d+\|)\d+\|/gm, '$1<time>|');
 }
 
 /**

@@ -39,7 +39,7 @@ public class AutomaticVersionFailureTests
             var cases = new TheoryData<string, string>();
             foreach (var phase in new[] { "decision", "decision-log", "data", "applied", "checkpoint-log", "vc-transition", "vc-head", "vc-applied" })
                 foreach (var edge in new[] { "before", "after" })
-                    foreach (var entry in new[] { "owner", "graph" }) cases.Add(phase + "-" + edge, entry);
+                    foreach (var entry in new[] { "owner", "facades" }) cases.Add(phase + "-" + edge, entry);
             return cases;
         }
     }
@@ -109,7 +109,7 @@ public class AutomaticVersionFailureTests
                 Assert.Equal(expected, vc.CurrentSequence);
                 Assert.Equal(expected, vc.ListBranches().Single(b => b.Name == "topic").Head);
                 Assert.Equal(tx.LastLoggedSequence, tx.AppliedSequence);
-                if (entry != "graph") LinksFacadeDisposer.Dispose(vc);
+                if (entry != "facades") LinksFacadeDisposer.Dispose(vc);
             }
             for (var reopen = 0; reopen < 2; reopen++)
             {

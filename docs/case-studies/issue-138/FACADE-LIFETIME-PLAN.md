@@ -1,7 +1,7 @@
 # Facade dependency-order cleanup
 
 The explicit transaction owner now joins its worker before callers may close
-borrowed stores. LinksFacadeDisposer claims to release an entire facade graph,
+borrowed stores. LinksFacadeDisposer claims to release an entire set of connected facades,
 but visits dependencies before disposing borrowers. A version cleanup may need
 its transaction, and a background transaction may still use its data mapping.
 
@@ -20,7 +20,7 @@ its transaction, and a background transaction may still use its data mapping.
 - [x] Document ownership/evidence and verify all exact-SHA CI after an atomic commit.
 
 Three initial regressions fail: mock borrowers receive a disposed dependency,
-failed borrower cleanup closes its dependency before a retry, and graph traversal
+failed borrower cleanup closes its dependency before a retry, and network traversal
 closes mapped data while its asynchronous checkpoint is still running. The last
 probe always throws after managed Flush before native applied-marker writes,
 regardless of traversal timing; all gates and worker joins are finite. Five
@@ -31,7 +31,7 @@ Capture inner references before owner cleanup can detach them. Share a visited
 set across synchronous nested calls on the same thread; always clear the root
 scope on success or exception. A borrower failure stops dependency cleanup so
 callers can retry. Direct transaction Dispose continues to borrow its stores;
-the whole-graph helper explicitly releases every reachable facade.
+the facade disposal helper explicitly releases every reachable facade.
 
 ## Windows CI follow-up
 

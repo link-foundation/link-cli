@@ -85,7 +85,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let endpoints: Vec<_> = args[1].split(',').map(String::from).collect();
     let mut collector = open(&endpoints, &args[2])?;
     let revision = verify(&mut collector)?;
-    // Count the exact old reference graph before publication. With chunks,
+    // Count the exact old network of references before publication. With chunks,
     // retained history can occupy more than one object per shard.
     let mut catalog = EtcdJournalStore::new(endpoints.clone(), format!("{}catalog/", args[2]))?;
     let retired: usize = catalog

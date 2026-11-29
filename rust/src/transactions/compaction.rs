@@ -68,11 +68,12 @@ where
         if self.journal_entries <= live.saturating_mul(2).saturating_add(COMPACTION_SLACK) {
             return Ok(());
         }
-        let Some(entries) = self.compacted_journal() else {
+        let Some(mut entries) = self.compacted_journal() else {
             return Ok(());
         };
         // Appends are durable before their replacement is published.
         self.log_store.flush_log()?;
+        entries.extend(self.compact_migration_state()?);
         let before = self.journal_entries;
         self.log_store.compact_log_entries(&entries)?;
         self.journal_entries = entries.len();

@@ -229,6 +229,34 @@ describe('differential: transactions and version control', () => {
       options,
     ),
   );
+  it('schema migrations and generated inverses', { skip }, () => {
+    const db = (...args) => run('--db', 'state.links', ...args);
+    const manifest = 'state.links.migrations.json';
+    const rename = { id: 'rename', up: '(((task: key value)) ((job: key value)))' };
+    const backfill = { id: 'backfill', up: '(() ((backfill: value key)))' };
+    return differential(
+      [
+        {
+          ...db('--transactions', '--in', 'bootstrap.lino'),
+          files: { 'bootstrap.lino': '(key: key key)\n(value: value value)\n(task: key value)\n' },
+        },
+        {
+          ...db('--migrate', 'plan'),
+          files: { [manifest]: JSON.stringify([rename, backfill]) },
+        },
+        db('--migration-mode', 'auto-up', '--out', 'state.lino'),
+        db('(() ((later: job job)))'),
+        db('--migrate', 'list'),
+        {
+          ...db('--migration-mode', 'auto-down', '--after'),
+          files: { [manifest]: JSON.stringify([rename]) },
+        },
+        db('--migrate', 'down'),
+        db('--migration-target', 'base', '--after'),
+      ],
+      options,
+    );
+  });
   it('branches, tags and checkout', { skip }, () =>
     differential(
       [

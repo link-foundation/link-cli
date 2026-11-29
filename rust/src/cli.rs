@@ -35,6 +35,10 @@ pub struct Cli {
     pub transactions_file: Option<String>,
     pub commit_mode: Option<String>,
     pub retention: Option<String>,
+    pub migrate: Option<String>,
+    pub migrations: Option<String>,
+    pub migration_mode: Option<String>,
+    pub migration_target: Option<String>,
     pub vc: bool,
     pub vc_file: Option<String>,
     pub branch: Option<String>,
@@ -112,6 +116,10 @@ impl Default for Cli {
             transactions_file: None,
             commit_mode: None,
             retention: None,
+            migrate: None,
+            migrations: None,
+            migration_mode: None,
+            migration_target: None,
             vc: false,
             vc_file: None,
             branch: None,
@@ -331,6 +339,22 @@ impl Cli {
                 cli.commit_mode = Some(value.to_string());
                 continue;
             }
+            if let Some(value) = inline_value(&arg, &["--migrate"]) {
+                cli.migrate = Some(value.to_string());
+                continue;
+            }
+            if let Some(value) = inline_value(&arg, &["--migrations"]) {
+                cli.migrations = Some(value.to_string());
+                continue;
+            }
+            if let Some(value) = inline_value(&arg, &["--migration-mode"]) {
+                cli.migration_mode = Some(value.to_string());
+                continue;
+            }
+            if let Some(value) = inline_value(&arg, &["--migration-target"]) {
+                cli.migration_target = Some(value.to_string());
+                continue;
+            }
             if let Some(value) = inline_value(&arg, &["--retention"]) {
                 cli.retention = Some(value.to_string());
                 continue;
@@ -525,6 +549,18 @@ impl Cli {
                 "--commit-mode" => {
                     cli.commit_mode = Some(next_value(&mut args, &arg)?);
                 }
+                "--migrate" => {
+                    cli.migrate = Some(next_value(&mut args, &arg)?);
+                }
+                "--migrations" => {
+                    cli.migrations = Some(next_value(&mut args, &arg)?);
+                }
+                "--migration-mode" => {
+                    cli.migration_mode = Some(next_value(&mut args, &arg)?);
+                }
+                "--migration-target" => {
+                    cli.migration_target = Some(next_value(&mut args, &arg)?);
+                }
                 "--retention" => {
                     cli.retention = Some(next_value(&mut args, &arg)?);
                 }
@@ -698,6 +734,14 @@ impl Cli {
             "      --retention <SPEC>\n",
             "          Log retention policy: 'infinite', 'sized:<n>', or 'chunked:<n>:<dir>'\n",
             "          (implies --transactions)\n",
+            "      --migrate <ACTION>\n",
+            "          List, plan, apply up, or apply down (list|plan|up|down)\n",
+            "      --migrations <FILE>\n",
+            "          Ordered migration manifest (default: <db>.migrations.json)\n",
+            "      --migration-mode <MODE>\n",
+            "          On open: manual (default), auto-up, or auto-down\n",
+            "      --migration-target <TARGET>\n",
+            "          Target migration ID, base, or latest\n",
             "      --vc\n",
             "          Enable the version-control decorator (implies --transactions)\n",
             "      --vc-file <FILE>\n",

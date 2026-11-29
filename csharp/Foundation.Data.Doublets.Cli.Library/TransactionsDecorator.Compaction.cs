@@ -74,6 +74,7 @@ public partial class TransactionsDecorator<TLinkAddress> where TLinkAddress : IU
         if (entries is null) return;
         // Appends are durable before their replacement is published.
         _flushLog();
+        if (ReadMigrationState() is { } state) entries.Add($"{MigrationPrefix}{MigrationCheckpoint}:{state}");
         var before = _journalEntries;
         _logStore.CompactLogEntries(entries);
         _journalEntries = entries.Count;

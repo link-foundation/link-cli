@@ -6,7 +6,7 @@ using Platform.Memory;
 
 namespace Foundation.Data.Doublets.Cli.Tests;
 
-public class UnicodeGraphCycleTests
+public class UnicodeNetworkCycleTests
 {
     [Theory(Timeout = 30000)]
     [InlineData("string")]
@@ -23,7 +23,7 @@ public class UnicodeGraphCycleTests
         {
             foreach (var argument in new[] { "-c", "ulimit -c 0\nulimit -t 2\nexec \"$@\"", "unicode-cycle-child", "dotnet" }) info.ArgumentList.Add(argument);
         }
-        info.ArgumentList.Add(typeof(UnicodeGraphCycleTests).Assembly.Location);
+        info.ArgumentList.Add(typeof(UnicodeNetworkCycleTests).Assembly.Location);
         info.ArgumentList.Add("unicode-cycle");
         info.ArgumentList.Add(operation);
         info.ArgumentList.Add(directory);
@@ -41,10 +41,10 @@ public class UnicodeGraphCycleTests
             {
                 process.Kill(entireProcessTree: true);
                 await process.WaitForExitAsync();
-                throw new TimeoutException("Finite Unicode graph child failed to stop.");
+                throw new TimeoutException("Finite Unicode network child failed to stop.");
             }
             var output = await stdout;
-            Assert.True(process.ExitCode == 0, $"Unicode graph {operation} exited {process.ExitCode}:\n{output}\n{await stderr}");
+            Assert.True(process.ExitCode == 0, $"Unicode network {operation} exited {process.ExitCode}:\n{output}\n{await stderr}");
             Assert.Contains("Unicode cycles rejected", output);
         }
         finally { Directory.Delete(directory, recursive: true); }

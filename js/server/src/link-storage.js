@@ -42,6 +42,7 @@ import {
   splitWhitespace,
   trim,
 } from './text-storage-format.js';
+import { retryWindowsFileOperation } from './windows-file-retry.js';
 
 /** Prefix of the database line that records the freed addresses. */
 const UNUSED_HEADER = '# unused:';
@@ -408,7 +409,10 @@ export class LinkStorage extends NamedTypeLinks {
         closeSync(fd);
       }
       try {
-        renameSync(saving, this.dbPath);
+        retryWindowsFileOperation(
+          () => renameSync(saving, this.dbPath),
+          (error) => this.traceLine(`Database replacement: ${error.code} ${error.message}`),
+        );
       } catch (error) {
         throw new Error(`Failed to replace database: ${this.dbPath}`, { cause: error });
       }

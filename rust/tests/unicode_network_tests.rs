@@ -3,7 +3,7 @@ use anyhow::Result;
 use link_cli::{external_reference, LinkStorage, UnicodeStringStorage};
 
 #[cfg(target_arch = "wasm32")]
-#[path = "common/unicode_graph.rs"]
+#[path = "common/unicode_network.rs"]
 mod graph_contract;
 
 fn wrap(storage: &mut UnicodeStringStorage<'_>, root: u32) -> u32 {
@@ -171,8 +171,8 @@ fn invalid_symbols_sequences_and_utf16_keep_fallible_decoding() -> Result<()> {
 
 #[cfg(not(target_arch = "wasm32"))]
 #[test]
-#[should_panic(expected = "Invalid sequence graph; use try_walk")]
-fn legacy_vec_walker_rejects_invalid_graphs_with_a_bounded_panic() {
+#[should_panic(expected = "Invalid sequence network; use try_walk")]
+fn legacy_vec_walker_rejects_invalid_sequences_with_a_bounded_panic() {
     use link_cli::sequences::{RightSequenceWalker, TargetMatcher};
     let links = LinkStorage::in_memory(false);
     RightSequenceWalker::new(TargetMatcher::new(1)).walk(&links, 0);

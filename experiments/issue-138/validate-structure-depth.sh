@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run sequential compilers and bounded graph contracts within the container.
+# Run sequential compilers and bounded network contracts within the container.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 export CARGO_BUILD_JOBS=1 CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0

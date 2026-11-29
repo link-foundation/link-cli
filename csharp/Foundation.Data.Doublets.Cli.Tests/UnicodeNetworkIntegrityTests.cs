@@ -5,7 +5,7 @@ using Platform.Memory;
 
 namespace Foundation.Data.Doublets.Cli.Tests;
 
-public class UnicodeGraphIntegrityTests
+public class UnicodeNetworkIntegrityTests
 {
     private static uint Wrap(ILinks<uint> links, UnicodeStringStorage<uint> storage, uint root) =>
         links.GetOrCreate(storage.StringType, links.GetOrCreate(root, storage.UnicodeSequenceType));
@@ -21,7 +21,7 @@ public class UnicodeGraphIntegrityTests
 
     private static void WithStorage(Action<ILinks<uint>, UnicodeStringStorage<uint>> action)
     {
-        var directory = Directory.CreateTempSubdirectory("unicode-graph-").FullName;
+        var directory = Directory.CreateTempSubdirectory("unicode-network-").FullName;
         try { WithStorage(Path.Combine(directory, "data.links"), action); }
         finally { Directory.Delete(directory, recursive: true); }
     }
@@ -74,7 +74,7 @@ public class UnicodeGraphIntegrityTests
     [Fact]
     public void PersistedCycleRejectsStringAndNameOnRepeatedReopening()
     {
-        var directory = Directory.CreateTempSubdirectory("unicode-graph-reopen-").FullName;
+        var directory = Directory.CreateTempSubdirectory("unicode-network-reopen-").FullName;
         var path = Path.Combine(directory, "data.links");
         uint value = 0, holder = 0;
         try

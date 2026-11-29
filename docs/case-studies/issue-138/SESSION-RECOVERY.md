@@ -62,7 +62,7 @@ both C# configurations, actual WASM, JS coverage and all three client runtimes.
 Interrupted partial results were not counted as a completed run. See
 [the structure plan](STRUCTURE-DEPTH-PLAN.md) and structure-depth.txt.
 
-All nine workflows passed on the previously published Unicode-graph head
+All nine workflows passed on the previously published Unicode network head
 `1a482ac1a4d51b122a4864a3361d44e7258b3a0c`; they were created at
 2026-10-25 20:56:54–55 UTC. Those runs do not verify the recovered changes.
 No required sub-issues, issue comments, inline review comments or reviews were

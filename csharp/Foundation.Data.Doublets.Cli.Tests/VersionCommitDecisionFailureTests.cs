@@ -39,7 +39,7 @@ public class VersionCommitDecisionFailureTests
         {
             var cases = new TheoryData<string, string>();
             foreach (var point in new[] { "marker-before", "marker-after", "log-before", "log-after" })
-                foreach (var entry in new[] { "transaction", "owner", "graph", "rollback" }) cases.Add(point, entry);
+                foreach (var entry in new[] { "transaction", "owner", "facades", "rollback" }) cases.Add(point, entry);
             return cases;
         }
     }
@@ -100,7 +100,7 @@ public class VersionCommitDecisionFailureTests
                 Assert.Equal(tx.LastLoggedSequence, tx.AppliedSequence);
                 Assert.Equal(committedHead, vc.CurrentSequence);
                 Assert.Equal(committedHead, vc.ListBranches().Single(b => b.Name == "topic").Head);
-                if (entry != "graph")
+                if (entry != "facades")
                 {
                     vc.Tag("committed");
                     LinksFacadeDisposer.Dispose(vc);

@@ -5,7 +5,7 @@ using Platform.Data.Doublets.Sequences.Walkers;
 
 namespace Foundation.Data.Doublets.Cli;
 
-// Keep the maintained Unicode converter; validate its graph at the walker seam.
+// Keep the maintained Unicode converter; validate its links at the walker seam.
 internal sealed class CheckedUnicodeSequenceWalker<TLinkAddress>(ILinks<TLinkAddress> links, Func<TLinkAddress, bool> isSymbol)
     : ISequenceWalker<TLinkAddress>
     where TLinkAddress : struct, IUnsignedNumber<TLinkAddress>, IComparisonOperators<TLinkAddress, TLinkAddress, bool>

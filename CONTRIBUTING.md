@@ -10,6 +10,12 @@ link-cli has three implementations that must stay at parity:
 This guide covers the rules every change follows, whether a person or an AI
 agent writes it. Agents also follow [AGENTS.md](AGENTS.md).
 
+## Terminology
+
+Use **links network** or **network** for linked data in code, CLI help, the
+workbench and documentation. Keep official external names such as GraphQL
+and preserve original wording in quoted material and archived evidence.
+
 ## Before you open a pull request
 
 1. Branch from `main`. Nobody pushes to `main` directly: a ruleset requires

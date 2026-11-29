@@ -142,7 +142,7 @@ Query results include a structured `links` array:
 ]
 ```
 
-That array drives both the rendered graph and the `doublets-web` `UnitedLinks`
+That array drives both the rendered links network and the `doublets-web` `UnitedLinks`
 mirror.
 
 ## Verification

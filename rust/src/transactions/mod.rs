@@ -72,6 +72,7 @@ mod commit;
 mod compaction;
 mod journal_file;
 mod journal_validation;
+mod migration_state;
 mod names;
 mod record;
 mod recording;

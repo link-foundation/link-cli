@@ -28,8 +28,8 @@ mod quoted_query_references;
 #[path = "../../tests/unicode_sequence_converter_tests.rs"]
 mod unicode_sequence_converter;
 
-#[path = "../../tests/unicode_graph_tests.rs"]
-mod unicode_graph;
+#[path = "../../tests/unicode_network_tests.rs"]
+mod unicode_network;
 
 #[path = "../../tests/structure_output_tests.rs"]
 mod structure_output;

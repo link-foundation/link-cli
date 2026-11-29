@@ -1,11 +1,11 @@
-"""Preserve complete Unicode graph results after sequential validation finishes."""
+"""Preserve complete Unicode network results after sequential validation finishes."""
 
 import json
 from pathlib import Path
 
 root = Path.cwd()
 summary = json.loads(
-    (root / "experiments/issue-138/unicode-graph-summary.json").read_text()
+    (root / "experiments/issue-138/unicode-network-summary.json").read_text()
 )
 assert summary["native"] == {"passed": 875, "failed": 0, "ignored": 14}
 assert summary["wasm"] == {"passed": 516, "failed": 0, "ignored": 0}
@@ -57,13 +57,13 @@ table = "\n".join(
     + rows
 )
 body = (
-    """Unicode sequence graph integrity: complete local validation
+    """Unicode sequence network integrity: complete local validation
 PR: https://github.com/link-foundation/link-cli/pull/139
 Date: 2026-10-25 UTC
 Base: 4729b539ddd9db9167895fed654282c95789e026
 
-Reproduce with experiments/issue-138/validate-unicode-graph.sh and summarize-
-unicode-graph.py after the documented LLVM/wasm-bindgen tooling setup. C#
+Reproduce with experiments/issue-138/validate-unicode-network.sh and summarize-
+unicode-network.py after the documented LLVM/wasm-bindgen tooling setup. C#
 Debug/Release completed before strict WASM Clippy rejected a nested test module
 with the same name as its parent. Renaming only the helper to graph_contract
 fixes that composition lint. The resumed driver reuses unchanged completed C#
@@ -81,7 +81,7 @@ adds try_walk. Existing UTF-16 and converter memoization policies are preserved.
 
 Portable contracts cover both child directions, self/two-node cycles, repeated
 errors, following healthy reads, names, Unicode order, shared DAGs, 2048-level
-finite graphs, missing nodes, invalid symbols and UTF-16 policies. Native tests
+finite sequences, missing nodes, invalid symbols and UTF-16 policies. Native tests
 also verify persistent reopening twice; Rust preserves file bytes on rejected
 reads. The C# bounded cases exercise GetString and its public sequence converter.
 Actual WASM executes the same portable Rust cases with the maintained test
@@ -101,7 +101,7 @@ Complete local validation:
 - Native/WASM formatting and strict Clippy, C# formatting, release fragments,
   source sizes, actionlint, ShellCheck and whitespace checks pass.
 - Generated actual-WASM client conformance passes Node, Bun and Deno. The
-  universal JS API has no direct typed sequence-graph decoder; no new API is
+  universal JS API has no direct typed sequence decoder; no new API is
   added merely for this integrity check.
 
 Official complete-run totals, without filtered denominators or diagnostic unions:
@@ -127,7 +127,7 @@ and PR 139 remains draft; publication requires fresh exact-head CI.
 (root / "dev/log/issues/138/pulls/139/unicode-graph.txt").write_text(body)
 p = root / "docs/case-studies/issue-138/VERIFICATION.md"
 s = p.read_text()
-heading = "## Unicode sequence graph integrity\n"
+heading = "## Unicode sequence network integrity\n"
 assert heading not in s
 section = body.split("\n\nReproduce with ", 1)[1]
 p.write_text(s + "\n\n" + heading + "\nReproduce with " + section)

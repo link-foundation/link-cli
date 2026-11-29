@@ -13,7 +13,7 @@ a separate path from the already tested explicit version transactions.
       checkpoint, restoring moved directories before assertions or cleanup.
 - [x] Retain an implicit version owner through all fallible commit/publication
       work. Keep row, named and metadata writes fenced until cleanup succeeds.
-- [x] Cover repeated failures, every existing write path, facade/graph disposal
+- [x] Cover repeated failures, every existing write path, facade disposal
       and Rust commit/rollback/save, exact branch state, checkout, marker counts
       and a following persistent commit.
 - [x] Preserve automatic undo for write/callback/transition-recording errors
@@ -24,7 +24,7 @@ a separate path from the already tested explicit version transactions.
 - [x] Publish the atomic fix and verify all exact-head workflows.
 
 Before-fix evidence: all 32 C# cases fail, including accepted writes after a
-sidecar failure and missing cleanup through owner/graph disposal. All eleven
+sidecar failure and missing cleanup through owner and facade disposal. All eleven
 Rust functions fail at the first data-checkpoint schedule: commit/rollback find
 no version owner, and save leaves head 2 rather than the committed head 3. The
 complete normalized behavioral logs are retained under the PR evidence. After
