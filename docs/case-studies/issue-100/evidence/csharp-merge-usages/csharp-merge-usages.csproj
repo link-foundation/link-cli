@@ -6,6 +6,6 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Platform.Data.Doublets" Version="1.0.0" />
+    <PackageReference Include="Platform.Data.Doublets" Version="1.0.1" />
   </ItemGroup>
 </Project>
