@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- changelog-insert-here -->
 
+## [3.5.1] - 2026-11-29
+
+Plain exports preserve the database and names files and can read an existing store from a read-only mount under a shared file lock.
+
 ## [3.4.0] - 2026-11-29
 
 Add versioned links network migrations with manual and automatic up and down,

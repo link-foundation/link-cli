@@ -158,7 +158,7 @@
           "csharp/Foundation.Data.Doublets.Cli.Tests/NamedLinksDecoratorTests.cs",
           "csharp/Foundation.Data.Doublets.Cli.Tests/NamedTypesDecoratorTests.cs"
         ],
-        "fingerprint": "e78b9b84e3722cfb"
+        "fingerprint": "85c11b7214623852"
       },
       "rust": {
         "status": "implemented",
@@ -193,6 +193,13 @@
           },
           "reason": "Rust-only generic plumbing: the NamedTypeLinks bridge is now generic over the transitions log type L so clink can use FileTransitionLog; C# (ITransitionLogStore) and JS choose the journal at runtime and need no change",
           "ref": "https://github.com/link-foundation/link-cli/issues/195"
+        },
+        {
+          "fingerprints": {
+            "csharp": "85c11b7214623852"
+          },
+          "reason": "C# named stores now open their native data and names files through private mappings for shared CLI reads. Rust and JavaScript already load those files into memory.",
+          "ref": "https://github.com/link-foundation/link-cli/pull/213"
         }
       ]
     },
@@ -354,6 +361,7 @@
         ],
         "tests": [
           "js/server/test/lino-database-input.test.mjs",
+          "js/server/test/main-store-lock.test.mjs",
           "js/server/test/text-storage-format.test.mjs",
           "js/server/test/structure-format.test.mjs"
         ],
@@ -419,7 +427,7 @@
           "csharp/Foundation.Data.Doublets.Cli.Tests/LinksFileLockTests.cs",
           "csharp/Foundation.Data.Doublets.Cli.Tests/ChunkArchiveOwnershipTests.cs"
         ],
-        "fingerprint": "19b852bd76c22eba"
+        "fingerprint": "ce3db9d23eaab74a"
       },
       "rust": {
         "status": "implemented",
@@ -454,6 +462,13 @@
           },
           "reason": "Rust transaction serialization tests moved to a sibling module to resolve the source line warning. The same tests exercise the same transaction code.",
           "ref": "https://github.com/link-foundation/link-cli/pull/208"
+        },
+        {
+          "fingerprints": {
+            "csharp": "ce3db9d23eaab74a"
+          },
+          "reason": "C# shares its native LinksFileLock helper between the transitions journal and the CLI store lock. Only the CLI store lock uses the new read-only shared open; journal locking and transaction behavior are unchanged.",
+          "ref": "https://github.com/link-foundation/link-cli/pull/213"
         }
       ]
     },
@@ -702,6 +717,7 @@
           "csharp/Foundation.Data.Doublets.Cli.Library/SimpleLinksDecorator.cs",
           "csharp/Foundation.Data.Doublets.Cli.Library/LinksExtensions.cs",
           "csharp/Foundation.Data.Doublets.Cli.Library/LinksFacadeDisposer.cs",
+          "csharp/Foundation.Data.Doublets.Cli.Library/ReadOnlyMappedMemory.cs",
           "csharp/Foundation.Data.Doublets.Cli.Library/LinksUniquenessAndUsagesRepointingResolver.cs",
           "csharp/Foundation.Data.Doublets.Cli.Library/Exceptions.cs"
         ],
@@ -711,7 +727,7 @@
           "csharp/Foundation.Data.Doublets.Cli.Tests/Decorator*.cs",
           "csharp/Foundation.Data.Doublets.Cli.Tests/MappedGrowthTests.cs"
         ],
-        "fingerprint": "ce46653a46572e53"
+        "fingerprint": "ec6035578199995b"
       },
       "rust": {
         "status": "implemented",
@@ -729,7 +745,7 @@
           "rust/tests/storage_*_tests.rs",
           "rust/examples/unit_store_trace.rs"
         ],
-        "fingerprint": "7062b92689481619"
+        "fingerprint": "79167449c395dd32"
       },
       "javascript": {
         "status": "implemented",
@@ -753,7 +769,7 @@
           "js/server/test/unit-store*.test.mjs",
           "js/server/test/differential/doublets-storage.test.mjs"
         ],
-        "fingerprint": "182bfd8d832ff579"
+        "fingerprint": "f5426044fca24701"
       },
       "parityExceptions": [
         {
@@ -950,7 +966,7 @@
           "csharp/Foundation.Data.Doublets.Cli.Tests/Cli*.cs",
           "csharp/Foundation.Data.Doublets.Cli.Tests/Diagnostic*.cs"
         ],
-        "fingerprint": "3ad30f2216eae926"
+        "fingerprint": "1983ae9407171bd4"
       },
       "rust": {
         "status": "implemented",
@@ -966,7 +982,7 @@
           "rust/tests/cli_*_tests.rs",
           "rust/tests/diagnostic_*.rs"
         ],
-        "fingerprint": "8f222b6e9684b8d3"
+        "fingerprint": "56805d7fd1110c8f"
       },
       "javascript": {
         "status": "implemented",
@@ -987,7 +1003,7 @@
           "js/server/test/env-files.test.mjs",
           "js/server/test/differential/cli.test.mjs"
         ],
-        "fingerprint": "86738dd20c30503d"
+        "fingerprint": "cc083ab8156360c4"
       },
       "parityExceptions": [
         {
@@ -1053,30 +1069,32 @@
           "csharp/Foundation.Data.Doublets.Cli.Tests/StoreLockTests.cs",
           "csharp/Foundation.Data.Doublets.Cli.Tests/CliStoreLockTests.cs"
         ],
-        "fingerprint": "49484bbc5604aaac"
+        "fingerprint": "d6d4f62b52f23fc6"
       },
       "rust": {
         "status": "implemented",
         "sources": [
-          "rust/src/store_lock/**"
+          "rust/src/store_lock/**",
+          "rust/src/storage/lock.rs"
         ],
         "tests": [
           "rust/tests/cli_store_lock_tests.rs"
         ],
-        "fingerprint": "b24379482f5bb30d"
+        "fingerprint": "5e53d2bbdf9d5309"
       },
       "javascript": {
         "status": "implemented",
         "scope": "flock needs Deno, Bun or Node.js 26 or later (node:ffi). On older Node.js the default lock is the pid lock, and an explicit --lock flock fails.",
         "sources": [
           "js/server/src/store-lock.js",
+          "js/server/src/storage-lock*.js",
           "js/server/src/windows-file-retry.js"
         ],
         "tests": [
           "js/server/test/store-lock.test.mjs",
           "js/server/test/main-store-lock.test.mjs"
         ],
-        "fingerprint": "9c5d12afd9185fc1"
+        "fingerprint": "12ff40b848e6e3ae"
       },
       "parityExceptions": [
         {

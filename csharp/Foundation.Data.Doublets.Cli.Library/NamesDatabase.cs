@@ -21,13 +21,13 @@ internal static class NamesDatabase<TLinkAddress>
     [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
         Justification = "The returned facade owns the links chain; the catch disposes the partial chain or its mapping.")]
     internal static (ILinks<TLinkAddress> Facade, NamedLinks<TLinkAddress> Names) Open(
-        IResizableDirectMemory memory)
+        IResizableDirectMemory memory, long? step = null)
     {
         ILinks<TLinkAddress>? facade = null;
         try
         {
             facade = new UnitedMemoryLinks<TLinkAddress>(memory,
-                UnitedMemoryLinks<TLinkAddress>.DefaultLinksSizeStep,
+                step ?? UnitedMemoryLinks<TLinkAddress>.DefaultLinksSizeStep,
                 new LinksConstants<TLinkAddress>(enableExternalReferencesSupport: true), IndexTreeType.Default);
             facade = facade.DecorateWithAutomaticUniquenessAndUsagesRepointing();
             return (facade, new UnicodeStringStorage<TLinkAddress>(facade).NamedLinks);

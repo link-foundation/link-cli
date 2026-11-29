@@ -74,10 +74,15 @@ public sealed class StoreFileLock : IDisposable
 
         public static WindowsLock? TryAcquire(string lockPath, LockMode mode)
         {
-            var directory = System.IO.Path.GetDirectoryName(lockPath);
-            if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
+            var existingReader = mode == LockMode.Shared && File.Exists(lockPath);
+            if (!existingReader)
+            {
+                var directory = System.IO.Path.GetDirectoryName(lockPath);
+                if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
+            }
             FileStream? stream = new FileStream(
-              lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete);
+              lockPath, existingReader ? FileMode.Open : FileMode.OpenOrCreate,
+              existingReader ? FileAccess.Read : FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete);
             try
             {
                 var flags = LockfileFailImmediately | (mode == LockMode.Exclusive ? LockfileExclusiveLock : 0);

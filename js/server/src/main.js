@@ -19,10 +19,12 @@ import { runGraphqlServer } from './main-graphql.js';
 import {
   finish as finishWithTriggers,
   openSideStore,
+  persistentTransformationsEnabled,
   resolveSubject,
   runPermittedQuery,
   runTokens,
   triggerCommandCount,
+  triggersPath,
 } from './main-permissions.js';
 import { loadMigrations, migrationsEnabled, migrationsRequested } from './main-migrations.js';
 import { makeVersionControlDatabaseFilename } from './version-control.js';
@@ -33,7 +35,7 @@ import {
   runWithTransactions,
   runWithVc,
 } from './main-transactions.js';
-import { NamedTypesDecorator } from './named-types.js';
+import { makeNamesDatabaseFilename, NamedTypesDecorator } from './named-types.js';
 import { openTransitionsJournal } from './transactions-journal-file.js';
 import { PermissionPolicy } from './permissions.js';
 import { exportStoreFile, importStoreFile } from './protocol-store-file.js';
@@ -112,7 +114,7 @@ const nonEmpty = (text) => (text == null || rustTrim(text) === '' ? null : rustT
  * Runs the invocation over `storage`: the token commands, the server, or the
  * query pipeline, as the subject sees the store when `--permissions` is given.
  */
-export async function run(cli, storage, triggerStage, io = {}) {
+export async function run(cli, storage, triggerStage, io = {}, mode = LockMode.Exclusive) {
   const out = io.stdout ?? process.stdout;
   const subject = resolveSubject(cli, storage);
   const open = (path) => openNamedStorage(path, cli, io);
@@ -149,21 +151,21 @@ export async function run(cli, storage, triggerStage, io = {}) {
   const pipeline = (pipelineCli, view, stage) => runQueryPipelineWith(pipelineCli, view, stage, io);
   if (policy == null) pipeline(cli, storage, triggerStage);
   else runPermittedQuery(cli, storage, policy, subject, pipeline);
-  storage.save();
+  if (mode === LockMode.Exclusive) storage.save();
 }
 
 /** Opens the sidecar store of the triggers and runs the invocation over `storage`. */
-export function finish(cli, storage, io = {}) {
+export function finish(cli, storage, io = {}, mode = LockMode.Exclusive) {
   return finishWithTriggers(cli, storage, {
-    run: (runCli, runStorage, stage) => run(runCli, runStorage, stage, io),
+    run: (runCli, runStorage, stage) => run(runCli, runStorage, stage, io, mode),
     openTriggerStore: (path, trace) => NamedTypesDecorator.open(path, { trace, stderr: io.stderr }),
     out: io.stdout ?? process.stdout,
   });
 }
 
 /** Opens the store of `--db` and runs the invocation over it. */
-export function runBare(cli, io = {}) {
-  return finish(cli, openNamedStorage(cli.db, cli, io), io);
+export function runBare(cli, io = {}, mode = LockMode.Exclusive) {
+  return finish(cli, openNamedStorage(cli.db, cli, io), io, mode);
 }
 
 /**
@@ -191,7 +193,6 @@ export function lockedStores(cli) {
 export function lockMode(cli) {
   const query = cli.query ?? cli.queryArg;
   const readOnly =
-    existsSync(cli.db) &&
     (query == null || query === '') &&
     cli.linoInput == null &&
     cli.binaryInput == null &&
@@ -199,9 +200,19 @@ export function lockMode(cli) {
     cli.serve.length === 0 &&
     cli.grantToken == null &&
     cli.revokeToken == null &&
+    // Opening a permission policy can create marker links in the database.
+    nonEmpty(cli.permissions) == null &&
     !cli.transactionsRequested() &&
-    !migrationsEnabled(cli);
+    !migrationsEnabled(cli) &&
+    namedStoreExists(cli.db) &&
+    (cli.embedTriggers ||
+      !persistentTransformationsEnabled(cli) ||
+      namedStoreExists(triggersPath(cli)));
   return readOnly ? LockMode.Shared : LockMode.Exclusive;
+}
+
+function namedStoreExists(path) {
+  return existsSync(path) && existsSync(makeNamesDatabaseFilename(path));
 }
 
 /** Runs `clink` with `args` (without the program name) and resolves its exit status. */
@@ -251,18 +262,19 @@ export async function main(args, io = {}) {
       return 0;
     }
     // Held until the stores are saved: the whole read-modify-write (#194).
-    const mode = lockMode(cli);
+    let mode = lockMode(cli);
     const settings = { ...lockOptions, trace: cli.trace, stderr: err };
     let lock = await StoreLock.acquire(stores, mode, settings);
     try {
-      if (mode === LockMode.Shared && migrationsEnabled(cli)) {
+      if (mode === LockMode.Shared && lockMode(cli) === LockMode.Exclusive) {
         lock.release();
-        lock = await StoreLock.acquire(stores, LockMode.Exclusive, settings);
+        mode = LockMode.Exclusive;
+        lock = await StoreLock.acquire(stores, mode, settings);
       }
       if (lockOptions.kind === StoreLockKind.None && migrationsEnabled(cli)) {
         throw new Error('Migrations require a store lock.');
       }
-      await runLocked(cli, commitMode, retention, io);
+      await runLocked(cli, commitMode, retention, io, mode);
     } finally {
       lock.release();
     }
@@ -274,7 +286,7 @@ export async function main(args, io = {}) {
 }
 
 /** Opens the store -- bare, in transactions or under version control -- and runs the invocation. */
-async function runLocked(cli, commitMode, retention, io) {
+async function runLocked(cli, commitMode, retention, io, mode) {
   const err = io.stderr ?? process.stderr;
   const migrations = loadMigrations(cli);
   const context = {
@@ -292,5 +304,5 @@ async function runLocked(cli, commitMode, retention, io) {
   if (versioned) await runWithVc(cli, commitMode, retention, context);
   else if (cli.transactionsRequested() || migrations !== null)
     await runWithTransactions(cli, commitMode, retention, context);
-  else await runBare(cli, io);
+  else await runBare(cli, io, mode);
 }

@@ -1,7 +1,74 @@
 use anyhow::{ensure, Result};
+use std::fs::{self, File, FileTimes};
 use std::path::Path;
 use std::process::{Command, Output};
+use std::time::{Duration, SystemTime};
 use tempfile::tempdir;
+
+#[test]
+fn plain_export_preserves_the_input_stores() -> Result<()> {
+    let directory = tempdir()?;
+    let state = directory.path().join("state");
+    fs::create_dir(&state)?;
+    let db = state.join("bot.links");
+    let names = state.join("bot.names.links");
+    let input = directory.path().join("input.lino");
+    let expected = "(root: root root)\n";
+    fs::write(&input, expected)?;
+    ensure_success(
+        &Command::new(env!("CARGO_BIN_EXE_clink"))
+            .arg("--db")
+            .arg(&db)
+            .arg("--in")
+            .arg(input)
+            .output()?,
+    )?;
+    let old = SystemTime::UNIX_EPOCH + Duration::from_secs(1_600_000_000);
+    let snapshot = [&db, &names].map(|path| -> Result<_> {
+        File::options()
+            .write(true)
+            .open(path)?
+            .set_times(FileTimes::new().set_modified(old))?;
+        Ok((fs::read(path)?, fs::metadata(path)?.modified()?))
+    });
+    let [data, names_data] = snapshot;
+    let export = |name: &str| -> Result<()> {
+        let output = directory.path().join(name);
+        ensure_success(
+            &Command::new(env!("CARGO_BIN_EXE_clink"))
+                .arg("--db")
+                .arg(&db)
+                .arg("--out")
+                .arg(&output)
+                .output()?,
+        )?;
+        assert_eq!(fs::read_to_string(output)?, expected);
+        Ok(())
+    };
+
+    export("writable.lino")?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        for path in [&db, &names, &link_cli::lock_file_path(&db)] {
+            fs::set_permissions(path, fs::Permissions::from_mode(0o400))?;
+        }
+        fs::set_permissions(&state, fs::Permissions::from_mode(0o500))?;
+        let result = export("read-only.lino");
+        fs::set_permissions(&state, fs::Permissions::from_mode(0o700))?;
+        result?;
+    }
+    for (path, snapshot) in [(&db, data?), (&names, names_data?)] {
+        assert_eq!(fs::read(path)?, snapshot.0, "{}", path.display());
+        assert_eq!(
+            fs::metadata(path)?.modified()?,
+            snapshot.1,
+            "{}",
+            path.display()
+        );
+    }
+    Ok(())
+}
 
 #[test]
 fn export_alias_writes_numbered_references() -> Result<()> {

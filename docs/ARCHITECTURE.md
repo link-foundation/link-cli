@@ -518,13 +518,15 @@ them before opening any. It holds the locks until the stores are saved and
 closed: exclusively when it writes, shared when it only reads. A run on a
 database that does not exist yet locks exclusively even when it only reads,
 since opening the store creates its files (C# initializes them in place, and
-readers doing that at once crashed each other). The C# `clink` maps its stores
-for writing even to read, and Windows refuses such a file to a second process,
-so on Windows its readers lock exclusively too.
+readers doing that at once crashed each other). For a plain export from an
+existing data and names store, Rust and JavaScript skip the save and C# opens
+private copy-on-write mappings. Exports can therefore share an existing
+`flock` sidecar on a read-only mount while writing to a separate directory.
 
 - **`flock`** (default) locks `<store>.lock` with `FileLock` /
-  `LinksFileLock` (`LockFileEx` on Windows). The exclusive holder writes its
-  owner record to `<store>.lock.owner` (staged under a unique name and
+  `LinksFileLock` (`LockFileEx` on Windows). Shared holders open an existing
+  sidecar with read access. The exclusive holder writes its owner record to
+  `<store>.lock.owner` (staged under a unique name and
   renamed into place) and removes it on release; on Windows the lock keeps
   other processes from reading `<store>.lock` itself. A shared acquirer
   removes a record left by a crashed writer.
