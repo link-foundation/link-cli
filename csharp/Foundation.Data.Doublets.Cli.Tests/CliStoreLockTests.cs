@@ -88,6 +88,17 @@ public sealed class CliStoreLockTests : IDisposable
         var first = await Clink.RunAsync("--db", Path.Combine(_directory, "new.links"), "--lock-timeout", "0", "--after");
         Assert.Equal(1, first.ExitCode);
         Assert.Contains("new.links.lock is held by shared readers;", first.Stderr, StringComparison.Ordinal);
+
+        var names = NamedTypesDecorator<uint>.MakeNamesDatabaseFilename(Db);
+        File.Delete(names);
+        using (StoreLock.Acquire([Db], LockMode.Shared, new StoreLockOptions { TimeoutMs = 0 }))
+        {
+            var incomplete = await Clink.RunAsync("--db", Db, "--lock-timeout", "0", "--after");
+            Assert.Equal(1, incomplete.ExitCode);
+            Assert.Contains("s.links.lock is held by shared readers;", incomplete.Stderr, StringComparison.Ordinal);
+        }
+        Clink.AssertSucceeded(await Clink.RunAsync("--db", Db, "--after"));
+        Assert.True(File.Exists(names));
     }
 
     [Fact]
