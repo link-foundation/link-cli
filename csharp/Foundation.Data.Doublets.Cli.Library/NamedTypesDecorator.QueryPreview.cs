@@ -37,12 +37,14 @@ public partial class NamedTypesDecorator<TLinkAddress>
     }
 
     private NamedTypesDecorator(PinnedTypesDecorator<TLinkAddress> data,
-        ILinks<TLinkAddress> namesFacade, NamedLinks<TLinkAddress> names) : base(data)
+        ILinks<TLinkAddress> namesFacade, NamedLinks<TLinkAddress> names,
+        string namesFilename = "", bool tracingEnabled = false) : base(data)
     {
+        _tracingEnabled = tracingEnabled;
         PinnedTypesDecorator = data;
         _namedLinksFacade = namesFacade;
         NamedLinks = names;
-        NamedLinksDatabaseFileName = string.Empty;
+        NamedLinksDatabaseFileName = namesFilename;
     }
 
     [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",

@@ -61,12 +61,13 @@ public sealed class LinksFileLock : IDisposable
     public static LinksFileLock? TryAcquire(string lockPath, LockMode mode)
     {
         ArgumentNullException.ThrowIfNull(lockPath);
-        EnsureDirectory(lockPath);
+        var existingReader = mode == LockMode.Shared && File.Exists(lockPath);
+        if (!existingReader) EnsureDirectory(lockPath);
         var access = mode == LockMode.Exclusive ? FileAccess.ReadWrite : FileAccess.Read;
         var share = mode == LockMode.Exclusive ? FileShare.None : FileShare.Read;
         try
         {
-            var stream = new FileStream(lockPath, FileMode.OpenOrCreate, access, share);
+            var stream = new FileStream(lockPath, existingReader ? FileMode.Open : FileMode.OpenOrCreate, access, share);
             return new LinksFileLock(stream, lockPath, mode);
         }
         catch (IOException)

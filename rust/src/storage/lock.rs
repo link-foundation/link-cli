@@ -10,6 +10,7 @@
 //! way two separate processes do.
 
 use std::fs::{File, OpenOptions, TryLockError};
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use crate::error::LinkError;
@@ -68,7 +69,7 @@ pub struct FileLock {
 impl FileLock {
     /// Acquires the lock, blocking until it becomes available.
     pub fn acquire<P: AsRef<Path>>(lock_path: P, mode: LockMode) -> Result<Self, LinkError> {
-        let (file, path) = Self::open(lock_path)?;
+        let (file, path) = Self::open(lock_path, mode)?;
         let result = match mode {
             LockMode::Shared => file.lock_shared(),
             LockMode::Exclusive => file.lock(),
@@ -85,7 +86,7 @@ impl FileLock {
         lock_path: P,
         mode: LockMode,
     ) -> Result<Option<Self>, LinkError> {
-        let (file, path) = Self::open(lock_path)?;
+        let (file, path) = Self::open(lock_path, mode)?;
         let result = match mode {
             LockMode::Shared => file.try_lock_shared(),
             LockMode::Exclusive => file.try_lock(),
@@ -110,8 +111,20 @@ impl FileLock {
         self.mode
     }
 
-    fn open<P: AsRef<Path>>(lock_path: P) -> Result<(File, PathBuf), LinkError> {
+    fn open<P: AsRef<Path>>(lock_path: P, mode: LockMode) -> Result<(File, PathBuf), LinkError> {
         let path = lock_path.as_ref().to_path_buf();
+        if mode == LockMode::Shared {
+            match File::open(&path) {
+                Ok(file) => {
+                    if file.metadata()?.is_dir() {
+                        return Err(std::io::Error::from(ErrorKind::IsADirectory).into());
+                    }
+                    return Ok((file, path));
+                }
+                Err(error) if error.kind() == ErrorKind::NotFound => {}
+                Err(error) => return Err(error.into()),
+            }
+        }
         if let Some(parent) = path.parent() {
             if !parent.as_os_str().is_empty() && !parent.exists() {
                 std::fs::create_dir_all(parent)?;

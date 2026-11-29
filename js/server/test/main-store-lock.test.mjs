@@ -5,14 +5,29 @@
 // rust/tests/cli_store_lock_tests.rs.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  unlinkSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { Cli } from '../src/cli.js';
 import { lockedStores, lockMode, main } from '../src/main.js';
-import { lockBackend, lockFilePath, LockMode } from '../src/storage-lock.js';
+import {
+  flockBackend,
+  lockBackend,
+  lockFilePath,
+  LockMode,
+  setLockBackend,
+} from '../src/storage-lock.js';
 import { lockDirPath, LockOwner } from '../src/store-lock.js';
 import { scratchDirectory } from './helpers/storage.mjs';
 
@@ -67,11 +82,21 @@ test('locks the database and every side store it was given, once', () => {
 });
 
 test('shares the lock among read-only runs of an existing store only', () => {
-  const db = join(scratchDirectory(), 's.links');
+  const dir = scratchDirectory();
+  const db = join(dir, 's.links');
   // Opening a store that does not exist yet creates it.
   assert.equal(lockMode(parsed('--db', db, '--after')), LockMode.Exclusive);
   writeFileSync(db, '');
-  for (const args of [[], ['--out', 'x.lino'], ['--after'], ['--structure', '1'], ['']]) {
+  assert.equal(lockMode(parsed('--db', db, '--after')), LockMode.Exclusive);
+  writeFileSync(join(dir, 's.names.links'), '');
+  for (const args of [
+    [],
+    ['--out', 'x.lino'],
+    ['--after'],
+    ['--structure', '1'],
+    ['--embed-triggers'],
+    [''],
+  ]) {
     assert.equal(lockMode(parsed('--db', db, ...args)), LockMode.Shared, args.join(' '));
   }
   for (const args of [
@@ -80,6 +105,8 @@ test('shares the lock among read-only runs of an existing store only', () => {
     ['--in', 'x.lino'],
     ['--binary-in', 'x.bin'],
     ['--always', '() ()'],
+    ['--triggers'],
+    ['--permissions', 'self'],
     ['--serve', 'tcp://127.0.0.1:0'],
     ['--grant-token', 'read'],
     ['--revoke-token', 'abc'],
@@ -87,6 +114,75 @@ test('shares the lock among read-only runs of an existing store only', () => {
     ['--log'],
   ]) {
     assert.equal(lockMode(parsed('--db', db, ...args)), LockMode.Exclusive, args.join(' '));
+  }
+  writeFileSync(join(dir, 's.triggers.links'), '');
+  assert.equal(lockMode(parsed('--db', db, '--out', 'x.lino')), LockMode.Exclusive);
+  writeFileSync(join(dir, 's.triggers.names.links'), '');
+  assert.equal(lockMode(parsed('--db', db, '--out', 'x.lino')), LockMode.Shared);
+});
+
+test('rechecks that the names file exists under the shared lock', async (t) => {
+  const dir = scratchDirectory();
+  const db = join(dir, 's.links');
+  const names = join(dir, 's.names.links');
+  writeFileSync(db, '(1 1 1)\n');
+  writeFileSync(names, '');
+  const modes = [];
+  const previous = setLockBackend(
+    flockBackend('test', {
+      flock(_fd, operation) {
+        if (operation === 5) unlinkSync(names);
+        modes.push(operation);
+        return 0;
+      },
+      errno: () => 0,
+    }),
+  );
+  t.after(() => setLockBackend(previous));
+  const result = await clink(['--db', db, '--lock', 'flock', '--after'], dir);
+  assert.equal(result.status, 0, result.err);
+  assert.equal(result.out, '(1: 1 1)\n');
+  assert.ok(statSync(names).isFile());
+  assert.deepEqual(modes, [5, 8, 6, 8]);
+});
+
+test('plain export preserves both stores and works with read-only inputs', async () => {
+  const dir = scratchDirectory();
+  const state = join(dir, 'state');
+  mkdirSync(state);
+  const db = join(state, 'bot.links');
+  const names = join(state, 'bot.names.links');
+  const input = join(dir, 'input.lino');
+  const expected = '(root: root root)\n';
+  writeFileSync(input, expected);
+  const run = async (...args) => {
+    const result = await clink(['--db', db, ...args], dir);
+    assert.equal(result.status, 0, result.err);
+  };
+  const backendAvailable = lockBackend().unavailable === undefined;
+  await run('--in', input);
+  const files = [db, names];
+  const old = new Date('2020-01-01T00:00:00Z');
+  for (const path of files) utimesSync(path, old, old);
+  const snapshot = () => files.map((path) => [readFileSync(path), statSync(path).mtimeMs]);
+  const before = snapshot();
+  const exportTo = async (name, ...args) => {
+    const output = join(dir, name);
+    await run('--out', output, ...args);
+    assert.equal(readFileSync(output, 'utf8'), expected);
+  };
+  await exportTo('writable.lino');
+  assert.deepEqual(snapshot(), before);
+  if (process.platform !== 'win32') {
+    for (const path of files) chmodSync(path, 0o400);
+    if (backendAvailable) chmodSync(lockFilePath(db), 0o400);
+    chmodSync(state, 0o500);
+    try {
+      await exportTo('read-only.lino', ...(backendAvailable ? [] : ['--no-lock']));
+    } finally {
+      chmodSync(state, 0o700);
+    }
+    assert.deepEqual(snapshot(), before);
   }
 });
 

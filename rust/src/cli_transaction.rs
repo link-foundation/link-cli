@@ -2,7 +2,7 @@
 
 use anyhow::Result;
 use link_cli::cli::Cli;
-use link_cli::{FileTransactionsDecorator, FileVersionControlDecorator, NamedTypeLinks};
+use link_cli::{FileTransactionsDecorator, FileVersionControlDecorator, LockMode, NamedTypeLinks};
 
 pub(super) fn finish<S: CliTransaction>(cli: &Cli, storage: &mut S) -> Result<()> {
     let query = cli.query.as_deref().or(cli.query_arg.as_deref());
@@ -11,13 +11,13 @@ pub(super) fn finish<S: CliTransaction>(cli: &Cli, storage: &mut S) -> Result<()
         || query.is_some_and(|text| !text.is_empty());
     if !may_write || cli.serve.is_some() || cli.grant_token.is_some() || cli.revoke_token.is_some()
     {
-        return super::finish(cli, storage);
+        return super::finish(cli, storage, LockMode::Exclusive);
     }
 
     let before = storage.transactions().last_logged_sequence();
     storage.transactions().defer_batch_checkpoint();
     storage.begin()?;
-    if let Err(error) = super::finish(cli, storage) {
+    if let Err(error) = super::finish(cli, storage, LockMode::Exclusive) {
         storage.rollback().map_err(|rollback| {
             rollback.context(format!(
                 "Failed to roll back CLI transaction after: {error:#}"

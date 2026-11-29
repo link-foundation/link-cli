@@ -1,9 +1,9 @@
 // Advisory file locking for multi-process access to a links database
 // (rust/src/storage/lock.rs): `LockMode`, `lockFilePath` and `FileLock`.
 //
-// The lock is taken on a dedicated sidecar `<database>.lock` file opened
-// create + read + write without truncation, as the Rust std `File::lock`,
-// `lock_shared` and `try_lock` do: `flock(2)` on Unix, `LockFileEx` on Windows.
+// The lock is taken on a dedicated sidecar `<database>.lock` file. Shared locks
+// can open an existing sidecar read-only. The platform calls are `flock(2)`
+// on Unix and `LockFileEx` on Windows.
 // Locks belong to an open file description (a file handle on Windows), so two
 // `FileLock`s in one process contend exactly as two processes do -- and as a
 // Rust process does.
@@ -119,7 +119,12 @@ export function flockBackend(primitive, libc, errnos = osConstants.errno) {
   };
   return {
     primitive,
-    open: (path) => openFileSync(path, fsConstants.O_RDWR | fsConstants.O_CREAT, 0o666),
+    open: (path, write = true) =>
+      openFileSync(
+        path,
+        write ? fsConstants.O_RDWR | fsConstants.O_CREAT : fsConstants.O_RDONLY,
+        0o666,
+      ),
     lock: (fd, exclusive) => {
       call(fd, exclusive ? LOCK_EX : LOCK_SH);
     },
@@ -133,7 +138,7 @@ export function flockBackend(primitive, libc, errnos = osConstants.errno) {
 export function denoBackend(deno) {
   return {
     primitive: 'Deno.FsFile.lockSync',
-    open: (path) => deno.openSync(path, { read: true, write: true, create: true }),
+    open: (path, write = true) => deno.openSync(path, { read: true, write, create: write }),
     lock: (file, exclusive) => file.lockSync(exclusive),
     tryLock: (file, exclusive) => file.tryLockSync(exclusive),
     unlock: (file) => file.unlockSync(),
@@ -288,7 +293,7 @@ export class FileLock {
   /** Acquires the lock, blocking until it becomes available. */
   static acquire(lockPath, mode) {
     const exclusive = isExclusive(mode);
-    const [backend, handle, path] = FileLock.open(lockPath);
+    const [backend, handle, path] = FileLock.open(lockPath, exclusive);
     try {
       backend.lock(handle, exclusive);
     } catch (error) {
@@ -304,7 +309,7 @@ export class FileLock {
    */
   static tryAcquire(lockPath, mode) {
     const exclusive = isExclusive(mode);
-    const [backend, handle, path] = FileLock.open(lockPath);
+    const [backend, handle, path] = FileLock.open(lockPath, exclusive);
     let locked;
     try {
       locked = backend.tryLock(handle, exclusive);
@@ -317,14 +322,14 @@ export class FileLock {
     return null;
   }
 
-  static open(lockPath) {
+  static open(lockPath, exclusive) {
     const path = String(lockPath);
     const backend = lockBackend();
     if (backend.unavailable !== undefined) throw lockFailure(path, backend.unavailable);
     try {
       const parent = dirname(path);
       if (!existsSync(parent)) mkdirSync(parent, { recursive: true });
-      return [backend, backend.open(path), path];
+      return [backend, backend.open(path, exclusive || !existsSync(path)), path];
     } catch (error) {
       if (!(error instanceof WindowsIoError)) throw ioError(error);
       throw new LinkError(`I/O error: ${error.message}`, { cause: error });

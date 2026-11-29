@@ -294,6 +294,7 @@ describe('lock primitives', () => {
     const path = join(scratchDirectory(), 'kept.lock');
     writeFileSync(path, 'kept');
     backend.close(backend.open(path));
+    backend.close(backend.open(path, false));
     assert.equal(readFileSync(path, 'utf8'), 'kept', 'the sidecar is not truncated');
   });
 
@@ -313,12 +314,14 @@ describe('lock primitives', () => {
     assert.equal(backend.tryLock(handle, false), true);
     backend.unlock(handle);
     backend.close(handle);
+    backend.open('db.lock', false);
     assert.deepEqual(calls, [
       ['openSync', 'db.lock', { read: true, write: true, create: true }],
       ['lockSync', true],
       ['tryLockSync', false],
       ['unlockSync'],
       ['close'],
+      ['openSync', 'db.lock', { read: true, write: false, create: false }],
     ]);
   });
 
