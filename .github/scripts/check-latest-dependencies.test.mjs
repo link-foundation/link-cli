@@ -17,6 +17,7 @@ import {
   fetchJson,
   fetchText,
   isOutdated,
+  latestRunner,
   latestStable,
   parseCargoManifest,
   parseCargoUpdates,
@@ -26,6 +27,8 @@ import {
   parsePackageLock,
   parsePreCommitConfig,
   parseRequirements,
+  parseRunnerLabels,
+  parseScriptUbuntuImages,
   parseTargetFrameworks,
   parseWorkflowActions,
   parsePinnedWorkflowActions,
@@ -225,6 +228,52 @@ test('target frameworks of project and props files are .NET versions', () => {
     { name: '.NET', version: '8.0', blocker: issue },
     { name: '.NET', version: '10.0', blocker: issue },
   ]);
+});
+
+// Before issue #220 every job stayed on ubuntu-24.04 and two on macos-15
+// after ubuntu-26.04 and macos-26 were the newest images.
+test('runner labels and the Ubuntu images of CI scripts are OS versions', () => {
+  const workflow = `
+jobs:
+  lint:
+    runs-on: ubuntu-26.04
+  test:
+    strategy:
+      matrix:
+        os: [ubuntu-24.04, macos-26-intel, windows-2025]
+        include:
+          - os: macos-15 # ${issue}
+    runs-on: \${{ matrix.os }}
+    if: matrix.os == 'ubuntu-22.04'
+`;
+  assert.deepEqual(parseRunnerLabels(workflow), [
+    { name: 'ubuntu', version: '26.04' },
+    { name: 'ubuntu', version: '24.04' },
+    { name: 'macos', version: '26' },
+    { name: 'windows', version: '2025' },
+    { name: 'macos', version: '15', blocker: issue },
+  ]);
+  assert.deepEqual(parseScriptUbuntuImages(`  rust: { image: 'ubuntu:24.04', env: {} },\n`), [
+    { name: 'ubuntu', version: '24.04' },
+  ]);
+});
+
+test('the newest runner of a family is read from the runner-images table, without betas', () => {
+  const readme = `
+| Image | Architecture | YAML Label |
+| Ubuntu 28.04 beta | x64 | \`ubuntu-28.04\` |
+| Ubuntu 26.04 | x64 | \`ubuntu-latest\` or \`ubuntu-26.04\` |
+| Ubuntu 24.04 | x64 | \`ubuntu-24.04\` |
+| macOS 26 | x64 | \`macos-26-intel\` |
+| macOS 15 Arm64 | arm64 | \`macos-15\` |
+| Windows Server 2025 | x64 | \`windows-latest\`, \`windows-2025\` |
+A label outside the table, such as \`ubuntu-30.04\`, does not count.
+`;
+  assert.equal(latestRunner(readme, 'ubuntu'), '26.04');
+  assert.equal(latestRunner(readme, 'macos'), '26');
+  assert.equal(latestRunner(readme, 'windows'), '2025');
+  assert.equal(isOutdated('24.04', latestRunner(readme, 'ubuntu')), true);
+  assert.throws(() => latestRunner(readme, 'freebsd'), /lists no freebsd label/);
 });
 
 test('pre-commit hook repositories and additional dependencies are found', () => {

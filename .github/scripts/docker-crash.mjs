@@ -38,7 +38,7 @@ const repository = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 
 export const targets = {
   rust: {
-    image: 'ubuntu:24.04',
+    image: 'ubuntu:26.04',
     artifact: join(repository, 'rust/target/release/examples/engine_crash_writer'),
     mounts: (artifact) => [[artifact, '/app/writer']],
     command: ['/app/writer'],

@@ -98,7 +98,7 @@ jobs:
   release-preflight:
     name: Release authentication preflight
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
       contents: read
@@ -122,7 +122,7 @@ jobs:
   verify-trusted-publishing:
     name: Verify npm trusted publishing
     if: github.event_name == 'workflow_dispatch' && inputs.verify_trusted_publishing
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
       contents: read
@@ -145,7 +145,7 @@ jobs:
   unit:
     if: inputs.verify_trusted_publishing != true
     name: Unit tests and types
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     concurrency:
       group: check-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' && github.ref || github.event_name == 'push' && github.sha || github.run_id }}-unit
@@ -255,7 +255,7 @@ jobs:
     needs: [javascript, unit]
     if: inputs.verify_trusted_publishing != true
     name: Conformance on Node.js, Bun and Deno
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 40
     concurrency:
       group: check-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' && github.ref || github.event_name == 'push' && github.sha || github.run_id }}-conformance
@@ -574,7 +574,7 @@ jobs:
   package-check:
     name: Validate npm tarball
     if: inputs.verify_trusted_publishing != true
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     concurrency:
       group: check-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' && github.ref || github.event_name == 'push' && github.sha || github.run_id }}-package-check
@@ -595,7 +595,7 @@ jobs:
     name: Release to npm
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.release-preflight.result == 'success'
     needs: [release-preflight, package-check, unit, conformance]
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     # Writer group: never cancel a publish that may already be under way.
     concurrency:
@@ -662,7 +662,7 @@ jobs:
   verify-public-package:
     name: Verify published npm tarball anonymously
     needs: [release]
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
       contents: read
@@ -693,7 +693,7 @@ jobs:
       - release
       - verify-public-package
     if: ${{ !cancelled() }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     concurrency:
       group: check-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' && github.ref || github.event_name == 'push' && github.sha || github.run_id }}-pipeline-status

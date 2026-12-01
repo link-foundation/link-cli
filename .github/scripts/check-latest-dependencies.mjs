@@ -24,7 +24,10 @@
  * - the repositories (`rev:`) and the `additional_dependencies` of
  *   .pre-commit-config.yaml (release tags and PyPI);
  * - the base images of every Dockerfile: a version tag against the release of
- *   its runtime, and a Debian codename against Debian stable.
+ *   its runtime, and a Debian codename against Debian stable;
+ * - the GitHub-hosted runner labels of the workflows (`ubuntu-X.Y`,
+ *   `macos-N`, `windows-N`) and the `ubuntu:X.Y` images the CI scripts start,
+ *   against the newest label of each family in the runner-images README.
  *
  * A declared version is compared only as far as it is written: `v7` matches
  * any 7.x release, `24.x` any 24.x, and `2.0.21` exactly 2.0.21.
@@ -285,6 +288,46 @@ export function parseWorkflowTools(text) {
   return tools;
 }
 
+/**
+ * The GitHub-hosted runner labels of a workflow (`runs-on:` and matrix `os:`
+ * values) as OS versions: `ubuntu-24.04` is Ubuntu 24.04, `macos-26-intel`
+ * macOS 26, `windows-2025` Windows Server 2025.
+ */
+export function parseRunnerLabels(text) {
+  const labels = [];
+  for (const [, values, comment] of text.matchAll(
+    /^\s*(?:-\s*)?(?:runs-on|os):\s*([^#\n]+?)\s*(?:#(.*))?$/gm,
+  )) {
+    for (const [, family, version] of values.matchAll(/\b(ubuntu|macos|windows)-(\d+(?:\.\d+)?)\b/g))
+      labels.push(withBlocker({ name: family, version }, comment));
+  }
+  return labels;
+}
+
+/**
+ * The `ubuntu:X.Y` images a CI script starts. They run binaries built on the
+ * runner, so they follow the newest Ubuntu runner (the same glibc).
+ */
+export function parseScriptUbuntuImages(text) {
+  return [...text.matchAll(/['"]ubuntu:(\d+\.\d+)['"][^\n]*?(?:\/\/(.*))?$/gm)].map(
+    ([, version, comment]) => withBlocker({ name: 'ubuntu', version }, comment),
+  );
+}
+
+/**
+ * The newest version of a runner family (`ubuntu`, `macos`, `windows`) in
+ * the image table of the runner-images README; a beta image does not count.
+ */
+export function latestRunner(readme, family) {
+  const label = new RegExp(`\`${family}-(\\d+(?:\\.\\d+)?)\\b`, 'g');
+  const versions = readme
+    .split('\n')
+    .filter((line) => line.startsWith('|') && !/\bbeta\b/i.test(line))
+    .flatMap((line) => [...line.matchAll(label)].map(([, version]) => version));
+  if (versions.length === 0) throw Error(`The runner-images README lists no ${family} label`);
+  return versions.reduce((newest, version) => (isOutdated(newest, version) ? version : newest));
+}
+
 /** `<TargetFramework>netX.Y</TargetFramework>` (or a `;` list of them) as .NET versions. */
 export function parseTargetFrameworks(text) {
   const frameworks = [];
@@ -525,6 +568,11 @@ const registries = {
     rustStable(await fetchText('https://static.rust-lang.org/dist/channel-rust-stable.toml')),
   debian: async () =>
     debianStable(await fetchText('https://deb.debian.org/debian/dists/stable/Release')),
+  runner: async (family) =>
+    latestRunner(
+      await fetchText('https://raw.githubusercontent.com/actions/runner-images/main/README.md'),
+      family,
+    ),
   dotnet: async () =>
     latestStable(
       (
@@ -634,6 +682,14 @@ function collectDependencies(files) {
       entries.push({ registry: 'release', source: workflow, ...action });
     for (const { kind, ...tool } of parseWorkflowTools(text))
       entries.push({ registry: kind, source: workflow, ...tool });
+    for (const label of parseRunnerLabels(text))
+      entries.push({ registry: 'runner', source: workflow, ...label });
+  }
+  for (const script of files.filter(
+    (file) => /^\.github\/scripts\/[^/]+\.mjs$/.test(file) && !file.endsWith('.test.mjs'),
+  )) {
+    for (const image of parseScriptUbuntuImages(read(script)))
+      entries.push({ registry: 'runner', source: script, ...image });
   }
   const seen = new Set();
   return entries.filter(({ registry, source, name, version }) => {

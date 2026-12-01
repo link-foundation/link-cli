@@ -46,7 +46,7 @@ jobs:
   latest:
     name: Dependencies are on their latest versions
     needs: [javascript]
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     concurrency:
       group: check-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' && github.ref || github.event_name == 'push' && github.sha || github.run_id }}-${{ github.event_name }}-latest
@@ -86,7 +86,7 @@ jobs:
       ${{ !cancelled() && github.ref == 'refs/heads/main' &&
       (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' ||
       needs.latest.result == 'failure' || needs.javascript.result == 'failure') }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     concurrency:
       group: dependencies-tracking-${{ github.ref }}
@@ -116,7 +116,7 @@ jobs:
       - latest
       - tracking-issue
     if: ${{ !cancelled() }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     concurrency:
       group: check-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' && github.ref || github.event_name == 'push' && github.sha || github.run_id }}-pipeline-status

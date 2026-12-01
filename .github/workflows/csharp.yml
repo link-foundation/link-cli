@@ -76,7 +76,7 @@ jobs:
   release-preflight:
     name: Release authentication preflight
     if: inputs.release_mode != 'verify-trusted-publishing'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
       contents: read
@@ -112,7 +112,7 @@ jobs:
   verify-trusted-publishing:
     name: Verify NuGet trusted publishing
     if: github.event_name == 'workflow_dispatch' && github.event.inputs.release_mode == 'verify-trusted-publishing'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
       id-token: write
@@ -147,7 +147,7 @@ jobs:
   # === DETECT CHANGES - determines which jobs should run ===
   detect-changes:
     name: Detect Changes
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     concurrency:
       group: check-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' && github.ref || github.event_name == 'push' && github.sha || github.run_id }}-detect-changes
@@ -200,7 +200,7 @@ jobs:
   # === CHANGESET CHECK - only runs on PRs with code changes ===
   changeset-check:
     name: Changeset Validation
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     concurrency:
       group: check-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' && github.ref || github.event_name == 'push' && github.sha || github.run_id }}-changeset-check
@@ -241,7 +241,7 @@ jobs:
   # === LINT AND FORMAT CHECK ===
   lint:
     name: Lint and Format Check
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     concurrency:
       group: check-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' && github.ref || github.event_name == 'push' && github.sha || github.run_id }}-lint
@@ -311,7 +311,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-26-intel, windows-2025]
+        os: [ubuntu-26.04, macos-26-intel, windows-2025]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -385,7 +385,7 @@ jobs:
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
-          name: ${{ matrix.os == 'ubuntu-24.04' && 'csharp-coverage' || format('csharp-coverage-{0}', matrix.os) }}
+          name: ${{ matrix.os == 'ubuntu-26.04' && 'csharp-coverage' || format('csharp-coverage-{0}', matrix.os) }}
           path: |
             csharp/Foundation.Data.Doublets.Cli.Tests/TestResults/**/coverage.cobertura.xml
             csharp/Foundation.Data.Doublets.Cli.Tests/TestResults/**/coverage.json
@@ -396,12 +396,12 @@ jobs:
       # failed uploads fail CI. Coverage is retained independently above.
       - name: Check Codecov activation
         id: codecov
-        if: matrix.os == 'ubuntu-24.04'
+        if: matrix.os == 'ubuntu-26.04'
         working-directory: .
         run: node .github/scripts/coverage.mjs codecov
 
       - name: Upload coverage to Codecov (OIDC)
-        if: matrix.os == 'ubuntu-24.04'
+        if: matrix.os == 'ubuntu-26.04'
         timeout-minutes: 5
         uses: codecov/codecov-action@v7
         with:
@@ -417,7 +417,7 @@ jobs:
   # tip of the base branch and rebuilds and retests that tree.
   fresh-merge:
     name: Simulate Fresh Merge
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     concurrency:
       group: check-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' && github.ref || github.event_name == 'push' && github.sha || github.run_id }}-fresh-merge
@@ -449,7 +449,7 @@ jobs:
   # === BUILD PACKAGE ===
   build:
     name: Build Package
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     concurrency:
       group: check-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' && github.ref || github.event_name == 'push' && github.sha || github.run_id }}-build
@@ -501,7 +501,7 @@ jobs:
       (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.release_mode == 'publish-current')) &&
       needs.release-preflight.result == 'success' && needs.javascript.result == 'success' &&
       needs.lint.result == 'success' && needs.test.result == 'success' && needs.build.result == 'success' }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 45
     # Writer group: never cancel a release that may already have pushed a
     # package or a version commit.
@@ -735,7 +735,7 @@ jobs:
     name: Instant Release
     needs: [release-preflight, javascript, lint, test, build]
     if: ${{ !cancelled() && needs.release-preflight.result == 'success' && needs.javascript.result == 'success' && github.event_name == 'workflow_dispatch' && github.event.inputs.release_mode == 'instant' && needs.lint.result == 'success' && needs.test.result == 'success' && needs.build.result == 'success' }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 45
     # Writer group: never cancel a release that may already have pushed a
     # package or a version commit.
@@ -899,7 +899,7 @@ jobs:
     name: Create Changeset PR
     needs: [javascript]
     if: github.event_name == 'workflow_dispatch' && github.event.inputs.release_mode == 'changeset-pr'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     # Writer group: never cancel a run that may already have pushed a branch.
     concurrency:
@@ -974,7 +974,7 @@ jobs:
       - instant-release
       - changeset-pr
     if: ${{ !cancelled() }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     concurrency:
       group: check-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' && github.ref || github.event_name == 'push' && github.sha || github.run_id }}-pipeline-status
