@@ -44,6 +44,8 @@ test('versions compare numerically, not as text', () => {
   assert.deepEqual(versionParts('v24.21.0'), [24, 21, 0]);
   assert.deepEqual(versionParts('10.0.x'), [10, 0]);
   assert.deepEqual(versionParts('1.2.3-beta.1'), [1, 2, 3]);
+  // An exact Cargo requirement is still audited, not silently skipped.
+  assert.deepEqual(versionParts('=0.3.5'), [0, 3, 5]);
   assert.equal(compareVersions('0.2.129', '0.2.13'), 1);
   assert.equal(compareVersions('2.0', '2.0.0'), 0);
   assert.equal(compareVersions('18.9.0', '18.10.1'), -1);
@@ -52,6 +54,8 @@ test('versions compare numerically, not as text', () => {
 test('a declared version is compared only as far as it is written', () => {
   assert.equal(isOutdated('v7', 'v7'), false);
   assert.equal(isOutdated('v6', 'v7'), true);
+  assert.equal(isOutdated('=0.3.5', '0.3.6'), true);
+  assert.equal(isOutdated('=0.3.6', '0.3.6'), false);
   assert.equal(isOutdated('24.x', 'v24.21.0'), false);
   assert.equal(isOutdated('20.x', 'v24.21.0'), true);
   assert.equal(isOutdated('10.0.x', '10.0'), false);

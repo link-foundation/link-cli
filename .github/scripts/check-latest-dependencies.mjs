@@ -53,10 +53,16 @@ import { fileURLToPath } from 'node:url';
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const userAgent = 'link-cli dependency check (https://github.com/link-foundation/link-cli)';
 
-/** Splits a version into its numeric parts; `x` and anything after `-` or `+` end it. */
+/**
+ * Splits a version into its numeric parts; `x` and anything after `-` or `+`
+ * end it. A leading `v`, or Cargo's exact `=` requirement, is skipped.
+ */
 export function versionParts(version) {
   const parts = [];
-  for (const part of version.replace(/^v/, '').split(/[-+]/)[0].split('.')) {
+  for (const part of version
+    .replace(/^(?:v|=\s*)/, '')
+    .split(/[-+]/)[0]
+    .split('.')) {
     if (!/^\d+$/.test(part)) break;
     parts.push(Number(part));
   }

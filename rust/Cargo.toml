@@ -40,6 +40,9 @@ lru = { version = "0.19.2", default-features = false }
 # Issue 67 Rust basis crates:
 # Source: http://github.com/linksplatform/doublets-rs
 doublets = "0.21.0"
+# The trees `doublets` keeps its links in. 0.3.6 balances them differently, so
+# the database files would stop matching the JavaScript port byte for byte.
+platform-trees = "=0.3.5" # held back: https://github.com/link-foundation/link-cli/issues/218
 # Source: http://github.com/link-foundation/links-notation
 links-notation = "0.32.0"
 # Source: http://github.com/link-foundation/lino-arguments
