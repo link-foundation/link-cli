@@ -18,7 +18,14 @@ read -r -a replica_clink <<<"${REPLICA_CLINK:-${clink[*]}}"
 python="${2:-python3}"
 lfs="${S3_LFS:-1}"
 work="$(mktemp -d)"
-trap 'kill $(jobs -p) 2>/dev/null || true; rm -rf "$work"' EXIT
+# The servers are stopped and waited for first: one still writing would
+# otherwise put files back while the folder is removed.
+cleanup() {
+  local pid
+  for pid in $(jobs -p); do stop "$pid"; done
+  rm -rf "$work"
+}
+trap cleanup EXIT
 export CLINK_S3_ACCESS_KEY=admin CLINK_S3_SECRET_KEY=secret-key-1
 
 wait_for() {
@@ -44,7 +51,7 @@ run() {
 
 # Interrupts a server as Ctrl+C would, then terminates it if it lingers.
 stop() {
-  kill -INT "$1"
+  kill -INT "$1" 2>/dev/null || { wait "$1" 2>/dev/null || true; return 0; }
   for _ in $(seq 1 100); do
     kill -0 "$1" 2>/dev/null || break
     sleep 0.1
