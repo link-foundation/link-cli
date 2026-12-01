@@ -14,7 +14,8 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 anyhow = "1.0.105"
-link-cli = { path = ".." }
+# No LFS volumes in the browser (issue #216): the default `lfs` feature is off.
+link-cli = { path = "..", default-features = false }
 wasm-bindgen = "0.2.130"
 js-sys = "0.3.107"
 serde = { version = "1.0.229", features = ["derive"] }

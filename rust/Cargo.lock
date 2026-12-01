@@ -662,7 +662,8 @@ dependencies = [
  "errno",
  "getrandom 0.4.3",
  "libc",
- "links-notation",
+ "links-fs",
+ "links-notation 0.32.0",
  "lino-arguments",
  "lru",
  "regex-lite",
@@ -683,6 +684,24 @@ name = "link-section"
 version = "0.19.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4d9aae57673c1a235149777a74d152f3210ebd3e3b13346d2cdb6809e566bd3c"
+
+[[package]]
+name = "links-fs"
+version = "0.21.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "56028b9390ab850f4ee587bd6e4773a5e10566e4c76894558acca0ce5ff25439"
+dependencies = [
+ "links-notation 0.27.1",
+]
+
+[[package]]
+name = "links-notation"
+version = "0.27.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d9f029afccea88d0172f161424435d81ddedf2db29505de317c7b5fa55ef1cf4"
+dependencies = [
+ "nom",
+]
 
 [[package]]
 name = "links-notation"

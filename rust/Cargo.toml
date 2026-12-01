@@ -44,6 +44,8 @@ doublets = "0.21.0"
 links-notation = "0.32.0"
 # Source: http://github.com/link-foundation/lino-arguments
 lino-arguments = "0.5.0"
+# Source: https://github.com/link-foundation/lfs (issue 216, feature `lfs`)
+links-fs = { version = "0.21.1", default-features = false, optional = true }
 ureq = { version = "3.5.2", features = ["json"], optional = true }
 base64 = { version = "0.23.1", optional = true }
 serde = { version = "1.0.229", features = ["derive"] }
@@ -88,6 +90,8 @@ windows-sys = { version = "0.61.2", features = [
 ] }
 
 [features]
+# Issue 216: the released `clink` serves S3 objects from LFS volumes too.
+default = ["lfs"]
 address-reservations = []
 author-fencing = []
 causal = []
@@ -100,6 +104,8 @@ sqlite = ["dep:rusqlite"]
 native-pages = ["dep:getrandom"]
 sorted-tables = []
 physical-lsm = ["sorted-tables"]
+# Issue 216: S3 objects in one LFS volume (links + files in one journal).
+lfs = ["dep:links-fs"]
 
 [[example]]
 name = "cluster"
