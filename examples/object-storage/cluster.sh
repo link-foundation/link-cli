@@ -65,18 +65,18 @@ stop() {
 }
 
 echo "== a self-signed CA and a certificate for 127.0.0.1"
-openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=clink-test-ca \
+openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=clink-test-ca -addext "keyUsage=critical,keyCertSign,cRLSign" \
   -keyout "$work/ca.key" -out "$work/ca.pem" 2>/dev/null
 openssl req -newkey rsa:2048 -nodes -subj /CN=127.0.0.1 \
   -keyout "$work/server.key" -out "$work/server.csr" 2>/dev/null
-printf 'subjectAltName=IP:127.0.0.1,DNS:localhost\n' >"$work/san.ext"
+printf 'subjectAltName=IP:127.0.0.1,DNS:localhost\nauthorityKeyIdentifier=keyid,issuer\n' >"$work/san.ext"
 openssl x509 -req -in "$work/server.csr" -CA "$work/ca.pem" -CAkey "$work/ca.key" \
   -CAcreateserial -days 2 -extfile "$work/san.ext" -out "$work/server.pem" 2>/dev/null
 export AWS_CA_BUNDLE="$work/ca.pem"
 tls=(--s3-tls-cert "$work/server.pem" --s3-tls-key "$work/server.key" --s3-tls-ca "$work/ca.pem")
 cluster=(--s3-replication sync:1 --s3-reconcile-every 500)
 
-node() {
+cluster_node() {
   local name="$1" port="$2" peer1="$3" peer2="$4"
   shift 4
   start "$name" "$port" "$@" --db "$work/$name.links" --s3-node-id "$name" "${tls[@]}" \
@@ -84,9 +84,9 @@ node() {
 }
 
 echo "== active-active cluster over TLS: ${clink_a[*]} | ${clink_b[*]} | ${clink_c[*]}"
-node a 19201 19202 19203 "${clink_a[@]}"
-node b 19202 19201 19203 "${clink_b[@]}"
-node c 19203 19201 19202 "${clink_c[@]}"
+cluster_node a 19201 19202 19203 "${clink_a[@]}"
+cluster_node b 19202 19201 19203 "${clink_b[@]}"
+cluster_node c 19203 19201 19202 "${clink_c[@]}"
 grep -h 'listening' "$work"/[abc].log
 grep -q 'tls)' "$work/a.log" || { echo "the banner does not mention tls" >&2; exit 1; }
 urls=(https://127.0.0.1:19201 https://127.0.0.1:19202 https://127.0.0.1:19203)
@@ -96,7 +96,7 @@ urls=(https://127.0.0.1:19201 https://127.0.0.1:19202 https://127.0.0.1:19203)
 echo "== node b stops; a write to node a still succeeds and reaches b after its restart"
 stop b
 "$python" "$examples/s3_cluster.py" admin secret-key-1 put "${urls[0]}"
-node b 19202 19201 19203 "${clink_b[@]}"
+cluster_node b 19202 19201 19203 "${clink_b[@]}"
 "$python" "$examples/s3_cluster.py" admin secret-key-1 expect "${urls[@]}"
 for name in a b c; do stop "$name"; done
 for name in a b c; do echo "-- $name" && cat "$work/$name.log"; done
@@ -113,7 +113,7 @@ start erasure 19214 "${clink_a[@]}" --db "$work/erasure.links" --s3-erasure 2+1 
 stop shard1
 "$python" "$examples/s3_kv.py" http://127.0.0.1:19214 admin secret-key-1 expect coded note.txt "survives a lost shard"
 echo "ok - the object is decoded from the two remaining shards"
-rm -rf "$work"/shard1.links*
+rm -rf "$work"/shard1.links* "$work"/shard1.names.links
 start shard1 19212 "${clink_b[@]}" --db "$work/shard1.links"
 "$python" - "$work" <<'PY'
 import sys, time

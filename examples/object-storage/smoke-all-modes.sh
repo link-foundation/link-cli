@@ -119,9 +119,9 @@ if command -v openssl >/dev/null; then
 fi
 
 echo "== replicated (sync, primary + 1 replica: ${replica_clink[*]})"
-"${replica_clink[@]}" --db "$work/r.links" --serve 127.0.0.1:19106 --s3 >"$work/replica.log" 2>&1 &
+"${replica_clink[@]}" --db "$work/r.links" "${lifecycle[@]}" --serve 127.0.0.1:19106 --s3 >"$work/replica.log" 2>&1 &
 wait_for 19106
-"${clink[@]}" --db "$work/p.links" --serve 127.0.0.1:19107 --s3 \
+"${clink[@]}" --db "$work/p.links" "${lifecycle[@]}" --serve 127.0.0.1:19107 --s3 \
   --s3-replica http://127.0.0.1:19106 --s3-replication sync >"$work/primary.log" 2>&1 &
 wait_for 19107
 "$python" "$root/examples/object-storage/s3_smoke.py" http://127.0.0.1:19107 admin secret-key-1 replicated

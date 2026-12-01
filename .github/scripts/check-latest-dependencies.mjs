@@ -298,7 +298,9 @@ export function parseRunnerLabels(text) {
   for (const [, values, comment] of text.matchAll(
     /^\s*(?:-\s*)?(?:runs-on|os):\s*([^#\n]+?)\s*(?:#(.*))?$/gm,
   )) {
-    for (const [, family, version] of values.matchAll(/\b(ubuntu|macos|windows)-(\d+(?:\.\d+)?)\b/g))
+    for (const [, family, version] of values.matchAll(
+      /\b(ubuntu|macos|windows)-(\d+(?:\.\d+)?)\b/g,
+    ))
       labels.push(withBlocker({ name: family, version }, comment));
   }
   return labels;

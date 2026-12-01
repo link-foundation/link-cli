@@ -228,9 +228,10 @@ clink --db a.links --serve 0.0.0.0:9000 --s3 --s3-node-id a \
   are removed after `--s3-tombstone-ttl` (7 days by default).
 - **Catching up.** Failed forwards are queued per peer and retried on every
   tick. On start, and then every `--s3-reconcile-every` (one minute by
-  default), each node compares its listings with every peer, creates missing
-  buckets and pushes the entries it has newer. A node that was down, or lost
-  its disk, catches up without a manual step.
+  default), each node compares its listings with every peer, creates the
+  buckets a peer has lacked for two passes in a row (one miss may be a delete
+  that has not reached this node yet) and pushes the entries it has newer. A
+  node that was down, or lost its disk, catches up without a manual step.
 - **Buckets, versions and configurations** replicate the same way, because
   they are objects too. Multipart uploads stay on the node that started them
   until they complete; then the whole object is forwarded.

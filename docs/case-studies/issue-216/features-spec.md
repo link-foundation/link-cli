@@ -293,7 +293,11 @@ object write.
   converges later.
 - **Anti-entropy.** On start, then every `--s3-reconcile-every` ms, the node lists every bucket,
   including the `.clink/` prefix, on itself and on each peer:
-  1. It creates the buckets a peer lacks.
+  1. It creates the buckets a peer lacks, but only when that peer also lacked them in the
+     previous pass and they still exist locally (a HEAD right before the create). A DeleteBucket
+     reaches every node within a pass, since it is forwarded in the request or on the next tick
+     and retried, so a bucket that a peer has just deleted is not created there again by a node
+     the delete has not reached yet. A node that missed a CreateBucket gets it one pass later.
   2. For each key where the ETags differ, or the key is missing on the peer, it compares stamps
      (HEAD on the peer when needed).
   3. It pushes its own entry (an object or a tombstone) when that entry is newer.
