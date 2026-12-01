@@ -2,13 +2,15 @@
 //! `clink`, MinIO or any S3-compatible service can be a replica (or the
 //! primary) of a [`ReplicatedObjectStore`](super::ReplicatedObjectStore).
 //!
-//! Requests are signed with Signature Version 4 and sent over plain HTTP,
-//! one connection per request. S3 has no request that returns the bytes of
+//! Requests are signed with Signature Version 4 and sent over HTTP or
+//! HTTPS (rustls), one connection per request. S3 has no request that returns the bytes of
 //! an uploaded part, so [`ObjectStore::read_part`] is not implemented, and
 //! the part sizes of remote multipart objects are not known.
 
-use std::io::{BufReader, Write};
+use std::io::{BufReader, Read, Write};
 use std::net::TcpStream;
+#[cfg(not(target_arch = "wasm32"))]
+use std::sync::Arc;
 use std::time::Duration;
 
 use super::descriptor::percent_encode;
@@ -30,18 +32,33 @@ pub struct S3ClientStore {
     credentials: Option<Credentials>,
     region: String,
     timeout: Duration,
+    secure: bool,
+    replicated: bool,
+    #[cfg(not(target_arch = "wasm32"))]
+    tls: Option<Arc<rustls::ClientConfig>>,
 }
 
+trait Stream: Read + Write {}
+impl<T: Read + Write> Stream for T {}
+
 impl S3ClientStore {
-    /// `endpoint` is `http://host:port` (TLS is left to a proxy).
+    /// `endpoint` is `http://host:port` or `https://host:port`.
     pub fn new(endpoint: &str, credentials: Option<Credentials>, region: &str) -> S3Result<Self> {
-        let authority = endpoint
-            .strip_prefix("http://")
-            .ok_or_else(|| S3Error::invalid_argument("Only http:// S3 endpoints are supported."))?
-            .trim_end_matches('/');
+        let (secure, authority) = match endpoint.strip_prefix("https://") {
+            Some(authority) => (true, authority),
+            None => (
+                false,
+                endpoint.strip_prefix("http://").ok_or_else(|| {
+                    S3Error::invalid_argument(
+                        "Only http:// and https:// S3 endpoints are supported.",
+                    )
+                })?,
+            ),
+        };
+        let authority = authority.trim_end_matches('/');
         if authority.is_empty() || authority.contains('/') {
             return Err(S3Error::invalid_argument(
-                "An S3 endpoint is http://host:port, without a path.",
+                "An S3 endpoint is http(s)://host:port, without a path.",
             ));
         }
         Ok(Self {
@@ -49,7 +66,73 @@ impl S3ClientStore {
             credentials,
             region: region.to_string(),
             timeout: Duration::from_secs(60),
+            secure,
+            replicated: false,
+            #[cfg(not(target_arch = "wasm32"))]
+            tls: None,
         })
+    }
+
+    /// Trusts the roots of `config` for `https://` endpoints (Mozilla's
+    /// roots otherwise).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn with_tls(mut self, config: Arc<rustls::ClientConfig>) -> Self {
+        self.tls = Some(config);
+        self
+    }
+
+    /// Marks every request as coming from another node
+    /// (`x-clink-replicated: 1`).
+    pub fn with_replicated(mut self, replicated: bool) -> Self {
+        self.replicated = replicated;
+        self
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn host(&self) -> &str {
+        let authority = self.authority.as_str();
+        if let Some(rest) = authority.strip_prefix('[') {
+            return rest.split_once(']').map_or(rest, |(host, _)| host);
+        }
+        authority
+            .rsplit_once(':')
+            .map_or(authority, |(host, _)| host)
+    }
+
+    fn connect(&self) -> std::io::Result<Box<dyn Stream>> {
+        let address = if self.authority.contains(':') {
+            self.authority.clone()
+        } else if self.secure {
+            format!("{}:443", self.authority)
+        } else {
+            format!("{}:80", self.authority)
+        };
+        let stream = TcpStream::connect(address)?;
+        stream.set_nodelay(true)?;
+        stream.set_read_timeout(Some(self.timeout))?;
+        stream.set_write_timeout(Some(self.timeout))?;
+        if !self.secure {
+            return Ok(Box::new(stream));
+        }
+        self.secure_stream(stream)
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn secure_stream(&self, stream: TcpStream) -> std::io::Result<Box<dyn Stream>> {
+        use std::io::{Error, ErrorKind};
+        let config = self
+            .tls
+            .clone()
+            .unwrap_or_else(super::tls::default_client_config);
+        let name = rustls_pki_types::ServerName::try_from(self.host().to_string())
+            .map_err(|error| Error::new(ErrorKind::InvalidInput, error))?;
+        let connection = rustls::ClientConnection::new(config, name).map_err(Error::other)?;
+        Ok(Box::new(rustls::StreamOwned::new(connection, stream)))
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn secure_stream(&self, _: TcpStream) -> std::io::Result<Box<dyn Stream>> {
+        Err(std::io::Error::other("https is not supported on wasm32"))
     }
 
     pub fn with_timeout(mut self, timeout: Duration) -> Self {
@@ -58,7 +141,8 @@ impl S3ClientStore {
     }
 
     pub fn endpoint(&self) -> String {
-        format!("http://{}", self.authority)
+        let scheme = if self.secure { "https" } else { "http" };
+        format!("{scheme}://{}", self.authority)
     }
 
     fn path(bucket: &str, key: &str) -> String {
@@ -90,6 +174,9 @@ impl S3ClientStore {
             .collect::<Vec<_>>()
             .join("&");
         headers.push(("host".into(), self.authority.clone()));
+        if self.replicated {
+            headers.push((super::front::REPLICATED.into(), "1".into()));
+        }
         if let Some(credentials) = &self.credentials {
             sigv4::sign(
                 credentials,
@@ -118,18 +205,11 @@ impl S3ClientStore {
         let unavailable = |error: std::io::Error| {
             S3Error::unavailable(&format!("{} is unreachable: {error}", self.endpoint()))
         };
-        let stream = TcpStream::connect(&self.authority).map_err(unavailable)?;
-        stream.set_nodelay(true).map_err(unavailable)?;
-        stream
-            .set_read_timeout(Some(self.timeout))
-            .map_err(unavailable)?;
-        stream
-            .set_write_timeout(Some(self.timeout))
-            .map_err(unavailable)?;
-        let mut writer = stream.try_clone().map_err(unavailable)?;
-        writer.write_all(text.as_bytes()).map_err(unavailable)?;
-        writer.write_all(body).map_err(unavailable)?;
-        writer.flush().map_err(unavailable)?;
+        let mut stream = self.connect().map_err(unavailable)?;
+        let mut request = text.into_bytes();
+        request.extend_from_slice(body);
+        stream.write_all(&request).map_err(unavailable)?;
+        stream.flush().map_err(unavailable)?;
         let mut reader = BufReader::new(stream);
         let response =
             read_response(&mut reader, method == "HEAD", MAX_BODY).map_err(unavailable)?;
@@ -336,6 +416,25 @@ impl ObjectStore for S3ClientStore {
     fn delete_object(&mut self, bucket: &str, key: &str) -> S3Result<()> {
         self.send("DELETE", &Self::path(bucket, key), &[], Vec::new(), b"")
             .map(|_| ())
+    }
+
+    /// A server-side CopyObject that replaces the metadata.
+    fn copy_object(
+        &mut self,
+        src_bucket: &str,
+        src_key: &str,
+        dst_bucket: &str,
+        dst_key: &str,
+        meta: ObjectMeta,
+    ) -> S3Result<ObjectInfo> {
+        let mut headers = meta_headers(&meta);
+        headers.push((
+            "x-amz-copy-source".into(),
+            format!("/{src_bucket}/{}", percent_encode(src_key, true)),
+        ));
+        headers.push(("x-amz-metadata-directive".into(), "REPLACE".into()));
+        self.send("PUT", &Self::path(dst_bucket, dst_key), &[], headers, b"")?;
+        self.head_object(dst_bucket, dst_key)
     }
 
     fn list_objects(&mut self, bucket: &str, prefix: &str) -> S3Result<Vec<ObjectInfo>> {

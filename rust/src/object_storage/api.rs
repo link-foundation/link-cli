@@ -264,6 +264,14 @@ fn quoted(etag: &str) -> String {
     format!("\"{etag}\"")
 }
 
+/// Adds `x-amz-version-id` for a write to a versioned bucket (spec 2.1).
+fn versioned(response: Response, info: &ObjectInfo) -> Response {
+    match info.meta.get(super::features::VERSION_ID) {
+        Some(vid) => response.with_header("x-amz-version-id", vid),
+        None => response,
+    }
+}
+
 fn put_object(
     store: &mut dyn ObjectStore,
     request: &Request,
@@ -277,7 +285,7 @@ fn put_object(
         meta_of(request, true),
         &write_condition(request)?,
     )?;
-    let mut response = Response::new(200).with_header("ETag", quoted(&info.etag));
+    let mut response = versioned(Response::new(200), &info).with_header("ETag", quoted(&info.etag));
     for (name, value) in &info.meta.headers {
         if name.starts_with(CHECKSUM_PREFIX) {
             response = response.with_header(name, value);
@@ -503,7 +511,7 @@ fn copy_object(
     let mut xml = Writer::new("CopyObjectResult");
     xml.leaf("LastModified", iso8601(info.last_modified))
         .leaf("ETag", quoted(&info.etag));
-    Ok(Response::xml(200, xml.finish()))
+    Ok(versioned(Response::xml(200, xml.finish()), &info))
 }
 
 fn part_number(request: &Request) -> S3Result<u32> {
@@ -580,7 +588,7 @@ fn complete_upload(
     .leaf("Bucket", bucket)
     .leaf("Key", key)
     .leaf("ETag", quoted(&info.etag));
-    Ok(Response::xml(200, xml.finish()))
+    Ok(versioned(Response::xml(200, xml.finish()), &info))
 }
 
 fn delete_objects(

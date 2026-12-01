@@ -21,6 +21,20 @@ pub trait BlobStore {
     fn delete(&mut self, id: &str) -> Result<()>;
     /// Every stored address, for garbage collection.
     fn list(&mut self) -> Result<Vec<String>>;
+    /// Stores `data` under the address `id` exactly, replacing what is
+    /// there: `<sha256>` or `<sha256>.<n>` (an erasure-coded shard). A store
+    /// that only keeps content addresses accepts `id == sha256(data)`.
+    fn put_at(&mut self, id: &str, data: &[u8]) -> Result<()> {
+        valid_id(id)?;
+        if sha256_hex(data) != id {
+            bail!("this blob store keeps only content addresses, not {id}");
+        }
+        self.put(data).map(|_| ())
+    }
+    /// Background work: scrubbing and healing.
+    fn maintain(&mut self) -> Result<()> {
+        Ok(())
+    }
 }
 
 impl<B: BlobStore + ?Sized> BlobStore for Box<B> {
@@ -38,6 +52,12 @@ impl<B: BlobStore + ?Sized> BlobStore for Box<B> {
     }
     fn list(&mut self) -> Result<Vec<String>> {
         (**self).list()
+    }
+    fn put_at(&mut self, id: &str, data: &[u8]) -> Result<()> {
+        (**self).put_at(id, data)
+    }
+    fn maintain(&mut self) -> Result<()> {
+        (**self).maintain()
     }
 }
 
@@ -88,6 +108,11 @@ impl BlobStore for MemoryBlobStore {
     fn list(&mut self) -> Result<Vec<String>> {
         Ok(self.blobs.keys().cloned().collect())
     }
+    fn put_at(&mut self, id: &str, data: &[u8]) -> Result<()> {
+        valid_id(id)?;
+        self.blobs.insert(id.to_string(), data.to_vec());
+        Ok(())
+    }
 }
 
 /// Blobs as files of a directory, `<dir>/<first two hex digits>/<sha256>`,
@@ -98,8 +123,17 @@ pub struct DirectoryBlobStore {
     sync: bool,
 }
 
-fn valid_id(id: &str) -> Result<()> {
-    if id.len() == 64 && id.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+/// Checks a blob address: 64 hex digits, optionally followed by `.` and a
+/// decimal shard index.
+pub(crate) fn valid_id(id: &str) -> Result<()> {
+    let (hash, index) = match id.split_once('.') {
+        Some((hash, index)) => (hash, Some(index)),
+        None => (id, None),
+    };
+    let index_ok = index.is_none_or(|index| {
+        !index.is_empty() && index.len() <= 3 && index.bytes().all(|byte| byte.is_ascii_digit())
+    });
+    if hash.len() == 64 && hash.bytes().all(|byte| byte.is_ascii_hexdigit()) && index_ok {
         Ok(())
     } else {
         bail!("{id:?} is not a blob address")
@@ -134,14 +168,22 @@ impl DirectoryBlobStore {
 impl BlobStore for DirectoryBlobStore {
     fn put(&mut self, data: &[u8]) -> Result<String> {
         let id = sha256_hex(data);
-        let path = self.path(&id);
-        if path.exists() {
-            return Ok(id);
+        if !self.path(&id).exists() {
+            self.put_at(&id, data)?;
         }
+        Ok(id)
+    }
+
+    fn put_at(&mut self, id: &str, data: &[u8]) -> Result<()> {
+        valid_id(id)?;
+        let path = self.path(id);
         let temporary = self
             .root
             .join("tmp")
             .join(format!("{id}.{}", super::new_id()));
+        // A folder deleted under a running server comes back on the next
+        // write, so an erasure scrub can heal the shards it held.
+        fs::create_dir_all(self.root.join("tmp"))?;
         {
             let mut file = fs::File::create(&temporary)?;
             file.write_all(data)?;
@@ -151,7 +193,7 @@ impl BlobStore for DirectoryBlobStore {
         }
         fs::create_dir_all(path.parent().expect("a blob path has a parent"))?;
         fs::rename(&temporary, &path)?;
-        Ok(id)
+        Ok(())
     }
 
     fn get(&mut self, id: &str, range: Option<(u64, u64)>) -> Result<Vec<u8>> {
@@ -242,5 +284,47 @@ mod tests {
         fs::write(dir.path().join("stray"), b"").unwrap();
         assert!(store.list().unwrap().is_empty());
         assert_eq!(store.root(), dir.path());
+    }
+
+    #[test]
+    fn put_at_keeps_shard_addresses() {
+        let dir = tempfile::tempdir().unwrap();
+        let directory = DirectoryBlobStore::open(dir.path()).unwrap();
+        let shard = format!("{}.4", sha256_hex(b"x"));
+        let stores: Vec<Box<dyn BlobStore>> =
+            vec![Box::new(MemoryBlobStore::new()), Box::new(directory)];
+        for mut store in stores {
+            store.put_at(&shard, b"frame").unwrap();
+            store.put_at(&shard, b"frame 2").unwrap();
+            assert_eq!(store.get(&shard, None).unwrap(), b"frame 2");
+            assert_eq!(store.list().unwrap(), vec![shard.clone()]);
+            assert!(store.put_at("../x", b"").is_err());
+            assert!(store
+                .put_at(&format!("{}.", sha256_hex(b"x")), b"")
+                .is_err());
+            store.maintain().unwrap();
+        }
+        struct Addressed(MemoryBlobStore);
+        impl BlobStore for Addressed {
+            fn put(&mut self, data: &[u8]) -> Result<String> {
+                self.0.put(data)
+            }
+            fn get(&mut self, id: &str, range: Option<(u64, u64)>) -> Result<Vec<u8>> {
+                self.0.get(id, range)
+            }
+            fn contains(&mut self, id: &str) -> Result<bool> {
+                self.0.contains(id)
+            }
+            fn delete(&mut self, id: &str) -> Result<()> {
+                self.0.delete(id)
+            }
+            fn list(&mut self) -> Result<Vec<String>> {
+                self.0.list()
+            }
+        }
+        let mut addressed = Addressed(MemoryBlobStore::new());
+        addressed.put_at(&sha256_hex(b"x"), b"x").unwrap();
+        assert!(addressed.put_at(&shard, b"x").is_err());
+        assert_eq!(addressed.list().unwrap(), vec![sha256_hex(b"x")]);
     }
 }

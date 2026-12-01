@@ -117,7 +117,8 @@ pub use named_links::NamedLinks;
 pub use named_type_links::NamedTypeLinks;
 pub use named_types::{NamedTypes, NamedTypesDecorator};
 pub use object_storage::{
-    BlobStore, DirectoryBlobStore, LinksObjectStore, MemoryBlobStore, ObjectStore,
+    BlobStore, DirectoryBlobStore, ErasureBlobStore, FeatureObjectStore, LinksObjectStore,
+    MemoryBlobStore, MultiPrimaryObjectStore, ObjectStore, ObjectStoreBlobStore,
     ReplicatedObjectStore, S3ClientStore, S3Server, S3Settings, Synchronization,
 };
 pub use parser::Parser;

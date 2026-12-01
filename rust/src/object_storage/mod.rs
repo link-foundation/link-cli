@@ -23,26 +23,42 @@
 //! See `docs/OBJECT-STORAGE.md` for the link layout and the deployment guide.
 
 pub mod api;
+pub mod api_features;
 pub mod blob;
 pub mod catalog;
 pub mod client;
+pub mod cors;
 pub mod descriptor;
 pub mod digest;
+pub mod erasure;
+pub mod features;
+pub mod front;
 pub mod http;
 #[cfg(feature = "lfs")]
 pub mod lfs;
+pub mod lifecycle;
+pub mod multiprimary;
+pub mod objblob;
+pub mod policy;
 pub mod replicated;
 pub mod server;
 pub mod sigv2;
 pub mod sigv4;
+pub mod tags;
 pub mod time;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod tls;
 pub mod xml;
 
 pub use blob::{BlobStore, DirectoryBlobStore, MemoryBlobStore};
 pub use catalog::LinksObjectStore;
 pub use client::S3ClientStore;
+pub use erasure::ErasureBlobStore;
+pub use features::FeatureObjectStore;
 #[cfg(feature = "lfs")]
 pub use lfs::{LfsBlobStore, LfsObjectStore};
+pub use multiprimary::MultiPrimaryObjectStore;
+pub use objblob::ObjectStoreBlobStore;
 pub use replicated::{ReplicatedObjectStore, Synchronization};
 pub use server::{S3Server, S3Settings, S3Shutdown};
 pub use sigv4::Credentials;
@@ -177,6 +193,25 @@ impl ObjectMeta {
         self.user.sort();
         self.headers.sort();
         self
+    }
+
+    /// The user metadata entry `name` (`x-amz-meta-<name>`).
+    pub fn get(&self, name: &str) -> Option<&str> {
+        self.user
+            .iter()
+            .find(|(entry, _)| entry == name)
+            .map(|(_, value)| value.as_str())
+    }
+
+    /// Sets the user metadata entry `name`, keeping the entries sorted.
+    pub fn set(&mut self, name: &str, value: &str) {
+        self.remove(name);
+        self.user.push((name.to_string(), value.to_string()));
+        self.user.sort();
+    }
+
+    pub fn remove(&mut self, name: &str) {
+        self.user.retain(|(entry, _)| entry != name);
     }
 }
 
@@ -332,7 +367,37 @@ pub trait ObjectStore {
     fn min_part_size(&self) -> u64 {
         MIN_PART_SIZE
     }
+    /// Copies an object, replacing its metadata. The default reads the
+    /// source and writes it again; stores that can share the bytes override it.
+    fn copy_object(
+        &mut self,
+        src_bucket: &str,
+        src_key: &str,
+        dst_bucket: &str,
+        dst_key: &str,
+        meta: ObjectMeta,
+    ) -> S3Result<ObjectInfo> {
+        let (_, data) = self.read_object(src_bucket, src_key, None)?;
+        self.put_object(dst_bucket, dst_key, &data, meta, &WriteCondition::Always)
+    }
+    /// The store below a decorator that adds client-facing behavior
+    /// (versioning, tags), so replicated requests can skip it.
+    fn raw(&mut self) -> Option<&mut dyn ObjectStore> {
+        None
+    }
+    /// Marks the operations that follow as coming from another node (a
+    /// replicated request), until called with `false`.
+    fn replicated(&mut self, _on: bool) {}
+    /// Work the last request left to finish outside the store thread
+    /// (waiting for peer acknowledgements); the server runs it before
+    /// answering.
+    fn completion(&mut self) -> Option<Completion> {
+        None
+    }
 }
+
+/// See [`ObjectStore::completion`].
+pub type Completion = Box<dyn FnOnce() -> S3Result<()> + Send>;
 
 impl<S: ObjectStore + ?Sized> ObjectStore for Box<S> {
     fn list_buckets(&mut self) -> S3Result<Vec<BucketInfo>> {
@@ -419,6 +484,25 @@ impl<S: ObjectStore + ?Sized> ObjectStore for Box<S> {
     }
     fn min_part_size(&self) -> u64 {
         (**self).min_part_size()
+    }
+    fn copy_object(
+        &mut self,
+        src_bucket: &str,
+        src_key: &str,
+        dst_bucket: &str,
+        dst_key: &str,
+        meta: ObjectMeta,
+    ) -> S3Result<ObjectInfo> {
+        (**self).copy_object(src_bucket, src_key, dst_bucket, dst_key, meta)
+    }
+    fn raw(&mut self) -> Option<&mut dyn ObjectStore> {
+        (**self).raw()
+    }
+    fn replicated(&mut self, on: bool) {
+        (**self).replicated(on)
+    }
+    fn completion(&mut self) -> Option<Completion> {
+        (**self).completion()
     }
 }
 

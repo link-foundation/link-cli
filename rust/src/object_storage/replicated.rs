@@ -522,6 +522,30 @@ impl<P: ObjectStore> ObjectStore for ReplicatedObjectStore<P> {
         self.primary.min_part_size()
     }
 
+    /// Copies on the primary (sharing its bytes), then repairs the replicas
+    /// from it, or queues them.
+    fn copy_object(
+        &mut self,
+        src_bucket: &str,
+        src_key: &str,
+        dst_bucket: &str,
+        dst_key: &str,
+        meta: ObjectMeta,
+    ) -> S3Result<ObjectInfo> {
+        let info = self
+            .primary
+            .copy_object(src_bucket, src_key, dst_bucket, dst_key, meta)?;
+        let scope = Scope::Object(dst_bucket.to_string(), dst_key.to_string());
+        if self.mode == Synchronization::Async {
+            for pending in &mut self.pending {
+                pending.insert(scope.clone());
+            }
+        } else {
+            self.repair_all(&scope, 0..self.replicas.len());
+        }
+        Ok(info)
+    }
+
     fn maintain(&mut self) -> S3Result<()> {
         self.primary.maintain()?;
         if !self.reconciled {

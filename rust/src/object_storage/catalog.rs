@@ -622,4 +622,29 @@ impl<L: NamedTypeLinks, B: BlobStore> ObjectStore for LinksObjectStore<L, B> {
         uploads.sort_by(|a, b| (&a.key, a.initiated).cmp(&(&b.key, b.initiated)));
         Ok(uploads)
     }
+    /// Shares the source's blobs and ETag: no bytes are copied.
+    fn copy_object(
+        &mut self,
+        src_bucket: &str,
+        src_key: &str,
+        dst_bucket: &str,
+        dst_key: &str,
+        meta: ObjectMeta,
+    ) -> S3Result<ObjectInfo> {
+        validate_key(dst_key)?;
+        let source = self.head_object(src_bucket, src_key)?;
+        self.bucket(dst_bucket)?;
+        let info = ObjectInfo {
+            key: dst_key.to_string(),
+            last_modified: now_millis(),
+            meta: meta.normalized(),
+            ..source
+        };
+        self.transaction(&[], |store| store.store_version(dst_bucket, &info))?;
+        Ok(info)
+    }
+
+    fn maintain(&mut self) -> S3Result<()> {
+        self.blobs.maintain().map_err(internal)
+    }
 }

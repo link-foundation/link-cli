@@ -18,6 +18,7 @@ fn request(method: &str, target: &str, headers: &[(&str, &str)], body: &[u8]) ->
             .collect(),
         body: body.to_vec(),
         keep_alive: true,
+        ..Request::default()
     }
 }
 

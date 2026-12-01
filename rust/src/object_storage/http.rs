@@ -28,6 +28,22 @@ pub struct Request {
     pub body: Vec<u8>,
     /// Whether the connection stays open after the response.
     pub keep_alive: bool,
+    /// Who sent the request; the server fills it in.
+    pub client: Client,
+}
+
+/// What the server knows about the sender of a request.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Client {
+    /// The peer address (`aws:SourceIp`).
+    pub address: Option<std::net::IpAddr>,
+    /// Whether the request came over TLS (`aws:SecureTransport`).
+    pub secure: bool,
+    /// The access key of a signed request.
+    pub access_key: Option<String>,
+    /// An unsigned request to a server with credentials. The default (not
+    /// anonymous, no key) is the owner of a server without credentials.
+    pub anonymous: bool,
 }
 
 impl Request {
@@ -192,6 +208,7 @@ pub fn read_request(
         headers,
         body,
         keep_alive,
+        client: Client::default(),
     }))
 }
 

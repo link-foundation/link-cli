@@ -11,6 +11,8 @@ use crate::link_storage::LinkStorage;
 mod api;
 mod network;
 mod replication;
+#[cfg(not(target_arch = "wasm32"))]
+mod tls;
 
 pub(super) type Catalog = LinksObjectStore<LinkStorage, MemoryBlobStore>;
 

@@ -4,6 +4,8 @@
 
 #[path = "common/stop_server.rs"]
 mod stop_server;
+#[path = "../src/object_storage/tests/tls_pems.rs"]
+mod tls_pems;
 
 use link_cli::cli::{Cli, CliCommand};
 use link_cli::object_storage::{Credentials, ObjectMeta, WriteCondition};
@@ -61,6 +63,18 @@ fn parses_the_s3_options_in_order() {
         "--s3-volume",
         "--s3-replica",
         "--s3-replication",
+        "--s3-peer",
+        "--s3-node-id",
+        "--s3-reconcile-every",
+        "--s3-tombstone-ttl",
+        "--s3-erasure",
+        "--s3-shard",
+        "--s3-scrub-every",
+        "--s3-tls-cert",
+        "--s3-tls-key",
+        "--s3-tls-ca",
+        "--s3-lifecycle-day",
+        "--s3-lifecycle-every",
     ] {
         assert!(help.contains(option), "help lacks {option}");
     }
@@ -372,4 +386,136 @@ fn rejects_inconsistent_s3_options() {
         "--s3-volume-size",
     );
     check(&["--serve", "unix:/tmp/x.sock", "--s3"], "TCP only");
+    let serve = |extra: &[&str], message: &str| {
+        let args: Vec<&str> = ["--serve", "127.0.0.1:0", "--s3"]
+            .iter()
+            .chain(extra)
+            .copied()
+            .collect();
+        check(&args, message);
+    };
+    serve(
+        &["--s3-tls-cert", "server.pem"],
+        "--s3-tls-cert and --s3-tls-key go together.",
+    );
+    serve(
+        &["--s3-tls-cert", "absent.pem", "--s3-tls-key", "absent.key"],
+        "absent.pem",
+    );
+    serve(
+        &["--s3-shard", "memory"],
+        "--s3-shard needs --s3-erasure K+M.",
+    );
+    serve(
+        &["--s3-erasure", "2+1", "--s3-shard", "memory"],
+        "--s3-erasure 2+1 needs 3 --s3-shard, not 1.",
+    );
+    serve(&["--s3-erasure", "0+1"], "needs 1 <= K");
+    serve(&["--s3-erasure", "two"], "Invalid --s3-erasure value 'two'");
+    serve(
+        &[
+            "--s3-erasure",
+            "1+1",
+            "--s3-shard",
+            "tape:x",
+            "--s3-shard",
+            "memory",
+        ],
+        "Invalid --s3-shard value 'tape:x'",
+    );
+    serve(&["--s3-node-id", ""], "--s3-node-id needs a non-empty id.");
+    serve(
+        &["--s3-reconcile-every", "soon"],
+        "Invalid --s3-reconcile-every value 'soon' (milliseconds).",
+    );
+    serve(
+        &["--s3-peer", "ftp://elsewhere"],
+        "Only http:// and https://",
+    );
+}
+
+#[test]
+fn erasure_coded_blobs_survive_restarts() {
+    let directory = TempDir::new().unwrap();
+    let database = path(&directory, "s3.links");
+    let shards: Vec<String> = (0..3)
+        .map(|index| format!("dir:{}", path(&directory, &format!("shard{index}"))))
+        .collect();
+    let mut args = vec!["--db", &database, "--s3-erasure", "2+1"];
+    for shard in &shards {
+        args.extend(["--s3-shard", shard.as_str()]);
+    }
+    args.extend(["--s3-min-part-size", "1"]);
+    survives_a_restart(&args, "links + erasure 2+1");
+    for index in 0..3 {
+        let shard = directory.path().join(format!("shard{index}"));
+        assert!(std::fs::read_dir(shard).unwrap().next().is_some());
+    }
+}
+
+#[test]
+fn a_node_forwards_its_writes_to_its_peers() {
+    let directory = TempDir::new().unwrap();
+    let other = Server::start(&["--db", &path(&directory, "other.links")]);
+    let node = Server::start(&[
+        "--db",
+        &path(&directory, "node.links"),
+        "--s3-peer",
+        &other.url(),
+        "--s3-node-id",
+        "node",
+        "--s3-replication",
+        "sync:1",
+    ]);
+    assert!(node.banner.contains("1 peer(s)"), "{}", node.banner);
+    let mut client = node.client();
+    client.create_bucket("shared").unwrap();
+    put(&mut client, "shared", "doc", b"written on one node");
+    assert_eq!(
+        read(&mut other.client(), "shared", "doc"),
+        b"written on one node"
+    );
+    // The stamps stay internal.
+    let info = other.client().head_object("shared", "doc").unwrap();
+    assert!(info.meta.get("clink-origin").is_none());
+    node.stop();
+    other.stop();
+}
+
+#[test]
+fn serves_https_with_a_certificate() {
+    let directory = TempDir::new().unwrap();
+    let write = |name: &str, text: &str| {
+        let file = path(&directory, name);
+        std::fs::write(&file, text).unwrap();
+        file
+    };
+    let (certificate, key) = (
+        write("server.pem", &tls_pems::PEMS.certificate),
+        write("server.key", &tls_pems::PEMS.key),
+    );
+    let server = Server::start(&[
+        "--db",
+        &path(&directory, "s3.links"),
+        "--s3-tls-cert",
+        &certificate,
+        "--s3-tls-key",
+        &key,
+    ]);
+    assert!(
+        server.banner.trim_end().ends_with(", tls)"),
+        "{}",
+        server.banner
+    );
+    let url = server.url().replace("http://", "https://");
+    let trust =
+        link_cli::object_storage::tls::client_config_from_pem(Some(tls_pems::PEMS.ca.as_bytes()))
+            .unwrap();
+    let mut client = S3ClientStore::new(&url, Some(Credentials::new(ACCESS, SECRET)), "us-east-1")
+        .unwrap()
+        .with_tls(trust);
+    client.create_bucket("secure").unwrap();
+    put(&mut client, "secure", "doc", b"over tls");
+    assert_eq!(read(&mut client, "secure", "doc"), b"over tls");
+    server.stop();
 }
