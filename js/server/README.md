@@ -213,7 +213,9 @@ The endpoints are those of the Rust `clink --serve` (see
 endpoint, as the Rust `clink` does: buckets, objects, multipart uploads and
 their metadata are links in `DB`, and the bytes are files in `DB.objects`
 (`--s3-blobs dir:PATH` picks another folder, `--s3-blobs memory` keeps them in
-RAM). It speaks Signature Version 4 and 2, `aws-chunked` bodies and the
+RAM, `--s3-erasure K+M` with `--s3-shard` splits them into Reed-Solomon
+shards). Versioning, object and bucket tags, bucket policies, CORS, lifecycle
+rules and canned ACLs behave as in the Rust and C# `clink`. It speaks Signature Version 4 and 2, `aws-chunked` bodies and the
 `x-amz-checksum-*` checksums, so the AWS CLI and `boto3` work against it:
 
 ```bash
@@ -226,7 +228,13 @@ every request is anonymous and allowed, and `clink` warns about it; with keys
 an unsigned request gets `403 AccessDenied`. `--s3-replica URL` (repeatable)
 copies every write to other S3 endpoints, within the request
 (`--s3-replication sync`, or `sync:N` for N acknowledgements) or after it
-(`async`). SIGINT and SIGTERM stop the server and save the store. In code,
+(`async`); `--s3-peer URL` (repeatable) makes the nodes active-active, each
+accepting writes, and `--s3-tls-cert` with `--s3-tls-key` serves HTTPS. The
+LFS modes (`--s3-volume`, `--s3-blobs lfs:IMAGE`) run in the Rust `clink`,
+which this `clink` starts as a sidecar from `--s3-lfs-clink PATH` or
+`CLINK_LFS_CLINK`, until links-fs has JavaScript bindings
+([lfs#5](https://github.com/link-foundation/lfs/issues/5)). SIGINT and
+SIGTERM stop the server and save the store. In code,
 `(await S3Server.bind(address)).serve(store, s3Settings())` serves a
 `LinksObjectStore`, an `S3ClientStore` or a `ReplicatedObjectStore`.
 
@@ -242,10 +250,11 @@ copies every write to other S3 endpoints, within the request
   There `clink` takes the `--lock pid` lock by default (`--trace` says so)
   and an explicit `--lock flock` fails, so every other process on the store
   must use `--lock pid` too.
-- No LFS volumes for object storage: `--s3-volume` and `--s3-blobs lfs:IMAGE`
-  fail with an error that says they need the Rust `clink` built with its `lfs`
-  feature. `--s3-maintain-every` is capped at 2^31 - 1 ms, the longest timer
-  Node.js keeps.
+- LFS volumes for object storage are served by the Rust `clink` as a sidecar
+  (see [Object storage](#object-storage)); without one, `--s3-volume` and
+  `--s3-blobs lfs:IMAGE` fail with an error that says so.
+  `--s3-maintain-every` is capped at 2^31 - 1 ms, the longest timer Node.js
+  keeps.
 - I/O error texts use the POSIX wording of the Rust standard library on
   every platform.
 - A JavaScript number is exact only up to 2^53 - 1, so a `u64` address of

@@ -376,6 +376,83 @@ https://www.infoq.com/news/2025/12/minio-s3-api-alternatives/
 
 ---
 
+## 9. Review features: versioning, tags, CORS, lifecycle, ACLs, active-active, erasure coding
+
+These facts back the [features spec](features-spec.md). They were checked on
+2026-12-01 against the pages cited.
+
+### 9.1 AWS S3 behaviour
+
+- **Versioning.** "Objects that are stored in your bucket before you set the
+  versioning state have a version ID of `null`", and "after you version-enable
+  a bucket, it can never return to an unversioned state", only to Suspended
+  ([Versioning](https://docs.aws.amazon.com/AmazonS3/latest/userguide/Versioning.html)).
+- **Delete markers.** A delete in a versioned bucket inserts a delete marker
+  instead of removing the object. A GET of a key whose current version is a
+  delete marker gets 404, and a GET of a delete marker's `versionId` gets
+  405 Method Not Allowed
+  ([DeleteMarker](https://docs.aws.amazon.com/AmazonS3/latest/userguide/DeleteMarker.html)).
+  The page describes the 405 for GET; the spec applies it to HEAD too.
+- **Object tags.** "You can associate up to 10 tags with an object", keys are
+  up to 128 Unicode characters and values up to 256
+  ([object tagging](https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-tagging.html)).
+  The pages read give no count for bucket tags. The spec's limit of 50 bucket
+  tags is our choice, not a quoted AWS limit.
+- **ACLs.** With ACLs disabled, requests that set other ACLs "fail and return a
+  `400` error with the error code `AccessControlListNotSupported`"
+  ([object ownership](https://docs.aws.amazon.com/AmazonS3/latest/userguide/about-object-ownership.html)).
+  clink accepts `private` and `bucket-owner-full-control`, which match its
+  single-owner model, and refuses other ACLs with that code.
+- **CORS.** A preflight `OPTIONS` request is matched by `Origin` and
+  `Access-Control-Request-Method`
+  ([CORS](https://docs.aws.amazon.com/AmazonS3/latest/userguide/cors.html)).
+  "The origin string can contain only one `*` wildcard character", and "you
+  can add up to 100 rules to the configuration"
+  ([managing CORS](https://docs.aws.amazon.com/AmazonS3/latest/userguide/ManageCorsUsing.html)).
+- **Lifecycle.** "Each S3 bucket can have one lifecycle configuration ...
+  which can contain up to 1,000 rules", with `ExpiredObjectDeleteMarker` and
+  `NewerNoncurrentVersions`
+  ([lifecycle](https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lifecycle-mgmt.html),
+  [rules](https://docs.aws.amazon.com/AmazonS3/latest/userguide/intro-lifecycle-rules.html)).
+  Those pages say only that incomplete multipart uploads are aborted after "a
+  maximum time (in days)". The element name `DaysAfterInitiation` comes from
+  the S3 API's `AbortIncompleteMultipartUpload` type, which boto3 sends.
+- **Bucket policies.** The pages read
+  ([bucket policies](https://docs.aws.amazon.com/AmazonS3/latest/userguide/bucket-policies.html),
+  [PutBucketPolicy](https://docs.aws.amazon.com/AmazonS3/latest/API/API_PutBucketPolicy.html))
+  give no size limit. The spec's cap of 20 KiB is our choice, not a quoted AWS
+  limit.
+
+### 9.2 Active-active replication elsewhere
+
+- **Garage** builds its metadata tables on CRDTs, and "CRDT semantics by
+  default keep all tombstones"
+  ([internals](https://garagehq.deuxfleurs.fr/documentation/design/internals/)).
+  The page does not spell out the merge rule for concurrent writes.
+- **MinIO** active-active site replication relies on versioning "to easily
+  merge changes across the active-active configuration" with
+  "eventual-consistency across the data centers"
+  ([active-active replication](https://min.io/blog/active-active-replication)).
+  The page does not describe its conflict rule.
+- clink therefore picks a rule it can state and test: last writer wins by the
+  stamp `(modified time, origin node id)`, deletes leave tombstones, and a
+  periodic anti-entropy pass repairs what replication missed. Clocks must be
+  roughly in sync (NTP), as for any last-writer-wins system.
+
+### 9.3 Erasure coding
+
+- [klauspost/reedsolomon](https://github.com/klauspost/reedsolomon) (Go)
+  encodes over GF(2^8), so at most 256 shards ("256 for GF8"), and offers a
+  Cauchy matrix (`WithCauchyMatrix()`,
+  [package docs](https://pkg.go.dev/github.com/klauspost/reedsolomon)).
+- clink uses the same field (polynomial 0x11d) and a Cauchy matrix, because
+  every square submatrix of a Cauchy matrix is invertible: any K of the K+M
+  shards decode the object. The Rust, C# and JavaScript coders share one
+  reference (`examples/object-storage/erasure/reference.py`), so a shard
+  written by one language decodes in the others.
+
+---
+
 ## Implications for link-cli
 
 1. **Trailers are required, not optional.** The S3 front end must decode `aws-chunked` bodies

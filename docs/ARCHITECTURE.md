@@ -676,12 +676,26 @@ HTTP front end (signatures, `aws-chunked` bodies, checksums, XML) talks to an
 
 - `LinksObjectStore`: the catalog (buckets, objects, metadata, uploads) as
   links in any links store, plus a `BlobStore` for the bytes (a directory,
-  memory, or, in Rust, an LFS volume);
-- `LfsObjectStore` (Rust): catalog and bytes in one LFS volume, one journal
-  commit per request;
+  memory, or an LFS volume);
+- `LfsObjectStore`: catalog and bytes in one LFS volume, one journal commit
+  per request; in C# and JavaScript it runs in the Rust `clink`, started as a
+  sidecar (`--s3-lfs-clink` or `CLINK_LFS_CLINK`), until links-fs has bindings for them
+  ([lfs#5](https://github.com/link-foundation/lfs/issues/5));
+- `ErasureBlobStore`: a `BlobStore` that splits every object into K data and
+  M parity Reed-Solomon shards over other blob stores, `ObjectStoreBlobStore`
+  among them (shards as objects on another S3 endpoint);
 - `S3ClientStore`: any other S3 endpoint as a store;
 - `ReplicatedObjectStore`: a primary and replicas, synchronous (quorum, undone
-  on failure) or asynchronous.
+  on failure) or asynchronous;
+- `MultiPrimaryObjectStore`: active-active peers, each accepting writes;
+  last-writer-wins stamps, tombstones for deletes and anti-entropy repair;
+- `FeatureObjectStore`: versioning, tags, bucket policies, CORS, lifecycle and
+  canned ACLs, kept under the hidden `.clink/` key prefix of the store below,
+  so every other decorator carries them unchanged.
+
+The front end serves plain HTTP or TLS (`--s3-tls-cert`, `--s3-tls-key`).
+The [features spec](case-studies/issue-216/features-spec.md) fixes the
+layout and behaviour all three languages share.
 
 See [OBJECT-STORAGE.md](OBJECT-STORAGE.md) and
 [case-studies/issue-216](case-studies/issue-216/README.md).
@@ -697,7 +711,7 @@ See [OBJECT-STORAGE.md](OBJECT-STORAGE.md) and
 | `.github/workflows/js-server.yml` | `@link-foundation/link-cli-server` unit tests with complete coverage on Node.js, Bun and Deno; the unit tests on Linux, macOS and Windows with Node.js 20, 22 and 26; differential tests against the Rust `clink`; the client conformance scenarios against its `clink --serve`; and npm release with trusted publishing. |
 | `.github/workflows/js-client.yml` | `@link-foundation/link-cli-client` unit tests and type declarations, conformance against the Rust, C# and WebAssembly backends on Node.js, Bun and Deno, the composition example, and npm release with trusted publishing. |
 | `.github/workflows/ipc.yml` | Every IPC kind of Linux, macOS and Windows between the Rust and C# servers and relays and the Rust, C# and JavaScript clients, in both protocols (`examples/ipc/interop.mjs`). |
-| `.github/workflows/object-storage.yml` | `clink --serve --s3` driven by boto3 in every storage mode, then the container image under Docker Compose (one node, RAM disks, replicated), Docker Swarm and Kubernetes on kind (`examples/object-storage`). Reports `Pipeline Status (object-storage)`. |
+| `.github/workflows/object-storage.yml` | `clink --serve --s3` of Rust, C# and JavaScript driven by boto3 in every storage mode with versioning, tags, policies, CORS, lifecycle and ACLs; a mixed-language active-active cluster over TLS with erasure-coded shards; then the container image under Docker Compose (one node, RAM disks, replicated), Docker Swarm and Kubernetes on kind (`examples/object-storage`). Reports `Pipeline Status (object-storage)`. |
 | `.github/workflows/deep-client.yml` | The real `DeepClient` against the Rust and C# `clink --serve --graphql`. |
 | `.github/workflows/docs.yml` | Builds the C# (DocFX), Rust (rustdoc) and workbench documentation into one site. |
 | `.github/workflows/links.yml` | Checks the links of every Markdown and HTML file with lychee, falling back to the Web Archive. |
