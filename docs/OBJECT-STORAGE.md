@@ -6,8 +6,12 @@ Any S3 tool can then use it: the AWS CLI and SDKs, boto3, rclone, s3cmd, and
 [hasura-storage](https://github.com/nhost/hasura-storage), which Deep uses. The
 catalog of buckets, objects, metadata and multipart uploads is kept as links.
 The bytes go to a folder of files, to RAM, or to a
-[links file system (LFS)](https://github.com/link-foundation/lfs) volume. Every
-write can also be copied to other nodes, either in the same request or after it.
+[links file system (LFS)](https://github.com/link-foundation/lfs) volume, or
+they are erasure-coded across several of these. Every write can also be copied
+to replicas, either in the same request or after it, or every node can accept
+writes and converge with its peers (active-active). Versioning, object and
+bucket tags, bucket policies, CORS, lifecycle rules, basic ACLs and TLS work as
+on AWS S3.
 This feature comes from [issue #216](https://github.com/link-foundation/link-cli/issues/216);
 the requirements, research and plan are in
 [`docs/case-studies/issue-216`](case-studies/issue-216/README.md).
@@ -32,21 +36,40 @@ below combine them:
 |------|-------|---------|-------|----------------|
 | links + files (default) | `--db s3.links` | links in `s3.links` (with every links decorator of the other flags) | files in `s3.links.objects/` (`--s3-blobs dir:PATH` to move them) | bytes written first (content-addressed, so idempotent), then the links in an undo log, committed when saved |
 | links + RAM | `--s3-blobs memory` | links in `--db` | process memory | as above; bytes are lost on exit |
-| links + LFS blobs (Rust) | `--s3-blobs lfs:IMAGE [--s3-volume-size 4G]` | links in `--db` | an LFS volume image (a file or a raw partition) | as above |
-| LFS volume (Rust) | `--s3-volume IMAGE [--s3-volume-size 4G]` | the LFS volume's links | the same volume | **one journal commit**: catalog and bytes are one atomic transaction |
-| LFS volume in RAM (Rust) | `--s3-volume memory --s3-volume-size 256M` | an LFS volume in memory | the same | as above, nothing on disk |
+| links + LFS blobs | `--s3-blobs lfs:IMAGE [--s3-volume-size 4G]` | links in `--db` | an LFS volume image (a file or a raw partition); the blobs are the objects of its bucket `blobs` | as above |
+| LFS volume | `--s3-volume IMAGE [--s3-volume-size 4G]` | the LFS volume's links | the same volume | **one journal commit**: catalog and bytes are one atomic transaction |
+| LFS volume in RAM | `--s3-volume memory --s3-volume-size 256M` | an LFS volume in memory | the same | as above, nothing on disk |
+| links + erasure-coded shards | `--s3-erasure K+M --s3-shard SPEC` (K+M times) | links in `--db` | K data and M parity shards of every blob, each in its own store: `dir:PATH`, `memory`, `lfs:IMAGE` or `s3:URL/BUCKET` | as above; any K shards rebuild a blob (see [Erasure coding](#erasure-coding)) |
 
 Any of these can be a primary for replicas: add `--s3-replica URL` (once per
 replica) and `--s3-replication sync|sync:N|async` (see
-[Replication](#replication-sync-and-async)).
+[Transactions](#transactions-sync-and-async)). Or it can be one node of an
+active-active cluster: add `--s3-peer URL` once per other node (see
+[Active-active](#active-active-replication)).
 
-LFS is a Rust crate ([`links-fs`](https://crates.io/crates/links-fs)) and has
-no C# or JavaScript bindings. The C# and JavaScript `clink` therefore reject
-`--s3-volume` and `--s3-blobs lfs:` with a message that names the Rust `clink`.
-The other modes work the same in all three implementations, with the same
-flags, link layout and banner. CI runs `smoke-all-modes.sh` against each of
-them, with the replica of its replication check in another implementation.
-Argument errors are worded by each CLI's own parser.
+All modes work the same in the Rust, C# and JavaScript `clink`, with the same
+flags, link layout, hidden keys and banner. A store written by one of them can
+be served by another, and nodes of different languages replicate to each
+other. CI runs `smoke-all-modes.sh` against each of them, with the replica of
+its replication check in another implementation, and `cluster.sh` with one
+node per language. Argument errors are worded by each CLI's own parser.
+
+LFS is a Rust crate ([`links-fs`](https://crates.io/crates/links-fs)) without
+C# or JavaScript bindings yet; they are requested in
+[link-foundation/lfs#5](https://github.com/link-foundation/lfs/issues/5). Until
+they ship, the C# and JavaScript `clink` serve `--s3-volume` and
+`--s3-blobs lfs:` through the Rust `clink` as a sidecar:
+
+```sh
+export CLINK_LFS_CLINK=/usr/local/bin/clink        # or --s3-lfs-clink PATH
+node js/server/bin/clink.js --serve 127.0.0.1:9000 --s3 --s3-volume s3.lfs
+# clink S3 server listening on 127.0.0.1:9000 (LFS volume)
+```
+
+The sidecar listens on a random loopback port with random keys and stops with
+the server. The image is the one the Rust `clink` makes, so either can open
+it. Without `--s3-lfs-clink` or `CLINK_LFS_CLINK`, the command fails with a
+message that names both.
 
 ### "Process + links data files + folder for actual files"
 
@@ -75,7 +98,7 @@ For tests and caches, anything can live in memory:
   `k8s/memory` overlay.
 
 `examples/object-storage/smoke-all-modes.sh` runs the boto3 and AWS CLI checks
-against every mode. LFS uses fixed-size images, and tmpfs has no `O_DIRECT`,
+against every mode, including erasure coding with a lost shard and TLS. LFS uses fixed-size images, and tmpfs has no `O_DIRECT`,
 so a volume in RAM is a separate code path (`MemDevice`). Durability tests
 still need a real disk.
 
@@ -119,6 +142,23 @@ $ clink --db s3.links --after ''     # every link, the whole catalog
 Links of your own, such as a Deep link, can point at an `s3:object:…` point,
 so files become part of the same links network.
 
+Versions, tombstones and bucket configurations are ordinary objects with
+reserved names in the same bucket, so every backend (links, LFS, another S3
+service through `--s3-replica`) keeps them without changes:
+
+```text
+.clink/config/versioning|policy|cors|lifecycle|tagging   bucket configurations
+.clink/versions/<key with % and / escaped>/<version id>  one version or delete marker
+.clink/tombstones/<key with % and / escaped>             a delete, in active-active mode
+```
+
+Their metadata uses the reserved `clink-` prefix (`clink-version-id`,
+`clink-delete-marker`, `clink-tagging`, `clink-modified`, `clink-origin`,
+`clink-key`). Clients can neither write `.clink/` keys (`400 InvalidArgument`)
+nor see them in listings, and `x-amz-meta-clink-*` is removed from their
+requests and responses. The exact formats are in the
+[shared specification](case-studies/issue-216/features-spec.md).
+
 In a whole LFS volume (`--s3-volume`), each object is a file
 (`/<bucket>/<sha256(key)>`) next to a `.meta` descriptor file. The volume's
 directory tree is itself a links network, so the bytes and the catalog share
@@ -160,6 +200,99 @@ In every mode:
 Replicas are ordinary S3 endpoints: another `clink`, or MinIO, Garage, Ceph
 RGW or AWS S3. They use the same credentials as the primary.
 
+## Active-active replication
+
+With `--s3-peer`, every node accepts writes and the nodes converge. List every
+other node on each node and give each one an id:
+
+```sh
+clink --db a.links --serve 0.0.0.0:9000 --s3 --s3-node-id a \
+      --s3-peer https://b:9000 --s3-peer https://c:9000 --s3-replication sync:1
+# clink S3 server listening on 0.0.0.0:9000 (links + files, 2 peer(s))
+```
+
+- **Last writer wins.** Every client write gets a stamp: the time in
+  milliseconds (`clink-modified`, never lower than the stamp it replaces plus
+  one) and the node id (`clink-origin`). A node keeps the entry with the newest
+  stamp, comparing the time first and the node id on a tie. Concurrent writes
+  to one key therefore end with the same winner on every node.
+- **Forwarding.** The node applies a write locally, then forwards the same
+  bytes and stamp to its peers. With `sync` (all peers) or `sync:N`, the
+  request waits for the acknowledgements. If too few arrive, it answers
+  `503 SlowDown` ("Only A of N peers acknowledged the write; it will be
+  retried."), and the local write stays and converges later. With `async`, the
+  writes are forwarded on the maintenance tick. A forwarded write is never
+  forwarded again, and a peer that has a newer entry keeps it.
+- **Deletes** leave a tombstone (`.clink/tombstones/…`) with the delete's
+  stamp, so a delete also wins over older writes that arrive later. Tombstones
+  are removed after `--s3-tombstone-ttl` (7 days by default).
+- **Catching up.** Failed forwards are queued per peer and retried on every
+  tick. On start, and then every `--s3-reconcile-every` (one minute by
+  default), each node compares its listings with every peer, creates missing
+  buckets and pushes the entries it has newer. A node that was down, or lost
+  its disk, catches up without a manual step.
+- **Buckets, versions and configurations** replicate the same way, because
+  they are objects too. Multipart uploads stay on the node that started them
+  until they complete; then the whole object is forwarded.
+- Reads are served by the local node, so a read right after a write to another
+  node may still see the old value until the write arrives.
+
+Peers can also be other S3 services, but only a `clink` resolves conflicts by
+stamp. `--s3-replica` and `--s3-peer` can be combined: each node then also
+copies to its own replicas.
+
+## Erasure coding
+
+`--s3-erasure K+M` splits every blob into K data shards and M parity shards
+(Reed-Solomon over GF(2^8)), each in its own store. Any K of the K+M shards
+rebuild the blob, so M stores can fail at once:
+
+```sh
+clink --db s3.links --serve 0.0.0.0:9000 --s3 --s3-erasure 4+2 \
+      --s3-shard /mnt/disk0/shards --s3-shard /mnt/disk1/shards \
+      --s3-shard /mnt/disk2/shards --s3-shard dir:/mnt/disk3/shards \
+      --s3-shard lfs:/dev/sdf --s3-shard s3:https://other-node:9000/shards
+```
+
+- A shard store is a folder (`dir:PATH` or a bare path), `memory`, an LFS
+  image (`lfs:IMAGE`) or a bucket on any S3 endpoint (`s3:URL/BUCKET`, signed
+  with this server's keys), such as a plain `clink` on another machine.
+- Each shard carries a 48-byte header (`clec`, K, M, its index, the blob length
+  and the SHA-256 of the shard). A damaged shard is detected and treated as
+  missing, and every read checks the SHA-256 of the whole blob.
+- A write succeeds when at least K shards are stored (K+1 when K = M).
+- A read uses the data shards when they are all good, decodes from parity
+  otherwise, and writes back the shards it found missing or damaged.
+- The scrub (`--s3-scrub-every`, one hour by default) reads every blob and
+  heals its shards, so a replaced disk or an emptied shard server fills up
+  again.
+- The space used is (K+M)/K of the data, against 1+R for R replicas.
+
+The code and the frame are the same in all three implementations, so shards
+written by one `clink` decode in another. `examples/object-storage/erasure/`
+has the test vector that every implementation checks.
+
+## TLS
+
+```sh
+clink --db s3.links --serve 0.0.0.0:9443 --s3 \
+      --s3-tls-cert server.pem --s3-tls-key server.key --s3-tls-ca ca.pem
+# clink S3 server listening on 0.0.0.0:9443 (links + files, tls)
+```
+
+- `--s3-tls-cert` is the PEM certificate chain and `--s3-tls-key` its PEM
+  private key (PKCS#8, PKCS#1 or SEC1). With them, the server speaks only
+  HTTPS, and the policy condition `aws:SecureTransport` is true.
+- `--s3-tls-ca` adds CA certificates that the server trusts when it connects
+  to the `https://` URLs of `--s3-replica`, `--s3-peer` and `s3:` shards, on
+  top of the system's roots. Use it for a private CA.
+- Clients that do not know the CA need it too: `AWS_CA_BUNDLE=ca.pem` for the
+  AWS CLI and boto3, `--ca-bundle` for the AWS CLI, `NODE_EXTRA_CA_CERTS` for
+  Node.js.
+- A reverse proxy (Caddy, nginx, Traefik or a Kubernetes ingress) in front of
+  a plain-HTTP `clink` still works; the policy then sees
+  `aws:SecureTransport` as false.
+
 ## Authentication and API surface
 
 - **Signatures.**
@@ -184,20 +317,96 @@ RGW or AWS S3. They use the same credentials as the primary.
   too.
 - **Operations:**
   - buckets: ListBuckets, CreateBucket, DeleteBucket, HeadBucket,
-    GetBucketLocation, GetBucketVersioning (unversioned), GetBucketAcl;
+    GetBucketLocation;
   - objects: PutObject, GetObject (with `Range`, `If-Match`,
     `If-None-Match`, `If-Modified-Since` and `If-Unmodified-Since`),
-    HeadObject, DeleteObject, DeleteObjects, CopyObject;
+    HeadObject, DeleteObject, DeleteObjects, CopyObject, each with
+    `versionId` where AWS accepts it;
   - listings: ListObjects v1 and v2 (`prefix`, `delimiter`, `max-keys`,
-    markers and continuation tokens, `start-after`);
+    markers and continuation tokens, `start-after`), ListObjectVersions;
   - multipart: CreateMultipartUpload, UploadPart, UploadPartCopy, ListParts,
-    ListMultipartUploads, CompleteMultipartUpload, AbortMultipartUpload.
-- **Not supported:**
-  - versioning, bucket policies, CORS, lifecycle and the other bucket
-    configuration sub-resources, and object tagging and ACL writes; these are
-    answered with `501 NotImplemented`;
-  - TLS: put a reverse proxy (Caddy, nginx, Traefik or a Kubernetes ingress)
-    in front for HTTPS. Without it, SigV2 does not protect the body.
+    ListMultipartUploads, CompleteMultipartUpload, AbortMultipartUpload;
+  - versioning: Get/PutBucketVersioning (`Enabled`, `Suspended`);
+  - tags: Get/Put/DeleteObjectTagging, Get/Put/DeleteBucketTagging, and
+    `x-amz-tagging` on uploads and copies;
+  - Get/Put/DeleteBucketPolicy, Get/Put/DeleteBucketCors and `OPTIONS`
+    preflight, Get/Put/DeleteBucketLifecycleConfiguration;
+  - ACLs: Get/PutBucketAcl and Get/PutObjectAcl (see below).
+- **Not supported:** the bucket website, replication, encryption,
+  notification, logging, object lock, ownership controls, public access
+  block, accelerate, request payment, analytics, metrics, inventory and
+  intelligent-tiering sub-resources answer `501 NotImplemented`. Without TLS,
+  SigV2 does not protect the body.
+
+### Versioning, tags, policies, CORS, lifecycle and ACLs
+
+These work as on AWS S3, in every storage mode and in all three
+implementations. `examples/object-storage/s3_features.py` drives each of them
+with boto3.
+
+- **Versioning.** After `put-bucket-versioning --versioning-configuration
+  Status=Enabled`, every write keeps the previous versions, a delete without a
+  version id adds a delete marker, and `versionId` reads, copies or removes one
+  version. Objects written before versioning are the `null` version.
+  `Suspended` writes and deletes the `null` version. Version ids are 32 hex
+  characters, starting with the time in milliseconds.
+- **Tags.** Up to 10 tags per object (50 per bucket), keys up to 128
+  characters, values up to 256. GET and HEAD answer `x-amz-tagging-count`.
+  CopyObject copies the tags unless `x-amz-tagging-directive: REPLACE`.
+- **Bucket policies** are IAM-style JSON: `Effect`, `Principal` (`*`, or
+  access keys), `Action`/`NotAction`, `Resource`/`NotResource` and
+  `Condition` with `StringEquals`, `StringNotEquals`, `StringLike`,
+  `StringNotLike`, `Bool` and `IpAddress`/`NotIpAddress` on
+  `aws:SecureTransport`, `aws:SourceIp`, `s3:prefix` and `aws:username`. An
+  explicit `Deny` wins. Anonymous requests (unsigned while keys are
+  configured) are allowed only by an `Allow` for `*`, which is how a bucket or
+  a prefix is made public:
+
+  ```json
+  {"Statement": [{"Effect": "Allow", "Principal": "*", "Action": "s3:GetObject",
+                  "Resource": "arn:aws:s3:::photos/public/*"}]}
+  ```
+
+  The policy calls themselves need the keys and are never denied, so the
+  owner cannot lock themselves out. Anything else gets `400 MalformedPolicy`
+  naming what is not supported.
+- **CORS.** `put-bucket-cors` rules (`AllowedOrigin` and `AllowedHeader` with
+  one `*` each, `AllowedMethod`, `ExposeHeader`, `MaxAgeSeconds`) answer
+  browser preflights and add the `Access-Control-*` headers to the matching
+  requests.
+- **Lifecycle.** Rules filtered by prefix, tags and size expire current
+  versions (`Expiration` `Days` or `Date`), remove lone delete markers
+  (`ExpiredObjectDeleteMarker`), expire noncurrent versions
+  (`NoncurrentVersionExpiration`, keeping `NewerNoncurrentVersions`) and abort
+  old multipart uploads (`AbortIncompleteMultipartUpload`). `Transition`
+  rules are accepted and do nothing, because there is one storage class. The
+  rules run on the maintenance tick, at most once per `--s3-lifecycle-every`
+  (one hour by default); `--s3-lifecycle-day` sets the length of a "day" for
+  tests.
+- **ACLs.** As on AWS with Object Ownership "bucket owner enforced": the owner
+  has `FULL_CONTROL`, and `private` and `bucket-owner-full-control` are
+  accepted. Other grants get `400 AccessControlListNotSupported`; use a bucket
+  policy instead.
+
+### Flags
+
+| Flag | Default | Meaning |
+|------|---------|---------|
+| `--s3-access-key`, `--s3-secret-key` | `CLINK_S3_ACCESS_KEY`, `CLINK_S3_SECRET_KEY` | the credentials; without them every request is anonymous and allowed |
+| `--s3-region`, `--s3-domain` | `us-east-1`, none | the region of the answers; the domain of virtual-hosted style |
+| `--s3-blobs dir:PATH\|memory\|lfs:IMAGE` | `dir:DB.objects` | where the bytes go |
+| `--s3-volume IMAGE\|memory`, `--s3-volume-size` | none, 1 GiB | a whole LFS volume |
+| `--s3-lfs-clink PATH` | `CLINK_LFS_CLINK` | C# and JavaScript only: the Rust `clink` that serves LFS |
+| `--s3-erasure K+M`, `--s3-shard SPEC` | none | erasure coding and its K+M shard stores |
+| `--s3-scrub-every MS` | 3600000 | how often every erasure-coded blob is checked and healed |
+| `--s3-replica URL` | none | a replica (repeatable) |
+| `--s3-peer URL`, `--s3-node-id ID` | none, random | an active-active peer (repeatable); this node's id |
+| `--s3-replication sync\|sync:N\|async` | `sync` | how writes reach replicas and peers |
+| `--s3-reconcile-every MS`, `--s3-tombstone-ttl MS` | 60000, 604800000 | active-active anti-entropy and tombstone lifetime |
+| `--s3-tls-cert FILE`, `--s3-tls-key FILE`, `--s3-tls-ca FILE` | none | HTTPS, and the CAs trusted for outgoing `https://` |
+| `--s3-lifecycle-every MS`, `--s3-lifecycle-day MS` | 3600000, 86400000 | how often lifecycle rules run, and the length of a day |
+| `--s3-maintain-every MS` | 1000 | the maintenance tick: replication catch-up, garbage collection, scrub, lifecycle |
+| `--s3-max-body BYTES`, `--s3-min-part-size BYTES` | 5 GiB, 5 MiB | request and multipart part size limits |
 
 ### Client settings
 
@@ -249,11 +458,17 @@ kubectl port-forward svc/clink-s3 9000:9000
 **kind** is the same, with `kind create cluster` and
 `kind load docker-image clink-s3:local`.
 
-CI (`.github/workflows/object-storage.yml`) builds `clink`, runs
-`examples/object-storage/smoke-all-modes.sh` (boto3 against all five storage
-modes), builds the image and runs `smoke-deploy.sh` for every target: the
-three compose files, a single-node swarm and all three Kubernetes overlays on
-a kind cluster. To run one locally:
+CI (`.github/workflows/object-storage.yml`) builds `clink` and runs
+`examples/object-storage/smoke-all-modes.sh`: boto3 against every storage
+mode, erasure coding with a lost shard, TLS and the S3 features, with
+lifecycle rules on a short day. It runs the same script against the C# and
+JavaScript `clink`, with their LFS modes served through the Rust sidecar. It
+runs `examples/object-storage/cluster.sh` with one node per language: an
+active-active cluster over TLS that converges and catches up after a restart,
+and erasure coding with each shard on a server of another language. Then it
+builds the image and runs `smoke-deploy.sh` for every target: the three
+compose files, a single-node swarm and all three Kubernetes overlays on a
+kind cluster. To run one locally:
 
 ```sh
 python3 -m pip install -r examples/object-storage/requirements.txt
@@ -297,10 +512,15 @@ seams.
 - An LFS volume has a fixed size (`--s3-volume-size`, 1 GiB by default). Grow
   it offline with `lfs resize`.
 - `LastModified` is the time each node wrote the object, so it differs between
-  replicas.
-- Replication is primary-to-replica. Multi-primary (active-active) setups and
-  erasure coding are not implemented. For redundancy, combine replicas with
-  volumes on separate disks or nodes.
+  replicas. Versions and active-active stamps use `clink-modified`, which is
+  the same on every node.
+- Active-active replication is eventually consistent, and last writer wins by
+  the nodes' clocks: keep them in sync (NTP). Compare-and-swap writes
+  (`If-Match`, `If-None-Match`) are checked on the node that receives them
+  only.
+- Erasure coding keeps each blob's shards in separate stores, but the catalog
+  is still one links file per node; replicate the node or run it
+  active-active to survive the loss of the node itself.
 - Upload metadata of in-flight multipart uploads lives in the replication
   decorator's memory. If the primary restarts, uploads in flight are still
   completed on the primary, then the replicas are repaired from it.
