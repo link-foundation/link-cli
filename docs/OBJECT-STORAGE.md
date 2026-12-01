@@ -44,7 +44,9 @@ LFS is a Rust crate ([`links-fs`](https://crates.io/crates/links-fs)) and has
 no C# or JavaScript bindings. The C# and JavaScript `clink` therefore reject
 `--s3-volume` and `--s3-blobs lfs:` with a message that names the Rust `clink`.
 The other modes work the same in all three implementations, with the same
-flags, link layout, banner and errors.
+flags, link layout and banner. CI runs `smoke-all-modes.sh` against each of
+them, with the replica of its replication check in another implementation.
+Argument errors are worded by each CLI's own parser.
 
 ### "Process + links data files + folder for actual files"
 
@@ -304,4 +306,9 @@ seams.
   completed on the primary, then the replicas are repaired from it.
 - The largest request body is `--s3-max-body` (5 GiB by default). Bodies are
   held in memory while a request runs, so size the memory limits for your
-  largest part. Multipart uploads keep each request small.
+  largest part. Multipart uploads keep each request small. A body never
+  exceeds the address space: the C# `clink` caps it just under 2 GiB (the
+  largest .NET array) and the WebAssembly build of the library at 4 GiB.
+- The writes a replica missed are kept in the primary's memory until it
+  catches up; a primary that restarts repairs its replicas by reconciling
+  the listings instead.

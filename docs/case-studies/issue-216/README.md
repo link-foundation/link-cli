@@ -66,8 +66,9 @@ The full survey, with sources, is in [`research.md`](research.md), sections 2, 3
 No library was taken for the S3 protocol itself. The Rust crates that exist (`s3s`, the AWS SDK)
 pull in an async runtime and many dependencies, while `clink` is synchronous and has to be
 ported to C# and JavaScript too. The S3 front end (SigV4, SigV2, `aws-chunked`, checksums, XML)
-is therefore written in each language, and the three implementations share one specification
-and one conformance test.
+is therefore written in each language. The three implementations share one specification, each
+has a store-contract conformance suite, and CI drives all three with the same boto3 smoke run,
+replicating from one language to another.
 
 ## 4. Solutions and plan per requirement
 
@@ -85,7 +86,7 @@ and one conformance test.
 | R10 | Every part is an optional decorator behind a trait or interface: `ObjectStore` (`LinksObjectStore`, `LfsObjectStore`, `S3ClientStore`, `ReplicatedObjectStore`) and `BlobStore` (directory, memory, LFS). The catalog takes any links store, so every other links decorator of `clink` (`--transactions`, engines, version control) applies to it. Every setting is a flag or an environment variable. | `rust/src/object_storage/mod.rs`, `docs/OBJECT-STORAGE.md` "Using it as a library" |
 | R11 | This folder. | `docs/case-studies/issue-216/` |
 | R12 | One pull request (#217). | |
-| R13 | The same flags, link layout, banner and errors in Rust, C# and JavaScript, checked by one conformance test. LFS is a Rust crate with no bindings, so the C# and JavaScript `clink` reject the LFS options with a message that names the Rust `clink`. This is recorded in `parity/features.json`. | `parity/features.json`, `js/server/test/s3-*.test.mjs`, the C# tests |
+| R13 | The same flags, link layout and banner in Rust, C# and JavaScript (argument errors are worded by each CLI's parser), checked by the same boto3 smoke run against each implementation. LFS is a Rust crate with no bindings, so the C# and JavaScript `clink` reject the LFS options with a message that names the Rust `clink`. This is recorded in `parity/features.json`. | `parity/features.json`, `js/server/test/s3-*.test.mjs`, the C# tests |
 
 ## 5. Evidence
 
@@ -96,7 +97,7 @@ and one conformance test.
 | R5, R6 | `examples/object-storage/deploy/smoke-deploy.sh` deploys each target and drives it with boto3. CI runs it for `compose` (data survives a restart), `ram`, `replicated`, `swarm`, and on a kind cluster for `k8s-base` (data survives a pod restart), `k8s-memory` and `k8s-replicated`. |
 | R8 | `rust/src/object_storage/tests/replication.rs` covers sync quorum, rollback after a failed write, async catch-up, reconcile after downtime and read failover. The `replicated`, `swarm` and `k8s-replicated` deployments check that a write reaches every replica. |
 | R9 | The smoke test makes the same calls as hasura-storage: PutObject, GetObject with Range, presigned GET, DeleteObject, ListObjects v1, path style and region `no-region`. |
-| R13 | `node parity/check-parity.mjs` in the JavaScript stage of CI, and the JavaScript and C# test suites. |
+| R13 | `node parity/check-parity.mjs` in the JavaScript stage of CI; the JavaScript and C# test suites; and the `ports` job of `.github/workflows/object-storage.yml`, which runs `smoke-all-modes.sh` against the C# `clink` with a JavaScript replica and against the JavaScript `clink` with a C# replica (`S3_LFS=0` checks that both refuse the LFS modes). |
 
 ### Local verification and its limits
 
