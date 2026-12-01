@@ -666,6 +666,26 @@ the same stack: `DeepStore` reads and writes through triplets over the undoable
 decorator, under `PermissionsDecorator` when a policy is given. See
 [GRAPHQL.md](GRAPHQL.md).
 
+## Object Storage (S3)
+
+`clink --serve --s3` (`rust/src/object_storage/`,
+`csharp/Foundation.Data.Doublets.Cli.Library/ObjectStorage/`,
+`js/server/src/s3-*.js`) serves a links network over the S3 REST API. The
+HTTP front end (signatures, `aws-chunked` bodies, checksums, XML) talks to an
+`ObjectStore`, and every store is a decorator:
+
+- `LinksObjectStore`: the catalog (buckets, objects, metadata, uploads) as
+  links in any links store, plus a `BlobStore` for the bytes (a directory,
+  memory, or, in Rust, an LFS volume);
+- `LfsObjectStore` (Rust): catalog and bytes in one LFS volume, one journal
+  commit per request;
+- `S3ClientStore`: any other S3 endpoint as a store;
+- `ReplicatedObjectStore`: a primary and replicas, synchronous (quorum, undone
+  on failure) or asynchronous.
+
+See [OBJECT-STORAGE.md](OBJECT-STORAGE.md) and
+[case-studies/issue-216](case-studies/issue-216/README.md).
+
 ## CI Workflows
 
 | Workflow | Scope |
@@ -677,6 +697,7 @@ decorator, under `PermissionsDecorator` when a policy is given. See
 | `.github/workflows/js-server.yml` | `@link-foundation/link-cli-server` unit tests with complete coverage on Node.js, Bun and Deno; the unit tests on Linux, macOS and Windows with Node.js 20, 22 and 26; differential tests against the Rust `clink`; the client conformance scenarios against its `clink --serve`; and npm release with trusted publishing. |
 | `.github/workflows/js-client.yml` | `@link-foundation/link-cli-client` unit tests and type declarations, conformance against the Rust, C# and WebAssembly backends on Node.js, Bun and Deno, the composition example, and npm release with trusted publishing. |
 | `.github/workflows/ipc.yml` | Every IPC kind of Linux, macOS and Windows between the Rust and C# servers and relays and the Rust, C# and JavaScript clients, in both protocols (`examples/ipc/interop.mjs`). |
+| `.github/workflows/object-storage.yml` | `clink --serve --s3` driven by boto3 in every storage mode, then the container image under Docker Compose (one node, RAM disks, replicated), Docker Swarm and Kubernetes on kind (`examples/object-storage`). Reports `Pipeline Status (object-storage)`. |
 | `.github/workflows/deep-client.yml` | The real `DeepClient` against the Rust and C# `clink --serve --graphql`. |
 | `.github/workflows/docs.yml` | Builds the C# (DocFX), Rust (rustdoc) and workbench documentation into one site. |
 | `.github/workflows/links.yml` | Checks the links of every Markdown and HTML file with lychee, falling back to the Web Archive. |

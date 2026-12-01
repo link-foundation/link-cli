@@ -43,6 +43,7 @@ package built from `doublets-rs`.
 - [docs/COMPOSITION.md](docs/COMPOSITION.md): how the permission, union, remap and external-id layers compose with each other and the other layers, in C#, Rust and JavaScript, with scenarios.
 - [docs/TRIPLETS.md](docs/TRIPLETS.md): triplets `(index: type from to)` stored in doublets, the encoding, the alternatives and the cost of every operation.
 - [docs/GRAPHQL.md](docs/GRAPHQL.md): the Hasura-compatible GraphQL server for Deep, `clink --serve --graphql`.
+- [docs/OBJECT-STORAGE.md](docs/OBJECT-STORAGE.md): links networks as S3-compatible object storage, `clink --serve --s3`: storage modes (links + files, RAM, LFS volumes), sync and async replication, Docker, Swarm and Kubernetes.
 - [docs/protocol/](docs/protocol): the links protocol, binary links notation and subscriptions, with the golden conversations every port replays.
 - [examples/](examples): runnable examples, one folder per feature.
 - [docs/PARITY.md](docs/PARITY.md): the cross-language parity manifest, its checker and the shared golden fixtures.
@@ -912,6 +913,25 @@ the process opened itself.
 answers as Hasura does for Deep, so `DeepClient` and DeepCase connect to it. See
 [docs/GRAPHQL.md](docs/GRAPHQL.md).
 
+### Serve S3-compatible object storage
+
+```sh
+clink --db s3.links --serve 127.0.0.1:9000 --s3 --s3-access-key KEY --s3-secret-key SECRET
+aws --endpoint-url http://127.0.0.1:9000 s3 mb s3://default
+```
+
+The buckets, objects and metadata are links in `s3.links`, and the bytes are
+files in `s3.links.objects/`. Any S3 client (AWS CLI and SDKs, boto3, rclone,
+hasura-storage) works with it. Each part is an optional decorator:
+`--s3-blobs memory` keeps the bytes in RAM; in the Rust `clink`,
+`--s3-volume IMAGE|memory` puts links and bytes in one
+[LFS](https://github.com/link-foundation/lfs) volume, so a request is one
+journal commit; and `--s3-replica URL` with `--s3-replication sync|sync:N|async`
+copies every write to other S3 nodes. Docker, Compose, Swarm and Kubernetes
+deployments are in
+[examples/object-storage/deploy](examples/object-storage/deploy). See
+[docs/OBJECT-STORAGE.md](docs/OBJECT-STORAGE.md).
+
 ## Permissions
 
 `--permissions` checks every read and write against rules stored as links.
@@ -1191,6 +1211,7 @@ Both the C# NuGet tool and the Rust CLI support the options below unless marked 
 | `--arity`               | string  | `2`            | _None_                              | Binary protocol: link lengths to use, `n`, `min..max` or `min..`          |
 | `--packed-widths`       | bool    | `false`        | _None_                              | Binary protocol: give each section the narrowest reference width          |
 | `--triplets`            | bool    | `false`        | _None_                              | With `--serve`: read every request as triplets, see [Serving triplets](#serving-triplets) |
+| `--s3`, `--s3-*`        | string  | _None_         | _None_                              | With `--serve`: speak the S3 REST API; the `--s3-*` options pick the storage, replicas and keys, see [docs/OBJECT-STORAGE.md](docs/OBJECT-STORAGE.md) |
 | `--permissions`         | string  | _None_         | _None_                              | Check reads and writes against rules stored as links: `self` or a rules file |
 | `--subject`             | string  | `0` (guest)    | _None_                              | The subject (link index or name) of queries and of served connections     |
 | `--tokens`              | string  | _None_         | _None_                              | The token table of `(auth: token)`: `self` or a links file                 |
