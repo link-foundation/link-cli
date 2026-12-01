@@ -113,11 +113,15 @@ replicating from one language to another.
 | ID | Verified by |
 |----|-------------|
 | R1 | Rust unit tests (`rust/src/object_storage/tests*.rs`: signatures, chunked bodies, checksums, XML, listings, multipart) and CLI tests (`rust/tests/cli_s3_tests.rs`). `examples/object-storage/s3_smoke.py` drives the server with boto3, covering presigned GET, Range, multipart, copy and multi-delete. |
-| R2, R3, R4 | `examples/object-storage/smoke-all-modes.sh` runs the smoke test against all five modes: links + files, links + RAM, links + LFS blobs, LFS volume, and LFS volume in RAM, then syncs a folder with the AWS CLI when one is installed. CI runs it in the `Every storage mode (boto3)` job of `.github/workflows/object-storage.yml`. The LFS tests in `rust/src/object_storage/lfs/tests.rs` remount a volume, check that a crash keeps the last commit, and check that a full volume fails the request without damaging the store. |
+| R2, R3, R4 | `examples/object-storage/smoke-all-modes.sh` runs the smoke test (with the R16 features) against every mode: links + files, links + RAM, links + LFS blobs, LFS volume, LFS volume in RAM, erasure coding and TLS, then syncs a folder with the AWS CLI when one is installed. CI runs it in the `Every storage mode (boto3)` job of `.github/workflows/object-storage.yml`. The LFS tests in `rust/src/object_storage/lfs/tests.rs` remount a volume, check that a crash keeps the last commit, and check that a full volume fails the request without damaging the store. |
 | R5, R6 | `examples/object-storage/deploy/smoke-deploy.sh` deploys each target and drives it with boto3. CI runs it for `compose` (data survives a restart), `ram`, `replicated`, `swarm`, and on a kind cluster for `k8s-base` (data survives a pod restart), `k8s-memory` and `k8s-replicated`. |
 | R8 | `rust/src/object_storage/tests/replication.rs` covers sync quorum, rollback after a failed write, async catch-up, reconcile after downtime and read failover. The `replicated`, `swarm` and `k8s-replicated` deployments check that a write reaches every replica. |
 | R9 | The smoke test makes the same calls as hasura-storage: PutObject, GetObject with Range, presigned GET, DeleteObject, ListObjects v1, path style and region `no-region`. |
-| R13 | `node parity/check-parity.mjs` in the JavaScript stage of CI; the JavaScript and C# test suites; and the `ports` job of `.github/workflows/object-storage.yml`, which runs `smoke-all-modes.sh` against the C# `clink` with a JavaScript replica and against the JavaScript `clink` with a C# replica (`S3_LFS=0` checks that both refuse the LFS modes). |
+| R13 | `node parity/check-parity.mjs` in the JavaScript stage of CI; the JavaScript and C# test suites; and the `ports` job of `.github/workflows/object-storage.yml`, which runs `smoke-all-modes.sh` against the C# `clink` with a JavaScript replica and against the JavaScript `clink` with a C# replica, including the LFS modes through the Rust sidecar and a check that they are refused without it. |
+| R14 | The `Mixed-language cluster (TLS, active-active, erasure)` job runs `examples/object-storage/cluster.sh` with a Rust, a C# and a JavaScript node: writes on every node, concurrent writes to one key, a delete and versioning converge (`s3_cluster.py`); a stopped node catches up after its restart; then erasure coding 2+1 with each shard on a server of another language keeps an object readable after a shard server stops, and the scrub writes the lost shard back. `smoke-all-modes.sh` checks erasure coding over folders and RAM and the scrub after a lost folder in each language. Unit tests in each language check the multi-primary merge rules and the coder against `examples/object-storage/erasure/vector.json`, produced by `reference.py`. |
+| R15 | [link-foundation/lfs#5](https://github.com/link-foundation/lfs/issues/5) is filed. The `ports` job serves `--s3-blobs lfs:`, `--s3-volume IMAGE` and `--s3-volume memory` from the C# and JavaScript `clink` through the Rust sidecar. |
+| R16 | `examples/object-storage/s3_features.py` drives versioning (versions, delete markers, suspend), object and bucket tags, bucket policies (an anonymous Allow, an explicit Deny that binds the owner too, a refused condition), CORS preflight and headers, ACLs and, with `S3_SMOKE_LIFECYCLE=1`, lifecycle expiry; `s3_smoke.py` runs it against every mode and every language, and over TLS. Unit tests in each language cover the policy evaluator, the XML of each configuration and the lifecycle rules. |
+| R19 | The `ports` and `cluster` jobs run the same scripts against all three implementations; `node parity/check-parity.mjs` checks the parity manifest; the docs (README, `docs/OBJECT-STORAGE.md`, `docs/ARCHITECTURE.md`, `docs/REQUIREMENTS.md`, `js/server/README.md`) and the Rust and C# changelogs describe the same features. |
 
 ### Local verification and its limits
 
@@ -133,12 +137,13 @@ Before pushing, everything above was run in the development sandbox. It has Dock
 
 ## 6. Not done, and why
 
-These are outside what the issue asks for, and `docs/OBJECT-STORAGE.md` "Limits" lists them:
+Nothing that the issue or the review asks for is deferred. Two parts are
+workarounds by design, and `docs/OBJECT-STORAGE.md` "Limits" explains them:
 
-- Multi-primary (active-active) replication and erasure coding. Replication is primary to
-  replica; for redundancy, combine replicas with volumes on separate disks.
-- S3 versioning, bucket policies, CORS, lifecycle and tagging. These are answered with
-  `501 NotImplemented`, as Swift s3api and Garage do for the parts they lack.
-- TLS. Put a reverse proxy or a Kubernetes ingress in front, as the MinIO and Garage guides do.
-- LFS in C# and JavaScript. `links-fs` has no bindings; those implementations reject the LFS
-  options and point to the Rust `clink`.
+- LFS in C# and JavaScript goes through the Rust `clink` as a sidecar until
+  links-fs ships the bindings asked for in
+  [link-foundation/lfs#5](https://github.com/link-foundation/lfs/issues/5);
+  then the sidecar can be replaced without changing the image format.
+- Active-active replication resolves concurrent writes by last writer wins,
+  so the nodes' clocks must be kept in sync (NTP), as in any last-writer-wins
+  system.
