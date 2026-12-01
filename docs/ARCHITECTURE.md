@@ -356,8 +356,8 @@ the primary filename.
 
 | File pattern | Owner | Purpose |
 |--------------|-------|---------|
-| `<name>.links` | C# and Rust | Primary numeric links database. |
-| `<name>.names.links` | C# and Rust | Mapping between string names and numeric link references. |
+| `<name>.links` | C#, Rust and JavaScript | Primary numeric links database: a binary `UnitedMemoryLinks<uint>` store (C#) or text rows (Rust and JavaScript); every `clink` opens both, see [DATABASE-FILES.md](DATABASE-FILES.md). |
+| `<name>.names.links` | C#, Rust and JavaScript | Mapping between string names and numeric link references, in the same format as its data file. |
 | `<name>.triggers.links` | C# | Persistent trigger definitions when triggers are not embedded. |
 | `<name>.transitions.log` | C#, Rust and JS | Optional append-only transitions journal (created when `--transactions` is requested; retention bounds it). |
 | `<name>.transitions.links` | C#, Rust and JS | Links-backed transitions journal of older versions; imported into `<name>.transitions.log` on first open and then removed. |

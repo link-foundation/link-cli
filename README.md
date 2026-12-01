@@ -44,6 +44,7 @@ package built from `doublets-rs`.
 - [docs/TRIPLETS.md](docs/TRIPLETS.md): triplets `(index: type from to)` stored in doublets, the encoding, the alternatives and the cost of every operation.
 - [docs/GRAPHQL.md](docs/GRAPHQL.md): the Hasura-compatible GraphQL server for Deep, `clink --serve --graphql`.
 - [docs/OBJECT-STORAGE.md](docs/OBJECT-STORAGE.md): links networks as S3-compatible object storage, `clink --serve --s3`: storage modes (links + files, RAM, LFS volumes, erasure coding), sync, async and active-active replication, versioning, tags, policies, CORS, lifecycle, ACLs, TLS, Docker, Swarm and Kubernetes.
+- [docs/DATABASE-FILES.md](docs/DATABASE-FILES.md): the text and binary `--db` formats, and how the Rust, C# and JavaScript `clink` open each other's files.
 - [docs/protocol/](docs/protocol): the links protocol, binary links notation and subscriptions, with the golden conversations every port replays.
 - [examples/](examples): runnable examples, one folder per feature.
 - [docs/PARITY.md](docs/PARITY.md): the cross-language parity manifest, its checker and the shared golden fixtures.
