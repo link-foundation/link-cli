@@ -150,7 +150,10 @@ export class S3ClientStore {
     if (!endpoint.startsWith('http://')) {
       throw S3Error.invalidArgument('Only http:// S3 endpoints are supported.');
     }
-    const authority = endpoint.slice('http://'.length).replace(/\/+$/, '');
+    // Trailing slashes are dropped by a scan, which stays linear on any input.
+    let end = endpoint.length;
+    while (end > 'http://'.length && endpoint[end - 1] === '/') end -= 1;
+    const authority = endpoint.slice('http://'.length, end);
     if (authority === '' || authority.includes('/')) throw noPath();
     try {
       const { hostname, port } = urlToHttpOptions(new URL(`http://${authority}`));

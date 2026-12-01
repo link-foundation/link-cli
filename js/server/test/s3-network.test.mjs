@@ -64,7 +64,8 @@ function exchange(address, bytes) {
       const head = all.subarray(0, split).toString('latin1');
       resolve({ status: Number(head.split(' ')[1]), head, body: all.subarray(split + 4) });
     });
-    socket.end(bytes);
+    // Written, not ended: Deno drops a half-closed request; `connection: close` ends it.
+    socket.write(bytes);
   });
 }
 
@@ -414,6 +415,10 @@ describe('S3 over the network', () => {
     const colon = running.address.lastIndexOf(':');
     const idle = connect(Number(running.address.slice(colon + 1)), '127.0.0.1');
     await new Promise((resolve) => idle.on('connect', resolve));
+    // A kept-alive client after one request: Bun's node:http only hands the
+    // server a socket once a request arrives on it.
+    idle.write('GET / HTTP/1.1\r\nHost: localhost\r\n\r\n');
+    await new Promise((resolve) => idle.once('data', resolve));
     await new Promise((resolve) => setTimeout(resolve, 10));
     const closed = new Promise((resolve) => idle.on('close', resolve));
     const before = maintained;

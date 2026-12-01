@@ -7,7 +7,8 @@ import { test } from 'node:test';
 
 import { Descriptor, percentDecode } from '../src/s3-descriptor.js';
 import { base64, checksum, crc32c, crc64nvme, sha256 } from '../src/s3-digest.js';
-import { multipartEtag, S3Error } from '../src/s3-store.js';
+import { S3ClientStore } from '../src/s3-client.js';
+import { multipartEtag, S3Error, trimQuotes } from '../src/s3-store.js';
 import { amzDate, iso8601, parseAmzDate, parseIso8601, parseRfc1123 } from '../src/s3-time.js';
 import { Element, parse } from '../src/s3-xml.js';
 
@@ -22,6 +23,16 @@ test('S3 errors print as Rust displays them and wrap other failures', () => {
   const chained = S3Error.from(new Error('outer', { cause: 'inner' }));
   assert.equal(chained.code, 'InternalError');
   assert.equal(chained.message, 'outer: inner');
+});
+
+test('quotes and trailing slashes are trimmed in linear time, as trim_matches does', () => {
+  assert.equal(trimQuotes('"abc"'), 'abc');
+  assert.equal(trimQuotes('""a"b""'), 'a"b');
+  assert.equal(trimQuotes('"'.repeat(100_000)), '');
+  assert.equal(trimQuotes('plain'), 'plain');
+  const slashes = `http://127.0.0.1:9000${'/'.repeat(100_000)}`;
+  assert.ok(new S3ClientStore(slashes, null, 'us-east-1'));
+  assert.throws(() => new S3ClientStore(`http://${'/'.repeat(100_000)}`, null, 'r'), /path/i);
 });
 
 test('multipart ETags read the part MD5s as Rust parses hex', () => {

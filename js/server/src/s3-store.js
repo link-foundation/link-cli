@@ -145,7 +145,14 @@ export function normalizedMeta(meta) {
 }
 
 /** The text without the quotes around it (an ETag as a client sends it). */
-export const trimQuotes = (text) => text.replace(/^"+|"+$/g, '');
+export const trimQuotes = (text) => {
+  // A scan rather than a regular expression, so it stays linear on any input.
+  let start = 0;
+  let end = text.length;
+  while (start < end && text[start] === '"') start += 1;
+  while (end > start && text[end - 1] === '"') end -= 1;
+  return text.slice(start, end);
+};
 
 /** A conditional write: always, `If-None-Match: *` or `If-Match: <etag>`. */
 export class WriteCondition {
