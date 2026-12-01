@@ -3,8 +3,8 @@ name: Object storage
 # Issue #216: `clink --serve ADDR --s3` serves a links network as
 # S3-compatible object storage. These jobs drive it with boto3 the way any
 # S3 tool would: every storage mode of the binary (links + files, links +
-# RAM, links + LFS volume, whole LFS volume, LFS volume in RAM), then the
-# container image under Docker Compose (one node, RAM disks, a replicated
+# RAM, links + LFS volume, whole LFS volume, LFS volume in RAM), the C# and
+# JavaScript clinks, each replicating to the other, then the container image under Docker Compose (one node, RAM disks, a replicated
 # trio), Docker Swarm and Kubernetes (kind). The deployments live in
 # examples/object-storage/deploy; docs/OBJECT-STORAGE.md explains them.
 on:
@@ -17,6 +17,8 @@ on:
       - 'examples/object-storage/**'
       - 'rust/src/**'
       - 'rust/Cargo.*'
+      - 'csharp/**'
+      - 'js/server/**'
   pull_request:
     branches: [main]
     paths:
@@ -24,6 +26,8 @@ on:
       - 'examples/object-storage/**'
       - 'rust/src/**'
       - 'rust/Cargo.*'
+      - 'csharp/**'
+      - 'js/server/**'
   workflow_dispatch:
 
 permissions:
@@ -103,6 +107,60 @@ jobs:
             rust/target
           key: ${{ steps.cargo-cache.outputs.cache-primary-key }}
 
+  ports:
+    name: ${{ matrix.name }} clink (boto3, replica in ${{ matrix.replica }})
+    needs: [javascript]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: C#
+            replica: JavaScript
+            clink: dotnet csharp/Foundation.Data.Doublets.Cli/bin/Release/net10.0/clink.dll
+            replica-clink: node js/server/bin/clink.js
+          - name: JavaScript
+            replica: C#
+            clink: node js/server/bin/clink.js
+            replica-clink: dotnet csharp/Foundation.Data.Doublets.Cli/bin/Release/net10.0/clink.dll
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '26.x'
+          cache: npm
+          cache-dependency-path: js/server/package-lock.json
+
+      - name: Install the JavaScript clink
+        working-directory: js/server
+        run: npm ci
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.403'
+
+      - name: Build the C# clink
+        run: dotnet build csharp/Foundation.Data.Doublets.Cli/Foundation.Data.Doublets.Cli.csproj -c Release
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.14'
+
+      - name: Install boto3
+        run: python -m pip install -r examples/object-storage/requirements.txt
+
+      # The LFS modes are Rust-only (S3_LFS=0 checks that they are refused).
+      - name: boto3 against every storage mode
+        env:
+          CLINK: ${{ matrix.clink }}
+          REPLICA_CLINK: ${{ matrix.replica-clink }}
+          S3_LFS: '0'
+        run: examples/object-storage/smoke-all-modes.sh "$CLINK" python
+
   image:
     name: Container image (${{ matrix.target }})
     needs: [javascript]
@@ -159,6 +217,7 @@ jobs:
     needs:
       - javascript
       - modes
+      - ports
       - image
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
