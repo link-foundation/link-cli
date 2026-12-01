@@ -1,7 +1,8 @@
 // `clink --serve ADDRESS --s3`: rust/src/cli_s3.rs and rust/tests/cli_s3_tests.rs
 // -- the `--s3*` options as the command line gives them, their checks, the
 // banner, a restart over the same files, credentials, replication and the
-// refusals of what only the Rust clink serves (its LFS volumes).
+// LFS volumes that need the Rust clink as a sidecar (s3-cli-features.test.mjs
+// runs a sidecar, peers, erasure coding and TLS).
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -417,22 +418,26 @@ describe('clink --serve --s3', () => {
     await check([...serve, '--s3', '()'], '--serve does not take a query.');
     await check([...serve, '--s3', '--query', '()'], '--serve does not take a query.');
     await check([...serve, '--s3-replica', 'ftp://elsewhere'], '--s3-replica ftp://elsewhere');
-    await check([...serve, '--s3-replica', 'ftp://elsewhere'], 'Only http:// S3 endpoints');
+    await check(
+      [...serve, '--s3-replica', 'ftp://elsewhere'],
+      'Only http:// and https:// S3 endpoints',
+    );
   });
 
-  it('refuses the LFS volumes the Rust clink keeps objects in', LIMITS, async () => {
+  it('needs the Rust clink as a sidecar for the LFS volumes', LIMITS, async () => {
     const directory = scratchDirectory();
     const database = join(directory, 's3.links');
     const serve = ['--serve', '127.0.0.1:0'];
     const volume = await fails([...serve, '--s3-volume', join(directory, 'store.lfs')]);
-    assert.match(volume, /--s3-volume needs the Rust clink built with the `lfs` feature/);
+    assert.match(volume, /--s3-volume \S+ needs the Rust clink as a sidecar/);
+    assert.match(volume, /--s3-lfs-clink PATH or CLINK_LFS_CLINK\./);
     assert.ok(!existsSync(database));
     const image = `lfs:${join(directory, 'blobs.lfs')}`;
     const blobs = await fails(['--db', database, ...serve, '--s3-blobs', image]);
     assert.ok(blobs.includes(`--s3-blobs ${image} needs the Rust clink`), blobs);
-    // Without an `env`, the keys come from the process environment.
-    const cli = parsed([...serve, '--s3-volume', join(directory, 'store.lfs')]);
-    assert.throws(() => serveVolume(cli, {}), /--s3-volume needs the Rust clink/);
+    assert.ok(blobs.includes('CLINK_LFS_CLINK'), blobs);
+    // Without an `io`, the keys come from the process environment.
+    await assert.rejects(serveVolume(parsed(['--s3-volume', 'memory'])), /--s3 needs --serve/);
   });
 
   it('refuses --forward, which main relays before it gets here', async () => {

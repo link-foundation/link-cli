@@ -16,7 +16,9 @@
 // request writes its blobs first (idempotent: they are addressed by content),
 // then changes the links inside an undo log, and is committed when the links
 // are saved; a failure undoes the links, and blobs no link names are
-// collected.
+// collected. Blob stores may answer with promises (erasure coding, blobs kept
+// in another object store), so the requests are serialized: each one runs
+// whole before the next starts, whatever it awaits.
 
 import { UndoableLinksDecorator } from './undoable-links.js';
 import { Descriptor } from './s3-descriptor.js';
@@ -36,6 +38,7 @@ import {
   trimQuotes,
   validateBucketName,
   validateKey,
+  WriteCondition,
 } from './s3-store.js';
 
 export const ROOT_NAME = 's3:buckets';
@@ -46,9 +49,9 @@ export const DESCRIPTOR_PREFIX = 's3:d:';
 export const BLOB_PREFIX = 's3:blob:';
 
 /** Runs `body`, every error it throws an `S3Error`. */
-function guarded(body) {
+async function guarded(body) {
   try {
-    return body();
+    return await body();
   } catch (error) {
     throw S3Error.from(error);
   }
@@ -61,6 +64,8 @@ export class LinksObjectStore {
   #minPartSize = MIN_PART_SIZE;
   /** Blobs whose last link went away in the running request. */
   #released = new Set();
+  /** The request running last: the next one starts once it settles. */
+  #queue = Promise.resolve();
 
   constructor(links, blobs) {
     this.#links = new UndoableLinksDecorator(links);
@@ -86,16 +91,23 @@ export class LinksObjectStore {
    * committing its links leaves. Returns how many went.
    */
   collectGarbage() {
-    return guarded(() => {
+    return this.#exclusive(async () => {
       let collected = 0;
-      for (const id of this.#blobs.list()) {
+      for (const id of await this.#blobs.list()) {
         if (this.#named(`${BLOB_PREFIX}${id}`) == null) {
-          this.#blobs.delete(id);
+          await this.#blobs.delete(id);
           collected += 1;
         }
       }
       return collected;
     });
+  }
+
+  /** Runs `body` once the requests before it settled, its errors `S3Error`s. */
+  #exclusive(body) {
+    const result = this.#queue.then(() => guarded(body));
+    this.#queue = result.catch(() => {});
+    return result;
   }
 
   #named(name) {
@@ -197,7 +209,7 @@ export class LinksObjectStore {
    * Runs `body` as one request: links undone on failure, saved on success,
    * and the blobs it left unnamed deleted after the commit.
    */
-  #transaction(written, body) {
+  async #transaction(written, body) {
     this.#released.clear();
     this.#links.begin();
     let value;
@@ -208,14 +220,14 @@ export class LinksObjectStore {
       this.#links.rollback();
       this.#released.clear();
       for (const id of written) {
-        if (this.#named(`${BLOB_PREFIX}${id}`) == null) this.#blobs.delete(id);
+        if (this.#named(`${BLOB_PREFIX}${id}`) == null) await this.#blobs.delete(id);
       }
       throw error;
     }
     this.#links.commit();
     const released = [...this.#released].sort(compareText);
     this.#released.clear();
-    for (const id of released) this.#blobs.delete(id);
+    for (const id of released) await this.#blobs.delete(id);
     return value;
   }
 
@@ -274,13 +286,13 @@ export class LinksObjectStore {
       .sort(([, left], [, right]) => left.number('part') - right.number('part'));
   }
 
-  #readParts(parts, range) {
+  async #readParts(parts, range) {
     const total = parts.reduce((sum, part) => sum + part.size, 0);
     const [start, end] = range ?? [0, total];
     const chunks = [];
     for (const [index, from, to] of partRanges(parts, start, end)) {
       const whole = from === 0 && to === parts[index].size;
-      chunks.push(this.#blobs.get(parts[index].blob, whole ? null : [from, to]));
+      chunks.push(await this.#blobs.get(parts[index].blob, whole ? null : [from, to]));
     }
     return Buffer.concat(chunks);
   }
@@ -293,10 +305,13 @@ export class LinksObjectStore {
     return this.#minPartSize;
   }
 
-  async maintain() {}
+  /** Maintains the blob store (the scrub of erasure-coded blobs). */
+  maintain() {
+    return this.#exclusive(() => this.#blobs.maintain());
+  }
 
   async listBuckets() {
-    return guarded(() => {
+    return this.#exclusive(async () => {
       const root = this.#named(ROOT_NAME);
       if (root == null) return [];
       return this.#namedTargets(root, BUCKET_PREFIX)
@@ -306,10 +321,10 @@ export class LinksObjectStore {
   }
 
   async createBucket(bucket) {
-    return guarded(() => {
+    return this.#exclusive(async () => {
       validateBucketName(bucket);
       if (this.#named(`${BUCKET_PREFIX}${bucket}`) != null) throw S3Error.bucketExists();
-      this.#transaction([], () => {
+      await this.#transaction([], () => {
         const root = this.#root();
         const point = this.#point(`${BUCKET_PREFIX}${bucket}`);
         this.#connect(root, point);
@@ -319,7 +334,7 @@ export class LinksObjectStore {
   }
 
   async deleteBucket(bucket) {
-    return guarded(() => {
+    return this.#exclusive(async () => {
       const point = this.#bucket(bucket);
       if (
         this.#namedTargets(point, OBJECT_PREFIX).length > 0 ||
@@ -327,19 +342,19 @@ export class LinksObjectStore {
       ) {
         throw S3Error.bucketNotEmpty();
       }
-      this.#transaction([], () => this.#removeEntity(this.#root(), point));
+      await this.#transaction([], () => this.#removeEntity(this.#root(), point));
     });
   }
 
   async headBucket(bucket) {
-    return guarded(() => ({ name: bucket, created: this.#created(this.#bucket(bucket)) }));
+    return this.#exclusive(() => ({ name: bucket, created: this.#created(this.#bucket(bucket)) }));
   }
 
   async putObject(bucket, key, data, meta, condition) {
-    return guarded(() => {
+    return this.#exclusive(async () => {
       validateKey(key);
       condition.check(this.#current(bucket, key));
-      const blob = this.#blobs.put(data);
+      const blob = await this.#blobs.put(data);
       const info = {
         key,
         size: data.length,
@@ -348,35 +363,69 @@ export class LinksObjectStore {
         meta: normalizedMeta(meta),
         parts: [{ blob, size: data.length }],
       };
-      this.#transaction([blob], () => this.#storeVersion(bucket, info));
+      await this.#transaction([blob], () => this.#storeVersion(bucket, info));
       return info;
     });
+  }
+
+  #existing(bucket, key) {
+    const info = this.#current(bucket, key);
+    if (info === null) throw S3Error.noSuchKey();
+    return info;
   }
 
   async headObject(bucket, key) {
-    return guarded(() => {
-      const info = this.#current(bucket, key);
-      if (info === null) throw S3Error.noSuchKey();
+    return this.#exclusive(() => this.#existing(bucket, key));
+  }
+
+  async readObject(bucket, key, range = null) {
+    return this.#exclusive(async () => {
+      const info = this.#existing(bucket, key);
+      return [info, await this.#readParts(info.parts, range)];
+    });
+  }
+
+  /**
+   * Copies `sourceBucket/sourceKey` to `bucket/key` with the metadata `meta`
+   * without touching the bytes: the copy names the blobs of the source and
+   * keeps its ETag. `condition` applies to the destination.
+   */
+  async copyObject(
+    sourceBucket,
+    sourceKey,
+    bucket,
+    key,
+    meta,
+    condition = WriteCondition.always(),
+  ) {
+    return this.#exclusive(async () => {
+      validateKey(key);
+      const source = this.#existing(sourceBucket, sourceKey);
+      condition.check(this.#current(bucket, key));
+      const info = {
+        key,
+        size: source.size,
+        etag: source.etag,
+        lastModified: nowMillis(),
+        meta: normalizedMeta(meta),
+        parts: source.parts,
+      };
+      await this.#transaction([], () => this.#storeVersion(bucket, info));
       return info;
     });
   }
 
-  async readObject(bucket, key, range = null) {
-    const info = await this.headObject(bucket, key);
-    return guarded(() => [info, this.#readParts(info.parts, range)]);
-  }
-
   async deleteObject(bucket, key) {
-    return guarded(() => {
+    return this.#exclusive(async () => {
       const owner = this.#bucket(bucket);
       const object = this.#object(bucket, key);
       if (object == null) return;
-      this.#transaction([], () => this.#removeEntity(owner, object));
+      await this.#transaction([], () => this.#removeEntity(owner, object));
     });
   }
 
   async listObjects(bucket, prefix) {
-    return guarded(() => {
+    return this.#exclusive(async () => {
       const owner = this.#bucket(bucket);
       return this.#namedTargets(owner, `${OBJECT_PREFIX}${bucket}/${prefix}`)
         .map(([point, rest]) => this.#objectInfo(point, `${prefix}${rest}`))
@@ -385,7 +434,7 @@ export class LinksObjectStore {
   }
 
   async createUpload(bucket, key, meta) {
-    return guarded(() => {
+    return this.#exclusive(async () => {
       validateKey(key);
       const owner = this.#bucket(bucket);
       const id = newId();
@@ -394,7 +443,7 @@ export class LinksObjectStore {
         .with('key', key)
         .with('initiated', nowMillis())
         .withMeta(normalizedMeta(meta));
-      this.#transaction([], () => {
+      await this.#transaction([], () => {
         const upload = this.#point(`${UPLOAD_PREFIX}${bucket}/${id}`);
         this.#connect(owner, upload);
         this.#attach(upload, descriptor);
@@ -404,14 +453,14 @@ export class LinksObjectStore {
   }
 
   async uploadPart(bucket, key, uploadId, number, data) {
-    return guarded(() => {
+    return this.#exclusive(async () => {
       if (!(number >= 1 && number <= 10000)) {
         throw S3Error.invalidArgument(
           'Part number must be an integer between 1 and 10000, inclusive.',
         );
       }
       const [upload] = this.#upload(bucket, key, uploadId);
-      const blob = this.#blobs.put(data);
+      const blob = await this.#blobs.put(data);
       const etag = md5Hex(data);
       const descriptor = new Descriptor()
         .with('kind', 'part')
@@ -420,7 +469,7 @@ export class LinksObjectStore {
         .with('size', data.length)
         .with('modified', nowMillis())
         .withParts([{ blob, size: data.length }]);
-      this.#transaction([blob], () => {
+      await this.#transaction([blob], () => {
         for (const [point, part] of this.#partsOf(upload)) {
           if (part.number('part') === number) this.#detach(upload, point);
         }
@@ -431,7 +480,7 @@ export class LinksObjectStore {
   }
 
   async listParts(bucket, key, uploadId) {
-    return guarded(() => {
+    return this.#exclusive(async () => {
       const [upload] = this.#upload(bucket, key, uploadId);
       return this.#partsOf(upload).map(([, part]) => ({
         number: part.number('part'),
@@ -443,16 +492,16 @@ export class LinksObjectStore {
   }
 
   async readPart(bucket, key, uploadId, number) {
-    return guarded(() => {
+    return this.#exclusive(async () => {
       const [upload] = this.#upload(bucket, key, uploadId);
       const found = this.#partsOf(upload).find(([, part]) => part.number('part') === number);
       if (found === undefined) throw S3Error.invalidPart('The part was not uploaded.');
-      return this.#readParts(found[1].parts(), null);
+      return await this.#readParts(found[1].parts(), null);
     });
   }
 
   async completeUpload(bucket, key, uploadId, parts) {
-    return guarded(() => {
+    return this.#exclusive(async () => {
       const [upload, descriptor] = this.#upload(bucket, key, uploadId);
       checkPartList(parts);
       const uploaded = this.#partsOf(upload);
@@ -477,7 +526,7 @@ export class LinksObjectStore {
         parts: layout,
       };
       const owner = this.#bucket(bucket);
-      this.#transaction([], () => {
+      await this.#transaction([], () => {
         this.#storeVersion(bucket, info);
         this.#removeEntity(owner, upload);
       });
@@ -486,15 +535,15 @@ export class LinksObjectStore {
   }
 
   async abortUpload(bucket, key, uploadId) {
-    return guarded(() => {
+    return this.#exclusive(async () => {
       const [upload] = this.#upload(bucket, key, uploadId);
       const owner = this.#bucket(bucket);
-      this.#transaction([], () => this.#removeEntity(owner, upload));
+      await this.#transaction([], () => this.#removeEntity(owner, upload));
     });
   }
 
   async listUploads(bucket) {
-    return guarded(() => {
+    return this.#exclusive(async () => {
       const owner = this.#bucket(bucket);
       const uploads = [];
       for (const [point, rest] of this.#namedTargets(owner, `${UPLOAD_PREFIX}${bucket}/`)) {

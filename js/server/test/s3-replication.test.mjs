@@ -7,6 +7,7 @@ import { LinkStorage } from '../src/link-storage.js';
 import { MemoryBlobStore } from '../src/s3-blob.js';
 import { LinksObjectStore } from '../src/s3-catalog.js';
 import { S3ClientStore } from '../src/s3-client.js';
+import { FeatureObjectStore } from '../src/s3-feature.js';
 import {
   ASYNC,
   bucketScope,
@@ -70,7 +71,10 @@ const credentials = () => new Credentials('clinkadmin', 'clink-secret-key');
 
 async function node() {
   const server = await S3Server.bind('127.0.0.1:0');
-  const done = server.serve(catalog(), s3Settings({ credentials: [credentials()] }));
+  const done = server.serve(
+    new FeatureObjectStore(catalog()),
+    s3Settings({ credentials: [credentials()] }),
+  );
   const client = () =>
     new S3ClientStore(`http://${server.localAddr()}`, credentials(), 'us-east-1');
   return {
@@ -289,6 +293,47 @@ describe('S3 replication failures', () => {
     await replica.putObject('only', 'x', text('x'), objectMeta(), always);
     await c.store.repair(0, objectScope('only', 'x'));
     assert.deepEqual(await replica.listBuckets().then((list) => list.length), 1);
+  });
+
+  it('copies on every store and reconciles listings without metadata', async () => {
+    const [primary, inner] = [catalog(), catalog()];
+    let headless = false;
+    // An S3 listing has no metadata: the reconcile asks with a HEAD.
+    const replica = new Proxy(inner, {
+      get(target, name) {
+        if (name === 'listObjects') {
+          return async (...args) =>
+            (await target.listObjects(...args)).map(({ meta: _, ...info }) => info);
+        }
+        if (name === 'headObject' && headless) return async () => Promise.reject(broken());
+        return target[name].bind(target);
+      },
+    });
+    const store = new ReplicatedObjectStore(primary, [replica], sync(1));
+    await store.createBucket('cpy');
+    await store.putObject('cpy', 'src', text('hello'), meta('text/plain'), always);
+    const copy = await store.copyObject('cpy', 'src', 'cpy', 'dst', meta('text/html'), always);
+    assert.equal((await inner.headObject('cpy', 'dst')).etag, copy.etag);
+    assert.deepEqual((await inner.headObject('cpy', 'dst')).meta, meta('text/html'));
+    const absent = store.copyObject(
+      'cpy',
+      'src',
+      'cpy',
+      'dst',
+      objectMeta(),
+      WriteCondition.ifAbsent(),
+    );
+    assert.equal((await failure(absent)).code, 'PreconditionFailed');
+    const missing = store.copyObject('cpy', 'src', 'none', 'dst', objectMeta(), always);
+    assert.equal((await failure(missing)).code, 'NoSuchBucket');
+    await store.reconcile();
+    await inner.putObject('cpy', 'dst', text('hello'), meta('text/css'), always);
+    await store.reconcile();
+    assert.deepEqual((await inner.headObject('cpy', 'dst')).meta, meta('text/html'));
+    headless = true;
+    await store.reconcile();
+    headless = false;
+    assert.deepEqual((await inner.headObject('cpy', 'dst')).meta, meta('text/html'));
   });
 
   it('queues what fails and reports the first failure of a reconcile', async () => {

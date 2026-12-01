@@ -85,7 +85,8 @@ export class Element {
   }
 }
 
-const malformed = () =>
+/** The `400 MalformedXML` of a body that does not parse or has the wrong shape. */
+export const malformed = () =>
   new S3Error(
     'MalformedXML',
     400,
@@ -182,6 +183,19 @@ export function parse(document) {
   const root = stack[0];
   if (root.children.length !== 1) throw malformed();
   return root.children[0];
+}
+
+const strict = new TextDecoder('utf-8', { fatal: true });
+
+/** Parses a request body (UTF-8 bytes) into its root element. */
+export function parseBody(bytes) {
+  let text;
+  try {
+    text = strict.decode(bytes);
+  } catch {
+    throw new S3Error('MalformedXML', 400, 'The XML you provided was not well-formed.');
+  }
+  return parse(text);
 }
 
 /** The XML body of an error response. */

@@ -3,12 +3,17 @@
 // primary) of a `ReplicatedObjectStore`. Port of
 // rust/src/object_storage/client.rs.
 //
-// Requests are signed with Signature Version 4 and sent over plain HTTP,
-// one connection per request. S3 has no request that returns the bytes of
+// Requests are signed with Signature Version 4 and sent over HTTP or HTTPS
+// (trusting the platform's roots and any `ca` given), one connection per
+// request. The stores a server makes for its replicas, peers, shards and
+// LFS sidecar mark their requests `x-clink-replicated: 1`, so that another
+// clink applies them below its features (versioning, tags, configs). S3 has no request that returns the bytes of
 // an uploaded part, so `readPart` is not implemented, and the part sizes of
 // remote multipart objects are not known.
 
 import { request as httpRequest } from 'node:http';
+import { request as httpsRequest } from 'node:https';
+import { rootCertificates } from 'node:tls';
 import { urlToHttpOptions } from 'node:url';
 
 import { parseU64, trimRust } from './graphql-json.js';
@@ -27,7 +32,8 @@ import {
 import { parseIso8601, parseRfc1123 } from './s3-time.js';
 import { escape, parse } from './s3-xml.js';
 
-const noPath = () => S3Error.invalidArgument('An S3 endpoint is http://host:port, without a path.');
+const noPath = () =>
+  S3Error.invalidArgument('An S3 endpoint is http(s)://host:port, without a path.');
 
 /** A text as Node.js writes a header: one byte per character, here those of its UTF-8. */
 const wire = (text) => Buffer.from(text, 'utf8').toString('latin1');
@@ -39,7 +45,8 @@ const etag = (text) => trimRust(text).replace(/^"+|"+$/g, '');
 /** Sends `head` and `body` to `target` and resolves to the response. */
 function exchange(target, timeout, head, body) {
   return new Promise((resolve, reject) => {
-    const outgoing = httpRequest({ ...target, agent: false, setHost: false, ...head });
+    const send = target.protocol === 'https:' ? httpsRequest : httpRequest;
+    const outgoing = send({ ...target, agent: false, setHost: false, ...head });
     outgoing.setTimeout(timeout, () => outgoing.destroy(new Error('the request timed out')));
     outgoing.on('error', reject);
     outgoing.on('response', (incoming) => {
@@ -135,35 +142,42 @@ function infoOf(key, response) {
 
 /** A remote S3 endpoint. */
 export class S3ClientStore {
+  #scheme;
   #authority;
   #target;
   #credentials;
   #region;
+  #replicated;
   #timeout = 60 * 1000;
 
   /**
-   * `endpoint` is `http://host:port` (TLS is left to a proxy);
-   * `credentials` a `Credentials` of s3-sigv4.js, or `null` for anonymous
-   * requests.
+   * `endpoint` is `http://host:port` or `https://host:port`; `credentials`
+   * a `Credentials` of s3-sigv4.js, or `null` for anonymous requests. `ca`
+   * (PEM text) adds trusted certificates to the platform's for `https://`;
+   * `replicated` marks every request `x-clink-replicated: 1`.
    */
-  constructor(endpoint, credentials, region) {
-    if (!endpoint.startsWith('http://')) {
-      throw S3Error.invalidArgument('Only http:// S3 endpoints are supported.');
+  constructor(endpoint, credentials, region, { ca = null, replicated = false } = {}) {
+    const scheme = ['http://', 'https://'].find((prefix) => endpoint.startsWith(prefix));
+    if (scheme === undefined) {
+      throw S3Error.invalidArgument('Only http:// and https:// S3 endpoints are supported.');
     }
     // Trailing slashes are dropped by a scan, which stays linear on any input.
     let end = endpoint.length;
-    while (end > 'http://'.length && endpoint[end - 1] === '/') end -= 1;
-    const authority = endpoint.slice('http://'.length, end);
+    while (end > scheme.length && endpoint[end - 1] === '/') end -= 1;
+    const authority = endpoint.slice(scheme.length, end);
     if (authority === '' || authority.includes('/')) throw noPath();
     try {
-      const { hostname, port } = urlToHttpOptions(new URL(`http://${authority}`));
-      this.#target = { hostname, port };
+      const { hostname, port, protocol } = urlToHttpOptions(new URL(`${scheme}${authority}`));
+      this.#target = { hostname, port, protocol };
     } catch {
       throw noPath();
     }
+    if (ca !== null) this.#target.ca = [...rootCertificates, ca];
+    this.#scheme = scheme;
     this.#authority = authority;
     this.#credentials = credentials;
     this.#region = region;
+    this.#replicated = replicated;
   }
 
   /** How long a request may wait for the endpoint, in milliseconds. */
@@ -173,7 +187,7 @@ export class S3ClientStore {
   }
 
   endpoint() {
-    return `http://${this.#authority}`;
+    return `${this.#scheme}${this.#authority}`;
   }
 
   static #path(bucket, key) {
@@ -186,6 +200,7 @@ export class S3ClientStore {
       .map(([name, value]) => `${percentEncode(name, false)}=${percentEncode(value, false)}`)
       .join('&');
     headers.push(['host', this.#authority]);
+    if (this.#replicated) headers.push(['x-clink-replicated', '1']);
     if (this.#credentials !== null) {
       sign(
         this.#credentials,
@@ -289,6 +304,18 @@ export class S3ClientStore {
     await this.#call('DELETE', bucket, key);
   }
 
+  /** A server-side `CopyObject` that gives the copy `meta` (`x-amz-metadata-directive: REPLACE`). */
+  async copyObject(sourceBucket, sourceKey, bucket, key, meta, condition) {
+    const headers = metaHeaders(meta);
+    const source = `/${sourceBucket}/${percentEncode(sourceKey, true)}`;
+    headers.push(['x-amz-copy-source', source], ['x-amz-metadata-directive', 'REPLACE']);
+    if (condition.kind === 'ifAbsent') headers.push(['if-none-match', '*']);
+    if (condition.kind === 'ifMatch') headers.push(['if-match', `"${etag(condition.etag)}"`]);
+    const path = S3ClientStore.#path(bucket, key);
+    await this.#send('PUT', path, [], headers, Buffer.alloc(0));
+    return this.headObject(bucket, key);
+  }
+
   async listObjects(bucket, prefix) {
     const objects = [];
     let token = null;
@@ -305,7 +332,6 @@ export class S3ClientStore {
           size: number(object, 'Size'),
           etag: etag(object.textOf('ETag') ?? ''),
           lastModified: date(object, 'LastModified'),
-          meta: objectMeta(),
           parts: [],
         });
       }

@@ -3,25 +3,44 @@
 // rust/src/object_storage/api.rs; the listings are in s3-api-list.js.
 //
 // Requests reach this module authenticated and with their bodies decoded
-// (see s3-server.js).
+// (see s3-server.js); this module applies the bucket policy and CORS, keeps
+// the reserved `.clink/` keys and `clink-*` metadata from clients and lets
+// replicated requests (another `clink`) through to the store below the
+// features. The sub-resources are in s3-api-config.js.
 
 import { parseU32 } from './link.js';
 import { parseU64, trimRust } from './graphql-json.js';
-import { listObjects, listParts, listUploads, owner, OWNER } from './s3-api-list.js';
+import {
+  BUCKET_CONFIGS,
+  bucketConfig,
+  methodNotAllowed,
+  objectAcl,
+  objectTagging,
+  withVersion,
+} from './s3-api-config.js';
+import { listObjects, listParts, listUploads, listVersions, owner } from './s3-api-list.js';
+import { actualHeaders, parseCors, preflight } from './s3-cors.js';
 import { percentDecode, percentEncode } from './s3-descriptor.js';
+import { markerSource, RESERVED_PREFIX, TAGGING } from './s3-feature.js';
 import { Response } from './s3-http.js';
+import { accessDenied, authorize, checksOf, parsePolicy, resourceOf } from './s3-policy.js';
 import { asciiLower } from './s3-sigv4.js';
 import {
+  copyObjectOf,
   normalizedMeta,
   nowMillis,
   objectMeta,
+  rawOf,
   S3Error,
   STORED_HEADERS,
   trimQuotes,
+  userValue,
+  withUser,
   WriteCondition,
 } from './s3-store.js';
+import { decodeTags, encodeTags, parseTagHeader } from './s3-tags.js';
 import { iso8601, parseRfc1123, rfc1123 } from './s3-time.js';
-import { errorBody, escape, parse, Writer } from './s3-xml.js';
+import { errorBody, escape, parse, parseBody, Writer } from './s3-xml.js';
 
 /**
  * What the operations need to know about the server: the `region`
@@ -56,73 +75,170 @@ export function address(request, settings) {
   return slash < 0 ? [path, ''] : [path.slice(0, slash), path.slice(slash + 1)];
 }
 
-/** The XML error response of `error`. */
-export const errorResponse = (error, resource, requestId) =>
-  Response.xml(error.status, errorBody(error, resource, requestId));
+/** The XML error response of `error`, with the headers it carries. */
+export function errorResponse(error, resource, requestId) {
+  return withHeaders(
+    Response.xml(error.status, errorBody(error, resource, requestId)),
+    error.headers,
+  );
+}
 
-/** Executes one request against the store. */
+function withHeaders(response, headers) {
+  for (const [name, value] of headers) response.withHeader(name, value);
+  return response;
+}
+
+/** The header that marks a request from another `clink` (features-spec.md section 3.1). */
+export const REPLICATED = 'x-clink-replicated';
+
+/** The context of a request the server did not describe: local and trusted. */
+const LOCAL = Object.freeze({
+  anonymous: false,
+  accessKey: null,
+  sourceIp: null,
+  secure: false,
+  hasCredentials: false,
+});
+
+const reserved = () => S3Error.invalidArgument('Keys starting with .clink/ are reserved.');
+
+/**
+ * Executes one request against the store, a `FeatureObjectStore`. The
+ * request's `context` (s3-server.js) says who sent it: `anonymous`,
+ * `accessKey`, `sourceIp` and `secure`.
+ */
 export async function handle(store, settings, request) {
+  let cors = [];
   try {
-    return await route(store, settings, request);
+    const context = request.context ?? LOCAL;
+    const replicated = request.header(REPLICATED) === '1';
+    if (replicated && context.anonymous) throw accessDenied();
+    const [bucket, key] = address(request, settings);
+    const data = replicated ? rawOf(store) : store;
+    const call = {
+      store,
+      data,
+      settings,
+      request,
+      bucket,
+      key,
+      context,
+      replicated,
+    };
+    call.policies = new Map();
+    if (request.method === 'OPTIONS') return await preflightOf(call);
+    if (!replicated) {
+      cors = await corsHeaders(call);
+      await authorizeCall(call);
+    }
+    return withHeaders(await route(call), cors);
   } catch (error) {
-    return errorResponse(S3Error.from(error), request.rawPath, '');
+    return withHeaders(errorResponse(S3Error.from(error), request.rawPath, ''), cors);
   }
 }
 
-const unsupportedObjectQuery = (request) => request.hasQuery('tagging') || request.hasQuery('acl');
+async function corsRules(store, bucket) {
+  const text = await store.getBucketConfig(bucket, 'cors');
+  return text === null ? [] : parseCors(parse(text));
+}
 
-const notTagging = () => S3Error.notImplemented('Object tagging and ACLs are not supported.');
+/** The CORS headers of an actual request: those of the first rule that matches, or none. */
+async function corsHeaders({ store, request, bucket }) {
+  const origin = request.header('origin');
+  if (origin === null || bucket === '') return [];
+  try {
+    return actualHeaders(await corsRules(store, bucket), origin, request.method);
+  } catch {
+    return [];
+  }
+}
 
-async function route(store, settings, request) {
-  const [bucket, key] = address(request, settings);
+const badRequest = (name) =>
+  new S3Error('BadRequest', 400, `Insufficient information. ${name} request header needed.`);
+
+/** `OPTIONS`: a CORS preflight, never authenticated. */
+async function preflightOf({ store, request, bucket }) {
+  const origin = request.header('origin');
+  const method = request.header('access-control-request-method');
+  if (origin === null) throw badRequest('Origin');
+  if (method === null) throw badRequest('Access-Control-Request-Method');
+  if (bucket === '') throw methodNotAllowed();
+  const rules = await corsRules(store, bucket);
+  const requested = request.header('access-control-request-headers');
+  return withHeaders(new Response(200), preflight(rules, origin, method, requested));
+}
+
+/** The policy statements of `bucket`, or `null`: none, or no such bucket (the operation says). */
+async function statementsOf(call, bucket) {
+  if (!call.policies.has(bucket)) {
+    let text = null;
+    try {
+      text = await call.store.getBucketConfig(bucket, 'policy');
+    } catch (error) {
+      if (!S3Error.from(error).isClientError()) throw error;
+    }
+    const statements = text === null ? null : parsePolicy(Buffer.from(text, 'utf8'), bucket);
+    call.policies.set(bucket, statements);
+  }
+  return call.policies.get(bucket);
+}
+
+/** Checks the bucket policy (features-spec.md section 4.1); `AccessDenied` when it refuses. */
+async function authorizeCall(call) {
+  const { request, bucket, key, context } = call;
+  const create = key === '' && request.method === 'PUT' && request.query.length === 0;
+  if (bucket === '' || create || (key === '' && request.hasQuery('policy'))) {
+    if (context.anonymous) throw accessDenied();
+    return;
+  }
+  const copy =
+    key !== '' && request.method === 'PUT' && request.header('x-amz-copy-source') !== null;
+  const source = copy ? copySource(request).slice(0, 2) : null;
+  const checks = checksOf(request, bucket, key, source);
+  // DeleteObjects checks each key it deletes.
+  const each = request.method === 'POST' && request.hasQuery('delete');
+  if (checks.length === 0 && context.anonymous && !each) throw accessDenied();
+  for (const check of checks) authorize(await statementsOf(call, check.bucket), check, context);
+}
+
+async function route(call) {
+  const { data, request, bucket, key } = call;
   const method = request.method;
   if (bucket === '') {
-    if (method === 'GET') return listBuckets(store);
+    if (method === 'GET') return listBuckets(data);
     throw methodNotAllowed();
   }
-  if (key === '') return bucketOperation(store, settings, request, bucket);
+  if (key === '') return bucketOperation(call);
+  const write = method !== 'GET' && method !== 'HEAD';
+  if (write && !call.replicated && key.startsWith(RESERVED_PREFIX)) throw reserved();
+  if (request.hasQuery('tagging')) return objectTagging(call);
+  if (request.hasQuery('acl')) return objectAcl(call);
   const upload = request.queryValue('uploadId');
   if (method === 'PUT') {
-    if (upload !== null) return uploadPart(store, request, bucket, key, upload);
-    if (unsupportedObjectQuery(request)) throw notTagging();
-    if (request.header('x-amz-copy-source') !== null)
-      return copyObject(store, request, bucket, key);
-    return putObject(store, request, bucket, key);
+    if (upload !== null) return uploadPart(call, upload);
+    if (request.header('x-amz-copy-source') !== null) return copyObject(call);
+    return putObject(call);
   }
-  if (method === 'GET' && upload !== null) return listParts(store, request, bucket, key, upload);
+  if (method === 'GET' && upload !== null) return listParts(data, request, bucket, key, upload);
   if ((method === 'GET' || method === 'HEAD') && upload === null) {
-    if (unsupportedObjectQuery(request)) throw notTagging();
-    return getObject(store, request, bucket, key, method === 'HEAD');
+    return getObject(call, method === 'HEAD');
   }
   if (method === 'DELETE') {
-    if (upload !== null) await store.abortUpload(bucket, key, upload);
-    else await store.deleteObject(bucket, key);
+    if (upload === null) return deleteObject(call);
+    await data.abortUpload(bucket, key, upload);
     return new Response(204);
   }
   if (method === 'POST' && upload === null && request.hasQuery('uploads')) {
-    const id = await store.createUpload(bucket, key, metaOf(request, false));
+    const id = await data.createUpload(bucket, key, clientMeta(call, false));
     const xml = new Writer('InitiateMultipartUploadResult');
     xml.leaf('Bucket', bucket).leaf('Key', key).leaf('UploadId', id);
     return Response.xml(200, xml.finish());
   }
-  if (method === 'POST' && upload !== null) {
-    return completeUpload(store, request, bucket, key, upload);
-  }
+  if (method === 'POST' && upload !== null) return completeUpload(call, upload);
   throw methodNotAllowed();
 }
 
-const methodNotAllowed = () =>
-  new S3Error(
-    'MethodNotAllowed',
-    405,
-    'The specified method is not allowed against this resource.',
-  );
-
 const UNSUPPORTED = [
-  'policy',
-  'cors',
-  'lifecycle',
-  'tagging',
   'website',
   'replication',
   'encryption',
@@ -131,51 +247,46 @@ const UNSUPPORTED = [
   'object-lock',
   'ownershipControls',
   'publicAccessBlock',
+  'accelerate',
+  'requestPayment',
+  'analytics',
+  'metrics',
+  'inventory',
+  'intelligent-tiering',
 ];
 
-async function bucketOperation(store, settings, request, bucket) {
+async function bucketOperation(call) {
+  const { store, data, settings, request, bucket } = call;
   const unsupported = UNSUPPORTED.find((name) => request.hasQuery(name));
   if (unsupported !== undefined) {
     throw S3Error.notImplemented(`The bucket ${unsupported} subresource is not supported.`);
   }
+  const config = BUCKET_CONFIGS.find((name) => request.hasQuery(name));
+  if (config !== undefined) return bucketConfig(call, config);
   const method = request.method;
   if (method === 'PUT' && request.query.length === 0) {
-    await store.createBucket(bucket);
+    await data.createBucket(bucket);
     return new Response(200).withHeader('Location', `/${bucket}`);
   }
   if (method === 'DELETE') {
-    await store.deleteBucket(bucket);
+    await data.deleteBucket(bucket);
     return new Response(204);
   }
   if (method === 'HEAD') {
-    await store.headBucket(bucket);
+    await data.headBucket(bucket);
     return new Response(200).withHeader('x-amz-bucket-region', settings.region);
   }
-  if (method === 'POST' && request.hasQuery('delete')) return deleteObjects(store, request, bucket);
+  if (method === 'POST' && request.hasQuery('delete')) return deleteObjects(call);
   if (method !== 'GET') throw methodNotAllowed();
   if (request.hasQuery('location')) {
-    await store.headBucket(bucket);
+    await data.headBucket(bucket);
     const region = settings.region === 'us-east-1' ? '' : settings.region;
     return Response.xml(200, new Writer('LocationConstraint').raw(escape(region)).finish());
   }
-  if (request.hasQuery('versioning')) {
-    await store.headBucket(bucket);
-    return Response.xml(200, new Writer('VersioningConfiguration').finish());
-  }
-  if (request.hasQuery('acl')) {
-    await store.headBucket(bucket);
-    const xml = owner(new Writer('AccessControlPolicy'));
-    xml.start('AccessControlList').start('Grant');
-    xml.raw(
-      '<Grantee xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="CanonicalUser">',
-    );
-    xml.leaf('ID', OWNER).leaf('DisplayName', OWNER);
-    xml.raw('</Grantee>');
-    xml.leaf('Permission', 'FULL_CONTROL');
-    return Response.xml(200, xml.finish());
-  }
-  if (request.hasQuery('uploads')) return listUploads(store, request, bucket);
-  return listObjects(store, request, bucket);
+  const all = call.replicated;
+  if (request.hasQuery('versions')) return listVersions(store, request, bucket);
+  if (request.hasQuery('uploads')) return listUploads(data, request, bucket, all);
+  return listObjects(data, request, bucket, all);
 }
 
 async function listBuckets(store) {
@@ -194,13 +305,15 @@ async function listBuckets(store) {
 
 /**
  * The metadata a request gives an object; with `checksums`, the
- * `x-amz-checksum-*` values it carried too.
+ * `x-amz-checksum-*` values it carried too; with `strip`, without the
+ * reserved `clink-*` user metadata.
  */
-export function metaOf(request, checksums) {
+export function metaOf(request, checksums, strip = false) {
   const meta = objectMeta({ contentType: request.header('content-type') });
   for (const [name, value] of request.headers) {
     if (name.startsWith('x-amz-meta-')) {
-      meta.user.push([name.slice('x-amz-meta-'.length), value]);
+      const field = name.slice('x-amz-meta-'.length);
+      if (!strip || !field.startsWith(CLINK)) meta.user.push([field, value]);
     } else if (
       STORED_HEADERS.includes(name) ||
       (checksums &&
@@ -211,6 +324,22 @@ export function metaOf(request, checksums) {
     }
   }
   return normalizedMeta(meta);
+}
+
+const CLINK = 'clink-';
+
+/** `meta` with the tags `tags` in place of those it has. */
+const tagged = (meta, tags) =>
+  withUser(meta, [TAGGING], tags.length > 0 ? [[TAGGING, encodeTags(tags)]] : []);
+
+/**
+ * The metadata of a client's write: `metaOf` without `clink-*` and with the
+ * tags of `x-amz-tagging`; a replicated request's as it came.
+ */
+function clientMeta(call, checksums) {
+  const meta = metaOf(call.request, checksums, !call.replicated);
+  if (call.replicated) return meta;
+  return tagged(meta, parseTagHeader(call.request.header('x-amz-tagging') ?? ''));
 }
 
 function writeCondition(request) {
@@ -226,14 +355,15 @@ function writeCondition(request) {
 
 const quoted = (etag) => `"${etag}"`;
 
-async function putObject(store, request, bucket, key) {
-  const condition = writeCondition(request);
-  const info = await store.putObject(bucket, key, request.body, metaOf(request, true), condition);
+async function putObject(call) {
+  const { data, request, bucket, key } = call;
+  const meta = clientMeta(call, true);
+  const info = await data.putObject(bucket, key, request.body, meta, writeCondition(request));
   const response = new Response(200).withHeader('ETag', quoted(info.etag));
   for (const [name, value] of info.meta.headers) {
     if (name.startsWith(CHECKSUM_PREFIX)) response.withHeader(name, value);
   }
-  return response;
+  return withVersion(response, info.versionId);
 }
 
 const unsatisfiable = () =>
@@ -310,18 +440,23 @@ function checkReadConditions(request, info, prefix, copy) {
   return 304;
 }
 
-function objectHeaders(response, info, checksums) {
+/** The headers of an object; `strip` leaves out the reserved `clink-*` metadata. */
+function objectHeaders(response, info, checksums, strip) {
   response
     .withHeader('ETag', quoted(info.etag))
     .withHeader('Last-Modified', rfc1123(info.lastModified))
     .withHeader('Accept-Ranges', 'bytes')
     .withHeader('Content-Type', info.meta.contentType ?? 'binary/octet-stream');
-  for (const [name, value] of info.meta.user) response.withHeader(`x-amz-meta-${name}`, value);
+  for (const [name, value] of info.meta.user) {
+    if (!strip || !name.startsWith(CLINK)) response.withHeader(`x-amz-meta-${name}`, value);
+  }
   for (const [name, value] of info.meta.headers) {
     if (!name.startsWith(CHECKSUM_PREFIX) || checksums) response.withHeader(name, value);
   }
   if (info.parts.length > 1) response.withHeader('x-amz-mp-parts-count', info.parts.length);
-  return response;
+  const tags = decodeTags(userValue(info.meta, TAGGING)).length;
+  if (strip && tags > 0) response.withHeader('x-amz-tagging-count', tags);
+  return withVersion(response, info.versionId);
 }
 
 const RESPONSE_OVERRIDES = [
@@ -333,11 +468,13 @@ const RESPONSE_OVERRIDES = [
   ['response-content-encoding', 'Content-Encoding'],
 ];
 
-async function getObject(store, request, bucket, key, head) {
+async function getObject(call, head) {
+  const { data, request, bucket, key } = call;
   if (request.hasQuery('partNumber')) {
     throw S3Error.notImplemented('GET by part number is not supported.');
   }
-  const info = await store.headObject(bucket, key);
+  const version = { versionId: request.queryValue('versionId') };
+  const info = await data.headObject(bucket, key, version);
   const status = checkReadConditions(request, info, '', false);
   if (status !== null) {
     return new Response(status)
@@ -348,7 +485,7 @@ async function getObject(store, request, bucket, key, head) {
   const range = rangeHeader === null ? null : parseRange(rangeHeader, info.size);
   const mode = request.header('x-amz-checksum-mode');
   const checksums = range === null && mode !== null && asciiLower(mode) === 'enabled';
-  const response = objectHeaders(new Response(200), info, checksums);
+  const response = objectHeaders(new Response(200), info, checksums, !call.replicated);
   if (range !== null) {
     response.status = 206;
     response.withHeader('Content-Range', `bytes ${range[0]}-${range[1] - 1}/${info.size}`);
@@ -365,33 +502,50 @@ async function getObject(store, request, bucket, key, head) {
     response.contentLength = end - start;
     return response;
   }
-  const [, data] = await store.readObject(bucket, key, range);
-  return response.withBody(data);
+  const [, body] = await data.readObject(bucket, key, range, version);
+  return response.withBody(body);
 }
 
-/** `[bucket, key]` of `x-amz-copy-source`. */
+const VERSION_QUERY = '?versionId=';
+
+/** `[bucket, key, versionId]` of `x-amz-copy-source`; the version is `null` when it names none. */
 export function copySource(request) {
   let source = request.header('x-amz-copy-source') ?? '';
-  const version = source.indexOf('?versionId=');
-  if (version >= 0) source = source.slice(0, version);
+  let versionId = null;
+  const version = source.indexOf(VERSION_QUERY);
+  if (version >= 0) {
+    versionId = source.slice(version + VERSION_QUERY.length);
+    source = source.slice(0, version);
+  }
   source = percentDecode(source, false);
   if (source.startsWith('/')) source = source.slice(1);
   const slash = source.indexOf('/');
   if (slash > 0 && slash < source.length - 1) {
-    return [source.slice(0, slash), source.slice(slash + 1)];
+    return [source.slice(0, slash), source.slice(slash + 1), versionId];
   }
   throw S3Error.invalidArgument(
     'Copy Source must mention the source bucket and key: sourcebucket/sourcekey.',
   );
 }
 
-async function copyObject(store, request, bucket, key) {
-  const [sourceBucket, sourceKey] = copySource(request);
-  const source = await store.headObject(sourceBucket, sourceKey);
+const replaces = (request, name) => {
+  const directive = request.header(name);
+  return directive !== null && asciiLower(directive) === 'replace';
+};
+
+async function copyObject(call) {
+  const { data, request, bucket, key } = call;
+  const [sourceBucket, sourceKey, sourceVersion] = copySource(request);
+  const source = await data
+    .headObject(sourceBucket, sourceKey, { versionId: sourceVersion })
+    .catch((error) => {
+      throw error.code === 'MethodNotAllowed' ? markerSource() : error;
+    });
   checkReadConditions(request, source, 'x-amz-copy-source-', true);
-  const directive = request.header('x-amz-metadata-directive');
-  const replace = directive !== null && asciiLower(directive) === 'replace';
-  if (!replace && sourceBucket === bucket && sourceKey === key) {
+  const replace = replaces(request, 'x-amz-metadata-directive');
+  const retag = replaces(request, 'x-amz-tagging-directive');
+  const itself = sourceBucket === bucket && sourceKey === key && sourceVersion === null;
+  if (!replace && !retag && itself) {
     throw new S3Error(
       'InvalidRequest',
       400,
@@ -400,16 +554,38 @@ async function copyObject(store, request, bucket, key) {
   }
   let meta = source.meta;
   if (replace) {
-    meta = metaOf(request, false);
+    meta = metaOf(request, false, !call.replicated);
     meta.headers.push(...source.meta.headers.filter(([name]) => name.startsWith(CHECKSUM_PREFIX)));
     meta = normalizedMeta(meta);
   }
-  const [, data] = await store.readObject(sourceBucket, sourceKey, null);
-  const info = await store.putObject(bucket, key, data, meta, writeCondition(request));
+  if (!call.replicated) {
+    const tags = retag
+      ? parseTagHeader(request.header('x-amz-tagging') ?? '')
+      : decodeTags(userValue(source.meta, TAGGING));
+    meta = tagged(meta, tags);
+  }
+  const condition = writeCondition(request);
+  const info = await copyObjectOf(
+    data,
+    sourceBucket,
+    sourceKey,
+    bucket,
+    key,
+    meta,
+    condition,
+    sourceVersion,
+  );
   const xml = new Writer('CopyObjectResult');
   xml.leaf('LastModified', iso8601(info.lastModified)).leaf('ETag', quoted(info.etag));
-  return Response.xml(200, xml.finish());
+  const response = withVersion(Response.xml(200, xml.finish()), info.versionId);
+  return copiedFrom(response, info.sourceVersionId);
 }
+
+/** `response` with `x-amz-copy-source-version-id` when the source has a version id. */
+const copiedFrom = (response, versionId) =>
+  versionId === null || versionId === undefined
+    ? response
+    : response.withHeader('x-amz-copy-source-version-id', versionId);
 
 function partNumber(request) {
   const number = parseU32(request.queryValue('partNumber'));
@@ -419,78 +595,94 @@ function partNumber(request) {
   return number;
 }
 
-async function uploadPart(store, request, bucket, key, upload) {
+async function uploadPart(call, upload) {
+  const { data, request, bucket, key } = call;
   const number = partNumber(request);
   if (request.header('x-amz-copy-source') === null) {
-    const etag = await store.uploadPart(bucket, key, upload, number, request.body);
+    const etag = await data.uploadPart(bucket, key, upload, number, request.body);
     return new Response(200).withHeader('ETag', quoted(etag));
   }
-  const [sourceBucket, sourceKey] = copySource(request);
-  const source = await store.headObject(sourceBucket, sourceKey);
+  const [sourceBucket, sourceKey, versionId] = copySource(request);
+  const source = await data.headObject(sourceBucket, sourceKey, { versionId });
   checkReadConditions(request, source, 'x-amz-copy-source-', true);
   const rangeHeader = request.header('x-amz-copy-source-range');
   const range = rangeHeader === null ? null : parseRange(rangeHeader, source.size);
-  const [, data] = await store.readObject(sourceBucket, sourceKey, range);
-  const etag = await store.uploadPart(bucket, key, upload, number, data);
+  const [, body] = await data.readObject(sourceBucket, sourceKey, range, {
+    versionId,
+  });
+  const etag = await data.uploadPart(bucket, key, upload, number, body);
   const xml = new Writer('CopyPartResult');
   xml.leaf('LastModified', iso8601(nowMillis())).leaf('ETag', quoted(etag));
-  return Response.xml(200, xml.finish());
+  return copiedFrom(Response.xml(200, xml.finish()), source.versionId);
 }
 
-const strict = new TextDecoder('utf-8', { fatal: true });
-
-function bodyXml(request) {
-  let text;
-  try {
-    text = strict.decode(request.body);
-  } catch {
-    throw new S3Error('MalformedXML', 400, 'The XML you provided was not well-formed.');
-  }
-  return parse(text);
-}
-
-async function completeUpload(store, request, bucket, key, upload) {
-  const root = bodyXml(request);
+async function completeUpload(call, upload) {
+  const { data, request, bucket, key } = call;
+  const root = parseBody(request.body);
   const parts = root.all('Part').map((part) => {
     const text = part.textOf('PartNumber');
     const number = text === null ? null : parseU32(trimRust(text));
     if (number === null) throw new S3Error('MalformedXML', 400, 'A part has no PartNumber.');
     return [number, trimRust(part.textOf('ETag') ?? '')];
   });
-  const info = await store.completeUpload(bucket, key, upload, parts);
+  const info = await data.completeUpload(bucket, key, upload, parts);
   const xml = new Writer('CompleteMultipartUploadResult');
   xml
     .leaf('Location', `/${bucket}/${percentEncode(key, true)}`)
     .leaf('Bucket', bucket)
     .leaf('Key', key)
     .leaf('ETag', quoted(info.etag));
-  return Response.xml(200, xml.finish());
+  return withVersion(Response.xml(200, xml.finish()), info.versionId);
 }
 
-async function deleteObjects(store, request, bucket) {
-  const root = bodyXml(request);
+/** `DeleteObject` (and `?versionId`): `204` with the version and marker it made or removed. */
+async function deleteObject({ data, request, bucket, key }) {
+  const versionId = request.queryValue('versionId');
+  const result = (await data.deleteObject(bucket, key, { versionId })) ?? {};
+  const response = withVersion(new Response(204), result.versionId);
+  return result.deleteMarker ? response.withHeader('x-amz-delete-marker', 'true') : response;
+}
+
+/** One key of `DeleteObjects`: checked as `DeleteObject` would be, then deleted. */
+async function deleteOne(call, key, versionId) {
+  const { data, bucket, context } = call;
+  if (!call.replicated) {
+    if (key.startsWith(RESERVED_PREFIX)) throw reserved();
+    const action = versionId === null ? 's3:DeleteObject' : 's3:DeleteObjectVersion';
+    const check = { bucket, action, resource: resourceOf(bucket, key) };
+    authorize(await statementsOf(call, bucket), check, context);
+  }
+  return (await data.deleteObject(bucket, key, { versionId })) ?? {};
+}
+
+async function deleteObjects(call) {
+  const { data, request, bucket } = call;
+  const root = parseBody(request.body);
   const quiet = trimRust(root.textOf('Quiet') ?? '') === 'true';
-  const keys = root
+  const objects = root
     .all('Object')
-    .map((object) => object.textOf('Key'))
-    .filter((key) => key !== null);
-  if (keys.length > 1000) {
+    .map((object) => [object.textOf('Key'), object.textOf('VersionId')])
+    .filter(([key]) => key !== null);
+  if (objects.length > 1000) {
     throw new S3Error('MalformedXML', 400, 'At most 1000 keys can be deleted at once.');
   }
-  await store.headBucket(bucket);
+  await data.headBucket(bucket);
   const xml = new Writer('DeleteResult');
-  for (const key of keys) {
+  for (const [key, versionId] of objects) {
     try {
-      await store.deleteObject(bucket, key);
-      if (!quiet) xml.start('Deleted').leaf('Key', key).end();
+      const result = await deleteOne(call, key, versionId);
+      if (quiet) continue;
+      xml.start('Deleted').leaf('Key', key);
+      if (versionId !== null) xml.leaf('VersionId', versionId);
+      if (result.deleteMarker) {
+        xml.leaf('DeleteMarker', true).leaf('DeleteMarkerVersionId', result.versionId);
+      }
+      xml.end();
     } catch (failure) {
       const error = S3Error.from(failure);
-      xml
-        .start('Error')
-        .leaf('Key', key)
-        .leaf('Code', error.code)
-        .leaf('Message', error.message)
-        .end();
+      xml.start('Error').leaf('Key', key);
+      if (versionId !== null) xml.leaf('VersionId', versionId);
+      xml.leaf('Code', error.code).leaf('Message', error.message).end();
     }
   }
   return Response.xml(200, xml.finish());

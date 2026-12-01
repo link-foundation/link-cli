@@ -7,11 +7,14 @@ import { address, apiSettings, copySource, handle, metaOf, parseRange } from '..
 import { page } from '../src/s3-api-list.js';
 import { MemoryBlobStore } from '../src/s3-blob.js';
 import { LinksObjectStore } from '../src/s3-catalog.js';
+import { FeatureObjectStore } from '../src/s3-feature.js';
 import { base64, checksum, md5Hex } from '../src/s3-digest.js';
 import { Request } from '../src/s3-http.js';
 
 const catalog = () =>
-  new LinksObjectStore(LinkStorage.inMemory(), new MemoryBlobStore()).withMinPartSize(3);
+  new FeatureObjectStore(
+    new LinksObjectStore(LinkStorage.inMemory(), new MemoryBlobStore()).withMinPartSize(3),
+  );
 
 function request(method, target, headers = [], body = '') {
   const question = target.indexOf('?');
@@ -83,8 +86,8 @@ describe('S3 API', () => {
 
   it('reads copy sources and metadata', () => {
     const source = (value) => request('PUT', '/b/k', [['x-amz-copy-source', value]]);
-    assert.deepEqual(copySource(source('/bin/a%20b?versionId=1')), ['bin', 'a b']);
-    assert.deepEqual(copySource(source('bin/a/b')), ['bin', 'a/b']);
+    assert.deepEqual(copySource(source('/bin/a%20b?versionId=1')), ['bin', 'a b', '1']);
+    assert.deepEqual(copySource(source('bin/a/b')), ['bin', 'a/b', null]);
     for (const bad of ['bin', '/bin/', '//k']) {
       assert.equal(trap(() => copySource(source(bad))).code, 'InvalidArgument', bad);
     }
@@ -163,13 +166,14 @@ describe('S3 API', () => {
     const missing = await call(s, 'GET', '/nothing/here');
     assert.equal(missing.status, 404);
     assert.match(missing.text, /<Code>NoSuchBucket<\/Code>/);
-    assert.equal((await call(s, 'GET', '/docs?policy')).status, 501);
+    assert.equal((await call(s, 'GET', '/docs?website')).status, 501);
+    assert.equal((await call(s, 'GET', '/docs?policy')).status, 404);
     assert.equal((await call(s, 'DELETE', '/docs')).status, 409);
     assert.equal((await call(s, 'PATCH', '/docs/c')).status, 405);
     assert.equal((await call(s, 'PATCH', '/docs')).status, 405);
     assert.equal((await call(s, 'PUT', '/')).status, 405);
-    assert.equal((await call(s, 'PUT', '/docs/c?tagging')).status, 501);
-    assert.equal((await call(s, 'GET', '/docs/c?acl')).status, 501);
+    assert.equal((await call(s, 'GET', '/docs/c?tagging')).status, 404);
+    assert.equal((await call(s, 'GET', '/docs/c?acl')).status, 404);
     assert.equal((await call(s, 'PUT', '/fresh')).status, 200);
     assert.equal((await call(s, 'DELETE', '/fresh')).status, 204);
   });

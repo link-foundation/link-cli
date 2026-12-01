@@ -22,6 +22,14 @@ export class S3Error extends Error {
     this.name = 'S3Error';
     this.code = code;
     this.status = status;
+    /** Headers the error response carries besides the XML body (`x-amz-delete-marker`). */
+    this.headers = [];
+  }
+
+  /** Adds a header to the error response; gives the error back. */
+  withHeader(name, value) {
+    this.headers.push([name, String(value)]);
+    return this;
   }
 
   /** `Display`: `Code (status): message`. */
@@ -77,6 +85,14 @@ export class S3Error extends Error {
     return new S3Error('NotImplemented', 501, message);
   }
 
+  static noSuchVersion() {
+    return new S3Error('NoSuchVersion', 404, 'The specified version does not exist.');
+  }
+
+  static slowDown(message) {
+    return new S3Error('SlowDown', 503, message);
+  }
+
   static unavailable(message) {
     return new S3Error('ServiceUnavailable', 503, message);
   }
@@ -95,6 +111,44 @@ export class S3Error extends Error {
   isClientError() {
     return this.status >= 400 && this.status < 500;
   }
+}
+
+/**
+ * `copy_object` of the contract: the store's own when it has one (a
+ * metadata-only copy in `LinksObjectStore`, a server-side copy in
+ * `S3ClientStore`, a versioned one in `FeatureObjectStore`, which reads
+ * `sourceVersionId`), otherwise the source read and put with `meta`.
+ */
+export async function copyObjectOf(
+  store,
+  sourceBucket,
+  sourceKey,
+  bucket,
+  key,
+  meta,
+  condition = WriteCondition.always(),
+  sourceVersionId = null,
+) {
+  if (typeof store.copyObject === 'function') {
+    return store.copyObject(sourceBucket, sourceKey, bucket, key, meta, condition, sourceVersionId);
+  }
+  const [, data] = await store.readObject(sourceBucket, sourceKey, null);
+  return store.putObject(bucket, key, data, meta, condition);
+}
+
+/** `raw()` of the contract: the store below the features, or the store itself. */
+export const rawOf = (store) => (typeof store.raw === 'function' ? store.raw() : store);
+
+/** The value of user metadata `name`, or `null`. */
+export function userValue(meta, name) {
+  const found = meta.user.find(([field]) => field === name);
+  return found === undefined ? null : found[1];
+}
+
+/** The metadata with user entries `names` removed and `extra` added, normalized. */
+export function withUser(meta, names, extra = []) {
+  const user = meta.user.filter(([name]) => !names.includes(name));
+  return normalizedMeta({ ...meta, user: [...user, ...extra] });
 }
 
 /** `{error:#}`: the message and its causes, joined by `: `. */

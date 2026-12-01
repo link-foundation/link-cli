@@ -251,8 +251,11 @@ export async function main(args, io = {}) {
       await runRelay(cli, cli.forward, io);
       return 0;
     }
-    // Always refused: the LFS volume of `--s3-volume` is Rust's alone.
-    if (usesVolume(cli)) serveVolume(cli, io);
+    // The LFS volume of `--s3-volume` is served by the Rust clink as a sidecar.
+    if (usesVolume(cli)) {
+      await serveVolume(cli, io);
+      return 0;
+    }
     if (cli.connect != null) {
       if (cli.indexedLookups) {
         throw new Error('--indexed-lookups applies to local stores; enable it on the server.');

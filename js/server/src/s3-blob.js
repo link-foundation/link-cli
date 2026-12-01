@@ -4,7 +4,12 @@
 //
 // A blob store has `put(data)` (its address), `get(id, range)` (the bytes
 // `[start, end)` or all of them), `contains(id)`, `delete(id)` (an absent
-// blob too) and `list()` (every address, sorted). The calls are synchronous.
+// blob too), `list()` (every address, sorted), `putAt(id, data)` (the bytes
+// under the address `id` exactly: a SHA-256, or a SHA-256, a dot and a
+// number, as erasure-coded shards are named) and `maintain()` (periodic
+// upkeep, nothing here). These two stores answer synchronously; a store may
+// answer with promises too (s3-erasure.js, s3-object-blob.js), as
+// `LinksObjectStore` awaits every call.
 
 import {
   closeSync,
@@ -43,6 +48,11 @@ export class MemoryBlobStore {
     return id;
   }
 
+  putAt(id, data) {
+    validId(id);
+    this.#blobs.set(id, Buffer.from(data));
+  }
+
   get(id, range = null) {
     const data = this.#blobs.get(id);
     if (data === undefined) throw new Error(`blob ${id} is missing`);
@@ -60,9 +70,12 @@ export class MemoryBlobStore {
   list() {
     return [...this.#blobs.keys()].sort(compareText);
   }
+
+  maintain() {}
 }
 
-const isId = (id) => /^[0-9a-fA-F]{64}$/.test(id);
+/** Whether `id` is a blob address: a SHA-256, optionally a dot and a shard number. */
+export const isId = (id) => /^[0-9a-fA-F]{64}(\.[0-9]+)?$/.test(id);
 
 function validId(id) {
   if (!isId(id)) throw new Error(`${debugStr(id)} is not a blob address`);
@@ -110,10 +123,29 @@ export class DirectoryBlobStore {
 
   put(data) {
     const id = sha256Hex(data);
-    const path = this.#path(id);
-    if (existsSync(path)) return id;
+    if (!existsSync(this.#path(id))) this.#write(id, data);
+    return id;
+  }
+
+  putAt(id, data) {
+    validId(id);
+    this.#write(id, data);
+  }
+
+  /** The temporary file of a write, the folders made again when they were removed. */
+  #temporary(id) {
     const temporary = join(this.#root, 'tmp', `${id}.${newId()}`);
-    const file = openSync(temporary, 'w');
+    try {
+      return [temporary, openSync(temporary, 'w')];
+    } catch {
+      mkdirSync(join(this.#root, 'tmp'), { recursive: true });
+      return [temporary, openSync(temporary, 'w')];
+    }
+  }
+
+  #write(id, data) {
+    const path = this.#path(id);
+    const [temporary, file] = this.#temporary(id);
     try {
       writeSync(file, data);
       if (this.#sync) fsyncSync(file);
@@ -122,7 +154,6 @@ export class DirectoryBlobStore {
     }
     mkdirSync(join(this.#root, id.slice(0, 2)), { recursive: true });
     renameSync(temporary, path);
-    return id;
   }
 
   get(id, range = null) {
@@ -156,6 +187,7 @@ export class DirectoryBlobStore {
 
   list() {
     const ids = [];
+    if (!existsSync(this.#root)) return ids;
     for (const shard of readdirSync(this.#root, { withFileTypes: true })) {
       if (shard.name === 'tmp' || !shard.isDirectory()) continue;
       for (const name of readdirSync(join(this.#root, shard.name))) {
@@ -164,4 +196,6 @@ export class DirectoryBlobStore {
     }
     return ids.sort(compareText);
   }
+
+  maintain() {}
 }

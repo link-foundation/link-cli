@@ -20,7 +20,7 @@ describe('LinksObjectStore', () => {
   it('conforms and leaves no blob behind', async () => {
     const store = catalog();
     await conformance(store);
-    assert.equal(store.collectGarbage(), 0);
+    assert.equal(await store.collectGarbage(), 0);
     assert.deepEqual(store.blobs().list(), []);
     assert.equal(store.minPartSize(), 3);
     assert.equal(new LinksObjectStore(LinkStorage.inMemory(), null).minPartSize(), MIN_PART_SIZE);
@@ -100,7 +100,7 @@ describe('LinksObjectStore', () => {
     const id = store.blobs().put(text('orphan'));
     await store.createBucket('box');
     await store.putObject('box', 'k', text('kept'), objectMeta(), WriteCondition.always());
-    assert.equal(store.collectGarbage(), 1);
+    assert.equal(await store.collectGarbage(), 1);
     assert.equal(store.blobs().contains(id), false);
     assert.equal(store.blobs().list().length, 1);
   });

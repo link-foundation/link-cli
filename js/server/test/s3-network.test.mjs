@@ -3,6 +3,7 @@
 // other side gets wrong.
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { connect } from 'node:net';
 import { LinkStorage } from '../src/link-storage.js';
@@ -10,6 +11,7 @@ import { apiSettings } from '../src/s3-api.js';
 import { MemoryBlobStore } from '../src/s3-blob.js';
 import { LinksObjectStore } from '../src/s3-catalog.js';
 import { S3ClientStore } from '../src/s3-client.js';
+import { FeatureObjectStore } from '../src/s3-feature.js';
 import { base64, checksum, sha256Hex } from '../src/s3-digest.js';
 import { encodeAwsChunked } from '../src/s3-http.js';
 import { S3Server, s3Settings } from '../src/s3-server.js';
@@ -24,11 +26,15 @@ import {
 import { objectMeta, WriteCondition } from '../src/s3-store.js';
 import { rfc1123 } from '../src/s3-time.js';
 import { conformance, failure } from './helpers/s3-conformance.mjs';
+import { scratchDirectory } from './helpers/storage.mjs';
+import { tlsCertificate } from './helpers/tls-certificate.mjs';
 
 const credentials = () => new Credentials('clinkadmin', 'clink-secret-key');
 
 const catalog = () =>
-  new LinksObjectStore(LinkStorage.inMemory(), new MemoryBlobStore()).withMinPartSize(3);
+  new FeatureObjectStore(
+    new LinksObjectStore(LinkStorage.inMemory(), new MemoryBlobStore()).withMinPartSize(3),
+  );
 
 /** A served catalog: `address`, `store`, `server` and `stop()`, which waits for the end. */
 async function serve(signed, options = {}, address = '127.0.0.1:0') {
@@ -440,10 +446,50 @@ describe('S3 over the network', () => {
     assert.equal((await failure(S3Server.bind(taken.address))).code, 'EADDRINUSE');
     await taken.stop();
   });
+
+  it('copies server-side with write conditions, over HTTPS too', async () => {
+    const { cert, key } = tlsCertificate(scratchDirectory());
+    const tls = { cert: readFileSync(cert, 'utf8'), key: readFileSync(key, 'utf8') };
+    const plain = await serve(false);
+    assert.equal(plain.server.secure, false);
+    await plain.stop();
+    const server = await S3Server.bind('127.0.0.1:0', { tls });
+    assert.equal(server.secure, true);
+    const done = server.serve(catalog(), s3Settings({ credentials: [credentials()] }));
+    const endpoint = `https://${server.localAddr()}`;
+    const remote = new S3ClientStore(endpoint, credentials(), 'us-east-1', { ca: tls.cert });
+    await remote.createBucket('bkt');
+    await remote.putObject(
+      'bkt',
+      'src',
+      Buffer.from('hello'),
+      objectMeta(),
+      WriteCondition.always(),
+    );
+    const meta = objectMeta({ contentType: 'text/plain', user: [['note', 'copied']] });
+    const copy = await remote.copyObject('bkt', 'src', 'bkt', 'a b', meta, WriteCondition.always());
+    assert.equal(copy.size, 5);
+    assert.equal(copy.meta.contentType, 'text/plain');
+    assert.deepEqual(copy.meta.user, [['note', 'copied']]);
+    const absent = remote.copyObject('bkt', 'src', 'bkt', 'a b', meta, WriteCondition.ifAbsent());
+    assert.equal((await failure(absent)).code, 'PreconditionFailed');
+    const stale = WriteCondition.ifMatch('0'.repeat(32));
+    assert.equal(
+      (await failure(remote.copyObject('bkt', 'src', 'bkt', 'a b', meta, stale))).code,
+      'PreconditionFailed',
+    );
+    const matching = WriteCondition.ifMatch(copy.etag);
+    const again = await remote.copyObject('bkt', 'src', 'bkt', 'a b', objectMeta(), matching);
+    assert.equal(again.etag, copy.etag);
+    const [, data] = await remote.readObject('bkt', 'a b');
+    assert.equal(data.toString(), 'hello');
+    server.shutdown();
+    await done;
+  });
 });
 
 describe('S3 client', () => {
-  it('takes only http endpoints without a path', () => {
+  it('takes only http and https endpoints without a path', () => {
     const refused = (endpoint) => {
       try {
         new S3ClientStore(endpoint, null, 'us-east-1');
@@ -452,8 +498,9 @@ describe('S3 client', () => {
       }
       return null;
     };
-    assert.equal(refused('https://h:1'), 'Only http:// S3 endpoints are supported.');
-    const path = 'An S3 endpoint is http://host:port, without a path.';
+    assert.equal(refused('ftp://h:1'), 'Only http:// and https:// S3 endpoints are supported.');
+    assert.equal(refused('https://h:1'), null);
+    const path = 'An S3 endpoint is http(s)://host:port, without a path.';
     for (const endpoint of ['http://', 'http:///', 'http://h:1/x', 'http://[bad']) {
       assert.equal(refused(endpoint), path, endpoint);
     }
@@ -550,7 +597,7 @@ describe('S3 client', () => {
       const [ranged] = await store.readObject('b', 'k', [1, 3]);
       assert.equal(ranged.size, 9);
       assert.deepEqual(await store.listObjects('b', 'p'), [
-        { key: '', size: 0, etag: '', lastModified: 0, meta: objectMeta(), parts: [] },
+        { key: '', size: 0, etag: '', lastModified: 0, parts: [] },
       ]);
       assert.deepEqual(await store.listObjects('b', ''), []);
       assert.equal(store.minPartSize() > 0, true);

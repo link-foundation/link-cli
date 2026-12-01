@@ -6,15 +6,19 @@
 // in the order their requests were ready, as the serving thread of the Rust
 // server runs them. While no request comes for `maintainEvery`
 // milliseconds the store is maintained (asynchronous replication), and once
-// more when the server stops.
+// more when the server stops. A replicated request (another `clink`,
+// `x-clink-replicated: 1`) runs at once, out of that order, so that two
+// nodes waiting on each other's answers do not wait forever. With a
+// certificate the endpoint speaks HTTPS only.
 
 import { lookup as dnsLookup } from 'node:dns';
 import { createServer } from 'node:http';
+import { createServer as createSecureServer } from 'node:https';
 
 import { parseU64, trimRust } from './graphql-json.js';
 import { listen, socketAddresses } from './graphql-server.js';
 import { IoError } from './protocol-errors.js';
-import { apiSettings, errorResponse, handle, virtualHostBucket } from './s3-api.js';
+import { apiSettings, errorResponse, handle, REPLICATED, virtualHostBucket } from './s3-api.js';
 import { sha256Hex } from './s3-digest.js';
 import { decodeAwsChunked, parseQuery, Request, verifyChecksums } from './s3-http.js';
 import * as sigv2 from './s3-sigv2.js';
@@ -132,9 +136,11 @@ export class S3Server {
   #queue = Promise.resolve();
   #timer = null;
   #stopping = false;
+  #secure;
 
-  constructor(server) {
+  constructor(server, secure = false) {
     this.#server = server;
+    this.#secure = secure;
     this.#ready = new Promise((resolve) => {
       this.#start = resolve;
     });
@@ -156,20 +162,27 @@ export class S3Server {
   /**
    * `TcpListener::bind`: listens on the first address `address` resolves to
    * that takes it; the failure of the last one otherwise. `lookup` is
-   * `dns.lookup`'s shape.
+   * `dns.lookup`'s shape; `tls` (`{ cert, key }`, PEM) makes it HTTPS.
    */
-  static async bind(address, { lookup = dnsLookup } = {}) {
+  static async bind(address, { lookup = dnsLookup, tls = null } = {}) {
     let failure = new IoError('InvalidInput', 'could not resolve to any addresses');
     for (const [host, port] of await socketAddresses(address, lookup)) {
-      const server = createServer({ maxHeaderSize: MAX_HEAD, requestTimeout: 0 });
+      const options = { maxHeaderSize: MAX_HEAD, requestTimeout: 0 };
+      const server =
+        tls === null ? createServer(options) : createSecureServer({ ...options, ...tls });
       try {
         await listen(server, host, port);
-        return new S3Server(server);
+        return new S3Server(server, tls !== null);
       } catch (error) {
         failure = error;
       }
     }
     throw failure;
+  }
+
+  /** Whether the endpoint speaks HTTPS. */
+  get secure() {
+    return this.#secure;
   }
 
   /** The address listened on, as Rust's `SocketAddr` prints it. */
@@ -234,8 +247,14 @@ export class S3Server {
     }
     let response;
     try {
-      const prepared = prepare(request, settings, nowMillis());
-      response = await this.#run(() => handle(this.#store, settings.api, prepared));
+      // A closed socket has no address: `prepare` takes `undefined` as `null`.
+      const peer = {
+        sourceIp: incoming.socket.remoteAddress,
+        secure: this.#secure,
+      };
+      const prepared = prepare(request, settings, nowMillis(), peer);
+      const job = () => handle(this.#store, settings.api, prepared);
+      response = await (prepared.header(REPLICATED) === '1' ? job() : this.#run(job));
     } catch (error) {
       response = errorResponse(S3Error.from(error), request.rawPath, id);
     }
@@ -250,20 +269,42 @@ const STREAMING = [
   sigv4.STREAMING_UNSIGNED_TRAILER,
 ];
 
-/** Checks the signature of a request: the `Verified` of Signature Version 4, else `null`. */
+/**
+ * Checks the signature of a request: `[accessKey, verified]`, the
+ * `Verified` of Signature Version 4 (else `null`); `[null, null]` for an
+ * unsigned (anonymous) request, which the bucket policy decides on, and
+ * for every request when the server has no credentials.
+ */
 function authenticate(request, settings, now) {
-  if (settings.credentials.length === 0) return null;
   const { method, rawPath, rawQuery, query, headers } = request;
+  if (settings.credentials.length === 0 || method === 'OPTIONS') return [null, null];
   if (sigv2.isSigned(headers, query)) {
     const bucket = virtualHostBucket(request, settings.api);
     const resource = bucket === null ? rawPath : `/${bucket}${rawPath}`;
-    sigv2.verify(settings.credentials, method, resource, rawQuery, query, headers, now);
-    return null;
+    const accessKey = sigv2.verify(
+      settings.credentials,
+      method,
+      resource,
+      rawQuery,
+      query,
+      headers,
+      now,
+    );
+    return [accessKey, null];
   }
   if (sigv4.isSigned(headers, query)) {
-    return sigv4.verify(settings.credentials, method, rawPath, rawQuery, query, headers, now);
+    const verified = sigv4.verify(
+      settings.credentials,
+      method,
+      rawPath,
+      rawQuery,
+      query,
+      headers,
+      now,
+    );
+    return [verified.accessKey, verified];
   }
-  throw new S3Error('AccessDenied', 403, 'Access Denied.');
+  return [null, null];
 }
 
 const withoutAwsChunked = (encoding) =>
@@ -277,9 +318,19 @@ const withoutAwsChunked = (encoding) =>
  * Authenticates a request and turns its body into the object bytes:
  * `aws-chunked` bodies are decoded (their chunk signatures checked) and
  * their trailers become headers; payload hashes and checksums are checked.
+ * The request gets its `context`: who sent it (`accessKey`, `anonymous`),
+ * from where (`sourceIp`) and whether over TLS (`secure`).
  */
-export function prepare(request, settings, now) {
-  const verified = authenticate(request, settings, now);
+export function prepare(request, settings, now, { sourceIp = null, secure = false } = {}) {
+  const [accessKey, verified] = authenticate(request, settings, now);
+  const hasCredentials = settings.credentials.length > 0;
+  request.context = {
+    anonymous: hasCredentials && accessKey === null,
+    accessKey,
+    sourceIp,
+    secure,
+    hasCredentials,
+  };
   const payload = request.header('x-amz-content-sha256') ?? '';
   const chunked =
     STREAMING.includes(payload) ||

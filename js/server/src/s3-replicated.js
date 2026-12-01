@@ -22,6 +22,7 @@ import { isDeepStrictEqual } from 'node:util';
 import {
   checkParts,
   compareText,
+  copyObjectOf,
   S3Error,
   validateBucketName,
   validateKey,
@@ -69,6 +70,16 @@ class ScopeSet {
 const noSuchBucket = (error) => error.code === 'NoSuchBucket';
 
 const exists = (error) => error.status === 409 && error.code.startsWith('BucketAlready');
+
+/**
+ * The metadata of a listed object: the listing's own, else a `HEAD` (an S3
+ * listing has none); `null` when the object is gone.
+ */
+async function metaOf(store, bucket, info) {
+  if (info.meta !== undefined) return info.meta;
+  const head = await attempt(store.headObject(bucket, info.key));
+  return head.ok ? head.value.meta : null;
+}
 
 /** Resolves to what `promise` gives or the S3 error it rejects with, as a Rust `Result`. */
 async function attempt(promise) {
@@ -146,11 +157,14 @@ export class ReplicatedObjectStore {
   /** The metadata of the uploads created through this decorator. */
   #uploads = new Map();
   #reconciled = false;
+  #log;
 
-  constructor(primary, replicas, mode) {
+  /** `log` takes a line (to stderr) for each replica that misses a write. */
+  constructor(primary, replicas, mode, { log = () => {} } = {}) {
     this.#primary = primary;
     this.#replicas = replicas;
     this.#mode = mode;
+    this.#log = log;
     this.#pending = replicas.map(() => new ScopeSet());
   }
 
@@ -217,6 +231,17 @@ export class ReplicatedObjectStore {
     for (const index of indexes) this.#pending[index].add(scope);
   }
 
+  /** Queues `scope` for the replicas (`missed`) a synchronous write did not reach, logging each. */
+  #missed(scope, missed) {
+    const target = scope.key === null ? scope.bucket : `${scope.bucket}/${scope.key}`;
+    for (const index of missed) {
+      this.#log(
+        `replication: replica ${index + 1} missed a write to s3://${target}; it will be repaired`,
+      );
+    }
+    this.#queue(scope, missed);
+  }
+
   /**
    * Full anti-entropy: every bucket and object of every replica is compared
    * with the primary (by ETag and metadata) and repaired.
@@ -245,12 +270,14 @@ export class ReplicatedObjectStore {
       const theirs = await replica.listObjects(name, '');
       const keys = new Set();
       for (const object of ours) {
-        const same = theirs.some(
-          (their) =>
-            their.key === object.key &&
-            their.etag === object.etag &&
-            isDeepStrictEqual(their.meta, object.meta),
-        );
+        const their = theirs.find((entry) => entry.key === object.key);
+        const same =
+          their !== undefined &&
+          their.etag === object.etag &&
+          isDeepStrictEqual(
+            await metaOf(replica, name, their),
+            await metaOf(this.#primary, name, object),
+          );
         if (!same) keys.add(object.key);
       }
       for (const object of theirs) {
@@ -282,14 +309,14 @@ export class ReplicatedObjectStore {
     const required = Math.min(this.#mode.acks, this.#replicas.length);
     if (acked.length < required) {
       await this.#repairAll(scope, acked);
-      this.#queue(scope, missed);
+      this.#missed(scope, missed);
       throw S3Error.unavailable(
         `Only ${acked.length} of the ${required} replica acknowledgements required were received.`,
       );
     }
     const result = await attempt(onPrimary(this.#primary));
     if (!result.ok) await this.#repairAll(scope, acked);
-    this.#queue(scope, missed);
+    this.#missed(scope, missed);
     if (!result.ok) throw result.error;
     return result.value;
   }
@@ -369,6 +396,25 @@ export class ReplicatedObjectStore {
       objectScope(bucket, key),
       (store) => acknowledged(copyObject(store, bucket, info, data)),
       (primary) => primary.putObject(bucket, key, data, meta, condition),
+    );
+  }
+
+  /** A server-side copy on every store; `condition` applies to the destination. */
+  async copyObject(
+    sourceBucket,
+    sourceKey,
+    bucket,
+    key,
+    meta,
+    condition = WriteCondition.always(),
+  ) {
+    await this.#primary.headBucket(bucket);
+    validateKey(key);
+    condition.check(await this.#current(bucket, key));
+    return this.#replicate(
+      objectScope(bucket, key),
+      (store) => acknowledged(copyObjectOf(store, sourceBucket, sourceKey, bucket, key, meta)),
+      (primary) => copyObjectOf(primary, sourceBucket, sourceKey, bucket, key, meta, condition),
     );
   }
 
@@ -455,6 +501,8 @@ export class ReplicatedObjectStore {
       let failed = false;
       for (const scope of this.#pending[index].take()) {
         if (failed || !(await acknowledged(this.repair(index, scope)))) {
+          if (!failed)
+            this.#log(`replication: replica ${index + 1} is still unreachable; retrying later`);
           failed = true;
           this.#pending[index].add(scope);
         }
