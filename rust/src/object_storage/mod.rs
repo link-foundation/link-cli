@@ -255,6 +255,17 @@ impl WriteCondition {
 /// The smallest part of a multipart upload but the last one, as in S3.
 pub const MIN_PART_SIZE: u64 = 5 * 1024 * 1024;
 
+/// The largest body of one request, 5 GiB as S3's largest single PUT; on a
+/// 32-bit target (the WebAssembly build) it is capped at the address space.
+pub const MAX_BODY: usize = {
+    let five_gib: u64 = 5 * 1024 * 1024 * 1024;
+    if five_gib > usize::MAX as u64 {
+        usize::MAX
+    } else {
+        five_gib as usize
+    }
+};
+
 /// A bucket store: what the S3 API does, without the HTTP.
 ///
 /// Every method is one request and is applied whole or not at all.

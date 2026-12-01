@@ -41,7 +41,7 @@ impl Default for S3Settings {
         Self {
             credentials: Vec::new(),
             api: ApiSettings::default(),
-            max_body: 5 * 1024 * 1024 * 1024,
+            max_body: super::MAX_BODY,
             maintain_every: Duration::from_secs(1),
             idle_timeout: Duration::from_secs(120),
         }

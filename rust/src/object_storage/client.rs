@@ -19,10 +19,8 @@ use super::time::{parse_iso8601, parse_rfc1123};
 use super::xml::{escape, parse, Element};
 use super::{
     now_millis, BucketInfo, ObjectInfo, ObjectMeta, ObjectStore, PartInfo, S3Error, S3Result,
-    UploadInfo, WriteCondition, STORED_HEADERS,
+    UploadInfo, WriteCondition, MAX_BODY, STORED_HEADERS,
 };
-
-const MAX_RESPONSE: usize = 5 * 1024 * 1024 * 1024;
 
 /// A remote S3 endpoint.
 #[derive(Clone, Debug)]
@@ -134,7 +132,7 @@ impl S3ClientStore {
         writer.flush().map_err(unavailable)?;
         let mut reader = BufReader::new(stream);
         let response =
-            read_response(&mut reader, method == "HEAD", MAX_RESPONSE).map_err(unavailable)?;
+            read_response(&mut reader, method == "HEAD", MAX_BODY).map_err(unavailable)?;
         let failed = response.status >= 300 && response.status != 304;
         let embedded = response.status == 200 && response.body.starts_with(b"<?xml") && {
             let text = String::from_utf8_lossy(&response.body);
