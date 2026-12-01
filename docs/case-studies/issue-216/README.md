@@ -11,6 +11,9 @@ This folder holds:
 - [`research.md`](research.md): the online research behind it, with a source URL next to every
   fact. It covers the S3 API, MinIO, the other S3-compatible systems, RAM disks, deployment
   targets, LFS, what Deep (deep-foundation) needs, and the client tools.
+- [`features-spec.md`](features-spec.md): the shared specification of versioning, tags, bucket
+  configurations, policies, CORS, lifecycle, active-active replication, erasure coding, the LFS
+  sidecar and TLS, which the Rust, C# and JavaScript `clink` implement byte for byte.
 
 The user documentation is [`docs/OBJECT-STORAGE.md`](../../OBJECT-STORAGE.md).
 
@@ -47,6 +50,19 @@ also asks for this case study.
 | R12 | "Plan and execute everything in this single pull request". |
 | R13 | Implied by the repository rules ([`docs/PARITY.md`](../../PARITY.md)): a `clink` feature exists in the Rust, C# and JavaScript implementations, or is marked as not applicable to a language with a reason. |
 
+The review of the first version of the pull request
+([comment](https://github.com/link-foundation/link-cli/pull/217#issuecomment-7319408608) of 2026-12-01)
+turned the items of its "Not done" list into requirements, and added three more:
+
+| ID | Requirement (review wording in quotes) |
+|----|----------------------------------------|
+| R14 | "Active-active (multi-primary) replication and erasure coding ... should be added." |
+| R15 | LFS in C# and JavaScript: "bindings must be requested in links-fs in a style of interfaces/APIs we use in link-cli. So in links-fs we have minimal turing complete bindings, so in link-cli we are fully capable of accessing them all." |
+| R16 | "S3 versioning, bucket policies, CORS, lifecycle and tagging ... all basic expected from S3 features, should be implemented here also." TLS and ACLs, the other basic features of the old list, are included. |
+| R17 | "Double check our CI/CD checks that we use all the latest versions of all dependencies (enforced), and we update to all the latest dependencies we have at the moment." |
+| R18 | "Binary compatibility of files produced in C#, JavaScript, Rust and so on, so we should be able create database file with C# and reopen it in Rust and vice versa, we can report all issues to dependencies we need, and still implement here temporary workarounds." |
+| R19 | "Nothing should be defered or delayed. The scope is the entire repository, every change in one place should also be applied in all places in the codebase and docs. Ensure all CI/CD checks pass." |
+
 ## 3. Existing components and libraries
 
 The full survey, with sources, is in [`research.md`](research.md), sections 2, 3 and 6. In short:
@@ -74,7 +90,7 @@ replicating from one language to another.
 
 | ID | Solution | Where |
 |----|----------|-------|
-| R1 | `clink --serve ADDR --s3` serves the store over HTTP. It covers buckets, objects (Range, conditional reads and writes, copy, multi-delete), ListObjects v1 and v2, and multipart uploads. It checks SigV4 and SigV2, in headers and presigned URLs, signed and unsigned `aws-chunked` bodies, and CRC32, CRC32C, CRC64NVME, SHA-1 and SHA-256 checksums in headers and trailers. It supports path-style and, with `--s3-domain`, virtual-hosted addressing. Configuration sub-resources that are not supported (versioning, policies, CORS, lifecycle, tagging) are answered with `501 NotImplemented`. | `rust/src/object_storage/{api,http,sigv4,sigv2,digest,xml,time,server}.rs`, the JavaScript `js/server/src/s3-*.js` and the C# `ObjectStorage/` |
+| R1 | `clink --serve ADDR --s3` serves the store over HTTP. It covers buckets, objects (Range, conditional reads and writes, copy, multi-delete), ListObjects v1 and v2, and multipart uploads. It checks SigV4 and SigV2, in headers and presigned URLs, signed and unsigned `aws-chunked` bodies, and CRC32, CRC32C, CRC64NVME, SHA-1 and SHA-256 checksums in headers and trailers. It supports path-style and, with `--s3-domain`, virtual-hosted addressing. Versioning, tags, policies, CORS, lifecycle and ACLs are R16. | `rust/src/object_storage/{api,http,sigv4,sigv2,digest,xml,time,server}.rs`, the JavaScript `js/server/src/s3-*.js` and the C# `ObjectStorage/` |
 | R2 | `--s3-volume IMAGE` puts the catalog links and the bytes on one LFS volume, so a whole S3 request is one journal commit. `--s3-blobs lfs:IMAGE` keeps the links in `--db` and the bytes on an LFS volume. The image is a file or a raw partition; `--s3-volume-size` sets its size. | `rust/src/object_storage/lfs.rs` |
 | R3 | `--s3-blobs memory`, `--s3-volume memory` (LFS `MemDevice`), or any mode on a tmpfs (`/dev/shm`, Docker `--mount type=tmpfs`, Kubernetes `emptyDir: {medium: Memory}`). | `compose.ram.yml`, `k8s/memory`, `smoke-all-modes.sh` |
 | R4 | The default mode: `--db s3.links` holds the links network (buckets, objects, metadata, uploads) and `s3.links.objects/` holds one file per distinct content, named by its SHA-256. `--s3-blobs dir:PATH` moves the folder. | `rust/src/object_storage/{catalog,blob}.rs` |
@@ -86,7 +102,11 @@ replicating from one language to another.
 | R10 | Every part is an optional decorator behind a trait or interface: `ObjectStore` (`LinksObjectStore`, `LfsObjectStore`, `S3ClientStore`, `ReplicatedObjectStore`) and `BlobStore` (directory, memory, LFS). The catalog takes any links store, so every other links decorator of `clink` (`--transactions`, engines, version control) applies to it. Every setting is a flag or an environment variable. | `rust/src/object_storage/mod.rs`, `docs/OBJECT-STORAGE.md` "Using it as a library" |
 | R11 | This folder. | `docs/case-studies/issue-216/` |
 | R12 | One pull request (#217). | |
-| R13 | The same flags, link layout and banner in Rust, C# and JavaScript (argument errors are worded by each CLI's parser), checked by the same boto3 smoke run against each implementation. LFS is a Rust crate with no bindings, so the C# and JavaScript `clink` reject the LFS options with a message that names the Rust `clink`. This is recorded in `parity/features.json`. | `parity/features.json`, `js/server/test/s3-*.test.mjs`, the C# tests |
+| R13 | The same flags, link layout, hidden keys and banner in Rust, C# and JavaScript (argument errors are worded by each CLI's parser), checked by the same boto3 smoke run against each implementation and by a cluster that mixes them. The C# and JavaScript LFS modes go through the Rust sidecar (R15). This is recorded in `parity/features.json`. | `parity/features.json`, `js/server/test/s3-*.test.mjs`, the C# tests |
+| R14 | Active-active: `--s3-peer URL` on every node. Every client write is stamped (`clink-modified`, `clink-origin`), applied locally and forwarded; the newest stamp wins on every node, deletes leave tombstones, failed forwards are queued and retried, and a periodic anti-entropy pass pushes newer entries both ways. Erasure coding: `--s3-erasure K+M --s3-shard SPEC...`, a Reed-Solomon `BlobStore` decorator over any K+M blob stores (folders, RAM, LFS, any S3 bucket), with checksummed shard frames, decoding from any K shards, read repair and a periodic scrub. Both formats are in `features-spec.md` sections 3 and 5, with a shared test vector. | `rust/src/object_storage/{multi_primary,erasure}.rs`, the JavaScript `js/server/src/s3-{multi-primary,erasure}*.js`, the C# `ObjectStorage/` |
+| R15 | Filed [link-foundation/lfs#5](https://github.com/link-foundation/lfs/issues/5), which asks for a minimal, complete C ABI with NuGet and npm packages in the style of link-cli's own interfaces: volume (format, open, commit, close, stats), files and folders (lookup, attributes, create, read, write, list, rename, remove) and links (create, update, delete, get, count, each), with error kinds and cross-binding image tests. Until it ships, the C# and JavaScript `clink` serve `--s3-volume` and `--s3-blobs lfs:` through the Rust `clink` as a sidecar (`--s3-lfs-clink` or `CLINK_LFS_CLINK`), so the LFS modes work in all three and use the same images. | `features-spec.md` section 6 |
+| R16 | `FeatureObjectStore`, a decorator over any store, keeps versions, delete markers, tags and bucket configurations as hidden objects (`.clink/…`), so every backend and every kind of replication carries them. The API checks bucket policies (IAM JSON with `Allow`/`Deny`, principals, actions, resources and the common conditions), answers CORS preflights and adds CORS headers, runs lifecycle rules on the maintenance tick, and answers ACL requests as AWS does with "bucket owner enforced". `--s3-tls-cert`/`--s3-tls-key` serve HTTPS, and `--s3-tls-ca` adds the CAs for outgoing `https://`. | `features-spec.md` sections 1, 2, 4 and 7 |
+| R19 | Every change exists in all three implementations, the docs, the parity manifest, the changelogs and CI; the shared checks run against every implementation. | this pull request |
 
 ## 5. Evidence
 
