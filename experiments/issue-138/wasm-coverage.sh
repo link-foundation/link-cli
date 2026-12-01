@@ -5,9 +5,10 @@
 set -euo pipefail
 repo_root=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$repo_root"
-# wasm-bindgen-test 0.3.79 pins minicov 0.3.8 (LLVM 22/profraw v10).
-# LLVM 23 changes the runtime layout; pin only this coverage toolchain.
-export RUSTUP_TOOLCHAIN="${WASM_COVERAGE_TOOLCHAIN:-1.98.0}"
+# wasm-bindgen-test 0.3.80 pins minicov 0.3.8 (LLVM 22/profraw v10).
+# LLVM 23 (Rust 1.99+) changes the runtime layout; pin only this coverage
+# toolchain (issue #219).
+export RUSTUP_TOOLCHAIN="${WASM_COVERAGE_TOOLCHAIN:-1.98.1}"
 export RUST_LOG="${WASM_COVERAGE_LOG:-warn}"
 export CARGO_BUILD_JOBS=1
 export CARGO_PROFILE_DEV_DEBUG=0

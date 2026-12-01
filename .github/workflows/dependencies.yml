@@ -1,8 +1,9 @@
 name: Dependencies
 
 # Every dependency stays on its latest release (PR #106 review): Cargo crates
-# and their lock files, NuGet packages, npm packages, GitHub Actions, and the
-# Node.js and .NET versions the workflows set up. Dependabot
+# and npm packages with their lock files, NuGet packages, GitHub Actions, the
+# Node.js, .NET, Python and Rust versions the workflows set up, the .NET
+# target frameworks, the pre-commit hooks and the Dockerfile base images. Dependabot
 # (.github/dependabot.yml) opens the pull requests that bump them; this check
 # fails while anything is still behind, on every pull request and daily on
 # main, so a new upstream release is noticed within a day. A dependency that

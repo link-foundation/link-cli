@@ -158,10 +158,12 @@ jobs:
           node-version: '26.x'
 
       - name: Setup matching WASM coverage tools
-        # minicov 0.3.8 and wasm-bindgen-test 0.3.79 use LLVM 22's profile
-        # layout. This pin applies only to coverage; production uses stable.
+        # wasm-bindgen-test 0.3.80 requires minicov =0.3.8, which writes LLVM
+        # 22's profile layout; Rust 1.99 moved to LLVM 23, so 1.98 is the last
+        # line coverage can use. This pin applies only to coverage; production
+        # uses stable.
         run: |
-          rustup toolchain install 1.98.0 --profile minimal --no-self-update --target wasm32-unknown-unknown --component llvm-tools-preview
+          rustup toolchain install 1.98.1 --profile minimal --no-self-update --target wasm32-unknown-unknown --component llvm-tools-preview # held back: https://github.com/link-foundation/link-cli/issues/219
 
       # Prefer checksum-verified binaries. If a new coverage release has yet
       # to reach the action manifest, install that exact crate from crates.io.

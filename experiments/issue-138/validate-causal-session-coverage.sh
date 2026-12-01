@@ -20,7 +20,7 @@ cargo llvm-cov test --manifest-path rust/Cargo.toml --all-features --test engine
 cargo llvm-cov report --manifest-path rust/Cargo.toml --branch --json \
   --output-path "$prefix-native.json" > "$prefix-native-report.log" 2>&1
 printf 'NATIVE SUPPLEMENT PASS %s\n' "$(date -u +%FT%TZ)"
-export RUSTUP_TOOLCHAIN=1.98.0 RUST_LOG=warn WASM_BINDGEN_TEST_TIMEOUT=30
+export RUSTUP_TOOLCHAIN=1.98.1 RUST_LOG=warn WASM_BINDGEN_TEST_TIMEOUT=30
 export CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUNNER=wasm-bindgen-test-runner
 export CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS='-Cinstrument-coverage -Zcoverage-options=branch -Zno-profiler-runtime -Clink-args=--no-gc-sections --cfg=wasm_bindgen_unstable_test_coverage -Clink-arg=--max-memory=268435456'
 cargo llvm-cov test --manifest-path rust/wasm/Cargo.toml --target wasm32-unknown-unknown \

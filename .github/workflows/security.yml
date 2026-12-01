@@ -238,7 +238,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@v7
         with:
-          python-version: '3.14'
+          python-version: '3.15'
       - name: Audit pinned tools and their resolved dependencies
         run: pipx run pip-audit==2.10.1 --strict --requirement .github/scripts/requirements-quality.txt
 

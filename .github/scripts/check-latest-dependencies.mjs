@@ -8,13 +8,23 @@
  * - Cargo dependencies (crates.io), plus every package in the Cargo.lock
  *   files (`cargo update --dry-run`);
  * - NuGet packages of every .csproj (nuget.org);
- * - npm dependencies, declared and locked (registry.npmjs.org);
+ * - npm dependencies, declared and locked (registry.npmjs.org), plus every
+ *   package in the package-lock.json files (`npm update --package-lock-only`
+ *   in a scratch copy, compared with the tracked lock);
  * - GitHub Actions used by the workflows (major tags of the action's repo);
  *   actions and Docker images pinned to a commit or digest with a `# vX.Y.Z`
  *   comment, or to an exact tag, against the latest release tag of the repo;
- * - Node.js and .NET versions set up by the workflows (latest LTS), tools
- *   installed with taiki-e/install-action or `cargo install --version`
- *   (crates.io) and `pipx run name==version` (PyPI).
+ * - Node.js and .NET versions set up by the workflows (latest LTS), the
+ *   Python version (the newest that actions/setup-python installs), Rust
+ *   toolchains installed by version (the stable channel), tools installed
+ *   with taiki-e/install-action or `cargo install --version` (crates.io),
+ *   `pipx run name==version` (PyPI) and `npm install --global name@version`
+ *   (npm);
+ * - the target framework of every .csproj and .props file (latest .NET LTS);
+ * - the repositories (`rev:`) and the `additional_dependencies` of
+ *   .pre-commit-config.yaml (release tags and PyPI);
+ * - the base images of every Dockerfile: a version tag against the release of
+ *   its runtime, and a Debian codename against Debian stable.
  *
  * A declared version is compared only as far as it is written: `v7` matches
  * any 7.x release, `24.x` any 24.x, and `2.0.21` exactly 2.0.21.
@@ -45,7 +55,8 @@
  */
 
 import { execFileSync, spawnSync } from 'node:child_process';
-import { appendFileSync, readFileSync } from 'node:fs';
+import { appendFileSync, copyFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
@@ -178,12 +189,13 @@ export function parseCsproj(text) {
 /** Dependencies and devDependencies of a package.json, without range operators. */
 export function parsePackageJson(text) {
   const manifest = JSON.parse(text);
-  return Object.entries({ ...manifest.dependencies, ...manifest.devDependencies }).map(
-    ([name, range]) => ({
-      name,
-      version: range.replace(/^[\^~=]/, ''),
-    }),
-  );
+  return Object.entries({
+    ...manifest.dependencies,
+    ...manifest.devDependencies,
+  }).map(([name, range]) => ({
+    name,
+    version: range.replace(/^[\^~=]/, ''),
+  }));
 }
 
 /** Locked versions of a package-lock.json's direct dependencies. */
@@ -191,7 +203,10 @@ export function parsePackageLock(text, names) {
   const packages = JSON.parse(text).packages ?? {};
   return names
     .filter((name) => packages[`node_modules/${name}`])
-    .map((name) => ({ name, version: packages[`node_modules/${name}`].version }));
+    .map((name) => ({
+      name,
+      version: packages[`node_modules/${name}`].version,
+    }));
 }
 
 /** Actions pinned to a major tag (`owner/repo[/path]@vN`), keyed by repository. */
@@ -227,14 +242,23 @@ export function parsePinnedWorkflowActions(text) {
   return actions;
 }
 
-/** Runtimes and tools a workflow installs: node-version, dotnet-version, `tool: name@version`,
- * `cargo install name --version x.y.z` and `pipx run name==x.y.z`. */
+const runtimes = { node: 'Node.js', dotnet: '.NET', python: 'Python' };
+
+/** Runtimes and tools a workflow installs: node-version, dotnet-version, python-version,
+ * `rustup toolchain install x.y.z`, `tool: name@version`, `cargo install name --version x.y.z`,
+ * `pipx run name==x.y.z` and `npm install --global name@x.y.z`. */
 export function parseWorkflowTools(text) {
   const tools = [];
   for (const [, kind, version, comment] of text.matchAll(
-    /^\s*(node|dotnet)-version:\s*['"]?([\w.]+)['"]?\s*(?:#(.*))?$/gm,
+    /^\s*(node|dotnet|python)-version:\s*['"]?([\w.]+)['"]?\s*(?:#(.*))?$/gm,
   )) {
-    tools.push(withBlocker({ kind, name: kind === 'node' ? 'Node.js' : '.NET', version }, comment));
+    tools.push(withBlocker({ kind, name: runtimes[kind], version }, comment));
+  }
+  // A channel name (`stable`) follows the releases by itself.
+  for (const [, version, comment] of text.matchAll(
+    /\brustup toolchain install\s+(\d+\.\d+(?:\.\d+)?)\b[^#\n]*(?:#(.*))?$/gm,
+  )) {
+    tools.push(withBlocker({ kind: 'rust', name: 'Rust', version }, comment));
   }
   for (const [, list, comment] of text.matchAll(/^\s*tool:\s*([^#\n]+?)\s*(?:#(.*))?$/gm)) {
     for (const entry of list.split(',')) {
@@ -253,7 +277,113 @@ export function parseWorkflowTools(text) {
   )) {
     tools.push(withBlocker({ kind: 'pypi', name, version }, comment));
   }
+  for (const [, name, version, comment] of text.matchAll(
+    /\bnpm (?:install|i) (?:--global|-g)\s+((?:@[\w.-]+\/)?[\w.-]+)@(\d+(?:\.\d+)*)\b[^#\n]*(?:#(.*))?$/gm,
+  )) {
+    tools.push(withBlocker({ kind: 'npm', name, version }, comment));
+  }
   return tools;
+}
+
+/** `<TargetFramework>netX.Y</TargetFramework>` (or a `;` list of them) as .NET versions. */
+export function parseTargetFrameworks(text) {
+  const frameworks = [];
+  for (const [, list, comment] of text.matchAll(
+    /<TargetFrameworks?>([^<]+)<\/TargetFrameworks?>[ \t]*(.*)$/gm,
+  )) {
+    for (const framework of list.split(';')) {
+      const version = /^\s*net(\d+\.\d+)\s*$/.exec(framework)?.[1];
+      if (version) frameworks.push(withBlocker({ name: '.NET', version }, comment));
+    }
+  }
+  return frameworks;
+}
+
+/**
+ * The hook repositories (`rev:` of a GitHub `repo:`, as release tags) and the
+ * pinned `additional_dependencies` (PyPI) of a .pre-commit-config.yaml. An
+ * unpinned additional dependency would float, so it is refused.
+ */
+export function parsePreCommitConfig(text) {
+  const entries = [];
+  let repository = null;
+  for (const line of text.split('\n')) {
+    const repo = /^\s*-\s*repo:\s*(\S+)/.exec(line);
+    if (repo) {
+      repository = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/.exec(repo[1])?.[1];
+      continue;
+    }
+    const [code, comment] = splitTomlComment(line);
+    const rev = /^\s*rev:\s*['"]?([^'"\s]+)['"]?\s*$/.exec(code);
+    if (rev && repository)
+      entries.push(withBlocker({ kind: 'release', name: repository, version: rev[1] }, comment));
+    if (/^\s*additional_dependencies:/.test(code) && !/:\s*\[.*\]\s*$/.test(code))
+      throw Error(`Unsupported pre-commit additional_dependencies: ${code.trim()}`);
+    const extra = /^\s*additional_dependencies:\s*\[(.*)\]\s*$/.exec(code);
+    for (const dependency of extra ? extra[1].split(',') : []) {
+      const value = dependency.trim().replace(/^['"]|['"]$/g, '');
+      const pinned = /^([\w.-]+)==(\d+(?:\.\d+)+)$/.exec(value);
+      if (!pinned) throw Error(`Unsupported pre-commit additional dependency: ${value}`);
+      entries.push(withBlocker({ kind: 'pypi', name: pinned[1], version: pinned[2] }, comment));
+    }
+  }
+  return entries;
+}
+
+/** Debian releases by codename, for the base images that name one. */
+export const debianReleases = Object.freeze({
+  buster: '10',
+  bullseye: '11',
+  bookworm: '12',
+  trixie: '13',
+  forky: '14',
+  duke: '15',
+});
+
+/** The runtimes whose version an official image's tag starts with. */
+const imageRuntimes = { rust: 'rust', node: 'node', python: 'python' };
+
+/**
+ * The base images of a Dockerfile: the version a tag starts with (`rust:1-…`)
+ * against the release of the image's runtime, and the Debian codename it
+ * names (`…-trixie`) against Debian stable. A later stage that starts from an
+ * earlier one is skipped; an image without a tag, or with a version of an
+ * image this check does not know, is refused rather than skipped. A
+ * Dockerfile comment fills its own line, so the comment lines right above a
+ * `FROM` hold its image back.
+ */
+export function parseDockerfile(text) {
+  const entries = [];
+  const stages = new Set(['scratch']);
+  let comments = '';
+  for (const line of text.split('\n')) {
+    if (/^\s*#/.test(line)) {
+      comments += line;
+      continue;
+    }
+    const from = /^\s*FROM\s+(?:--platform=\S+\s+)?(\S+)(?:\s+AS\s+(\S+))?\s*$/i.exec(line);
+    const comment = comments;
+    comments = '';
+    if (!from) continue;
+    const [, image, stage] = from;
+    const known = stages.has(image.toLowerCase());
+    if (stage) stages.add(stage.toLowerCase());
+    if (known) continue;
+    const [, name, tag = ''] = /^([^:@]+)(?::([^@]+))?/.exec(image);
+    const version = /^\d+(?:\.\d+)*(?=$|-)/.exec(tag)?.[0];
+    const codenames = tag.split('-').filter((part) => Object.hasOwn(debianReleases, part));
+    if (!version && codenames.length === 0) throw Error(`Unsupported base image tag: ${image}`);
+    if (version) {
+      if (!Object.hasOwn(imageRuntimes, name))
+        throw Error(`Unsupported versioned base image: ${image}`);
+      entries.push(withBlocker({ kind: imageRuntimes[name], name: image, version }, comment));
+    }
+    for (const codename of codenames)
+      entries.push(
+        withBlocker({ kind: 'debian', name: image, version: debianReleases[codename] }, comment),
+      );
+  }
+  return entries;
 }
 
 /** `Updating name vA -> vB` lines of `cargo update --dry-run`. */
@@ -305,12 +435,25 @@ export async function withRetries(operation, { attempts = 4, delayMs = 1000 } = 
  * fetch reports every network failure as "fetch failed" and keeps the reason
  * in `cause`, so the cause is added to the message.
  */
-export async function fetchJson(url, headers = {}, { fetchImpl = fetch, ...retry } = {}) {
+export async function fetchJson(url, headers = {}, options = {}) {
+  return fetchBody(url, (response) => response.json(), headers, options);
+}
+
+/** GET `url` as text, retried like `fetchJson`. */
+export async function fetchText(url, headers = {}, options = {}) {
+  return fetchBody(url, (response) => response.text(), headers, options);
+}
+
+function fetchBody(url, read, headers, { fetchImpl = fetch, ...retry }) {
   return withRetries(async () => {
     let response;
     try {
       response = await fetchImpl(url, {
-        headers: { 'User-Agent': userAgent, Accept: 'application/json', ...headers },
+        headers: {
+          'User-Agent': userAgent,
+          Accept: 'application/json',
+          ...headers,
+        },
         signal: AbortSignal.timeout(30_000),
       });
     } catch (error) {
@@ -319,7 +462,7 @@ export async function fetchJson(url, headers = {}, { fetchImpl = fetch, ...retry
         : '';
       throw new Error(`${url}: ${error.message}${cause}`, { cause: error });
     }
-    if (response.ok) return response.json();
+    if (response.ok) return read(response);
     const failure = `${url} answered ${response.status}`;
     throw response.status === 429 || response.status >= 500
       ? new Error(failure)
@@ -330,11 +473,27 @@ export async function fetchJson(url, headers = {}, { fetchImpl = fetch, ...retry
 /** Tag names of a GitHub repository, retried like the registry lookups. */
 function remoteTags(name) {
   return withRetries(async () =>
-    execFileSync('git', ['ls-remote', '--tags', `https://github.com/${name}`], { encoding: 'utf8' })
+    execFileSync('git', ['ls-remote', '--tags', `https://github.com/${name}`], {
+      encoding: 'utf8',
+    })
       .split('\n')
       .map((line) => line.split('refs/tags/')[1])
       .filter(Boolean),
   );
+}
+
+/** The Rust version of a `channel-rust-stable.toml` manifest. */
+export function rustStable(manifest) {
+  const version = /^\[pkg\.rust\]\n(?:.*\n)*?version = "(\d+\.\d+\.\d+)/m.exec(manifest)?.[1];
+  if (!version) throw Error('The Rust stable channel manifest names no rust version');
+  return version;
+}
+
+/** The major version of Debian stable, from the suite's `Release` file. */
+export function debianStable(release) {
+  const version = /^Version:\s*(\d+)/m.exec(release)?.[1];
+  if (!version) throw Error('The Debian stable Release file names no version');
+  return version;
 }
 
 const registries = {
@@ -352,6 +511,20 @@ const registries = {
   pypi: async (name) => (await fetchJson(`https://pypi.org/pypi/${name}/json`)).info.version,
   node: async () =>
     (await fetchJson('https://nodejs.org/dist/index.json')).find((release) => release.lts).version,
+  python: async () =>
+    latestStable(
+      (
+        await fetchJson(
+          'https://raw.githubusercontent.com/actions/python-versions/main/versions-manifest.json',
+        )
+      )
+        .filter((release) => release.stable)
+        .map((release) => release.version),
+    ),
+  rust: async () =>
+    rustStable(await fetchText('https://static.rust-lang.org/dist/channel-rust-stable.toml')),
+  debian: async () =>
+    debianStable(await fetchText('https://deb.debian.org/debian/dists/stable/Release')),
   dotnet: async () =>
     latestStable(
       (
@@ -423,6 +596,19 @@ function collectDependencies(files) {
     for (const dependency of parseCsproj(read(project)))
       entries.push({ registry: 'nuget', source: project, ...dependency });
   }
+  for (const project of files.filter((file) => /\.(?:csproj|props)$/.test(file))) {
+    for (const framework of parseTargetFrameworks(read(project)))
+      entries.push({ registry: 'dotnet', source: project, ...framework });
+  }
+  for (const config of named('.pre-commit-config.yaml')) {
+    for (const { kind, ...dependency } of parsePreCommitConfig(read(config)))
+      entries.push({ registry: kind, source: config, ...dependency });
+  }
+  for (const dockerfile of files.filter((file) => /(?:^|\/)Dockerfile(?:\.[\w-]+)?$/.test(file))) {
+    if (dockerfile.endsWith('.dockerignore')) continue;
+    for (const { kind, ...image } of parseDockerfile(read(dockerfile)))
+      entries.push({ registry: kind, source: dockerfile, ...image });
+  }
   for (const manifest of files.filter((file) => /(^|\/)requirements[^/]*\.txt$/.test(file))) {
     for (const dependency of parseRequirements(read(manifest)))
       entries.push({ registry: 'pypi', source: manifest, ...dependency });
@@ -473,6 +659,65 @@ export function checkLockfiles(files, { run = spawnSync, root = repoRoot } = {})
     }
     for (const update of parseCargoUpdates(stderr ?? ''))
       outdated.push({ source: `${directory}/Cargo.lock`, ...update });
+  }
+  return { outdated, failures };
+}
+
+/** The locked packages whose version differs between two package-lock.json texts. */
+export function diffPackageLocks(before, after) {
+  const versions = (text) =>
+    Object.fromEntries(
+      Object.entries(JSON.parse(text).packages ?? {})
+        .filter(([path]) => path !== '')
+        .map(([path, { version }]) => [path.replace(/^node_modules\//, ''), version]),
+    );
+  const old = versions(before);
+  const updated = versions(after);
+  return [...new Set([...Object.keys(old), ...Object.keys(updated)])]
+    .filter((name) => old[name] !== updated[name])
+    .map((name) => ({
+      name,
+      version: old[name] ?? 'none',
+      latest: updated[name] ?? 'none',
+    }));
+}
+
+/**
+ * Transitive npm packages behind the newest release their ranges allow: npm
+ * has no dry run that reports them (`npm update --dry-run` lists nothing
+ * with `--package-lock-only`), so the lock is updated in a scratch copy of
+ * its package and compared with the tracked one.
+ */
+export function checkNpmLockfiles(files, { run = spawnSync, root = repoRoot } = {}) {
+  const outdated = [];
+  const failures = [];
+  const locks = files.filter(
+    (file) =>
+      /(^|\/)package-lock\.json$/.test(file) && files.includes(join(dirname(file), 'package.json')),
+  );
+  for (const lock of locks) {
+    const scratch = mkdtempSync(join(tmpdir(), 'check-npm-lock-'));
+    try {
+      for (const name of ['package.json', 'package-lock.json'])
+        copyFileSync(join(root, dirname(lock), name), join(scratch, name));
+      const { status, error, stdout, stderr } = run(
+        'npm',
+        ['update', '--package-lock-only', '--ignore-scripts', '--no-audit', '--no-fund'],
+        { cwd: scratch, encoding: 'utf8' },
+      );
+      if (error || status !== 0) {
+        failures.push(
+          `${lock}: npm update failed (${error?.message ?? `exit ${status}`}): ${stderr || stdout || 'no diagnostic'}`,
+        );
+        continue;
+      }
+      const before = readFileSync(join(root, lock), 'utf8');
+      const after = readFileSync(join(scratch, 'package-lock.json'), 'utf8');
+      for (const update of diffPackageLocks(before, after))
+        outdated.push({ source: lock, ...update });
+    } finally {
+      rmSync(scratch, { recursive: true, force: true });
+    }
   }
   return { outdated, failures };
 }
@@ -534,13 +779,14 @@ async function main() {
     }),
   );
   if (!process.argv.includes('--skip-lockfiles')) {
-    const locked = checkLockfiles(files);
-    outdated.push(...locked.outdated);
-    failures.push(...locked.failures);
+    for (const locked of [checkLockfiles(files), checkNpmLockfiles(files)]) {
+      outdated.push(...locked.outdated);
+      failures.push(...locked.failures);
+    }
   }
 
   console.log(
-    `Checked ${entries.length} declared versions${process.argv.includes('--skip-lockfiles') ? '' : ' and the Cargo.lock files'}.`,
+    `Checked ${entries.length} declared versions${process.argv.includes('--skip-lockfiles') ? '' : ' and the Cargo.lock and package-lock.json files'}.`,
   );
   if (held.length > 0)
     report(`${held.length} dependencies are held back by open issues`, table(held, true));
