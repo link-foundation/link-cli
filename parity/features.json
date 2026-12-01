@@ -947,8 +947,17 @@
           "js/server/test/graphql-*.test.mjs",
           "js/server/test/differential/graphql.test.mjs"
         ],
-        "fingerprint": "bc058d7a6a34a95e"
-      }
+        "fingerprint": "d37fbc5030a40557"
+      },
+      "parityExceptions": [
+        {
+          "fingerprints": {
+            "javascript": "d37fbc5030a40557"
+          },
+          "reason": "JavaScript-only refactor: graphql-server.js exports its existing listen helper so the S3 server reuses it; the GraphQL endpoint behaves the same, and Rust and C# have no such helper to share.",
+          "ref": "https://github.com/link-foundation/link-cli/pull/217"
+        }
+      ]
     },
     {
       "id": "object-storage",
@@ -995,8 +1004,17 @@
         "fingerprint": "55632981e2d00903"
       },
       "javascript": {
-        "status": "missing",
-        "issue": "https://github.com/link-foundation/link-cli/issues/216"
+        "status": "implemented",
+        "sources": [
+          "js/server/src/main-s3.js",
+          "js/server/src/s3-*.js"
+        ],
+        "tests": [
+          "js/server/test/main-s3.test.mjs",
+          "js/server/test/s3-*.test.mjs",
+          "js/server/test/helpers/s3-conformance.mjs"
+        ],
+        "fingerprint": "8701b24726438ff7"
       }
     },
     {
@@ -1076,7 +1094,7 @@
           "js/server/test/env-files.test.mjs",
           "js/server/test/differential/cli.test.mjs"
         ],
-        "fingerprint": "ae0b9417e475b2fe"
+        "fingerprint": "627fa26663207781"
       },
       "parityExceptions": [
         {
@@ -1085,13 +1103,6 @@
           },
           "reason": "C# import option parsing moved to the existing CLI I/O helper. The flags, defaults, parsing, and execution behavior are identical.",
           "ref": "https://github.com/link-foundation/link-cli/pull/208"
-        },
-        {
-          "fingerprints": {
-            "rust": "fcdfe52ffef699d4"
-          },
-          "reason": "The Rust clink parses --s3 and --s3-* first; the C# and JavaScript --s3 options follow in this pull request, where this acknowledgement is removed.",
-          "ref": "https://github.com/link-foundation/link-cli/pull/217"
         }
       ]
     },

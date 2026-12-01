@@ -7,7 +7,7 @@ it runs on Node.js 20 and later, Bun and Deno, on Linux, macOS and Windows.
 
 The client library, [`@link-foundation/link-cli-client`](../client/README.md),
 talks to a `clink` server. This package **is** a `clink`: it opens a store in
-your process, or serves one to clients over TCP, IPC or GraphQL.
+your process, or serves one to clients over TCP, IPC, GraphQL or the S3 API.
 
 | Use | Entry point |
 | --- | --- |
@@ -17,6 +17,7 @@ your process, or serves one to clients over TCP, IPC or GraphQL.
 | Transactions, version control, triggers, permissions | the decorators of `src/index.js` |
 | Protocol server and client | `LinksServer`, `LinksClient`, `Endpoint` |
 | GraphQL endpoint for Deep | `GraphqlServer`, or `clink --serve ADDR --graphql` |
+| S3-compatible object storage | `S3Server` over `LinksObjectStore`, or `clink --serve ADDR --s3` |
 
 Use the CLI's [versioned migrations](../../docs/MIGRATIONS.md) to deploy and
 roll back changes to a local links network.
@@ -44,6 +45,7 @@ clink --db family.links --serve 127.0.0.1:7878            # the clink protocol o
 clink --serve unix:/tmp/links.sock --forward 127.0.0.1:7878 # a relay
 clink --connect 127.0.0.1:7878 '() ((1 1))'                 # a protocol client
 clink --db family.links --serve 127.0.0.1:8080 --graphql    # GraphQL for Deep
+clink --db objects.links --serve 127.0.0.1:9000 --s3 --s3-access-key k --s3-secret-key s # S3
 clink --db family.links --lock pid --lock-timeout 5000 --in batch.lino # store locking
 clink --db family.links --lock-status                       # who holds the store
 ```
@@ -205,6 +207,29 @@ The endpoints are those of the Rust `clink --serve` (see
 `register(kind, connect, listen)` of `src/ipc.js` adds a kind of your own.
 `pipe:` is a Windows named pipe on Windows and a FIFO elsewhere, as in Rust.
 
+## Object storage
+
+`clink --db DB --serve ADDR --s3` serves the store as an S3-compatible
+endpoint, as the Rust `clink` does: buckets, objects, multipart uploads and
+their metadata are links in `DB`, and the bytes are files in `DB.objects`
+(`--s3-blobs dir:PATH` picks another folder, `--s3-blobs memory` keeps them in
+RAM). It speaks Signature Version 4 and 2, `aws-chunked` bodies and the
+`x-amz-checksum-*` checksums, so the AWS CLI and `boto3` work against it:
+
+```bash
+clink --db objects.links --serve 127.0.0.1:9000 --s3 --s3-access-key k --s3-secret-key s &
+AWS_ACCESS_KEY_ID=k AWS_SECRET_ACCESS_KEY=s aws --endpoint-url http://127.0.0.1:9000 s3 sync ./site s3://site
+```
+
+Without `--s3-access-key` (or `CLINK_S3_ACCESS_KEY` and `CLINK_S3_SECRET_KEY`)
+every request is anonymous and allowed, and `clink` warns about it; with keys
+an unsigned request gets `403 AccessDenied`. `--s3-replica URL` (repeatable)
+copies every write to other S3 endpoints, within the request
+(`--s3-replication sync`, or `sync:N` for N acknowledgements) or after it
+(`async`). SIGINT and SIGTERM stop the server and save the store. In code,
+`(await S3Server.bind(address)).serve(store, s3Settings())` serves a
+`LinksObjectStore`, an `S3ClientStore` or a `ReplicatedObjectStore`.
+
 ## Differences from the Rust `clink`
 
 - `clink --version` prints the version of this package.
@@ -217,6 +242,10 @@ The endpoints are those of the Rust `clink --serve` (see
   There `clink` takes the `--lock pid` lock by default (`--trace` says so)
   and an explicit `--lock flock` fails, so every other process on the store
   must use `--lock pid` too.
+- No LFS volumes for object storage: `--s3-volume` and `--s3-blobs lfs:IMAGE`
+  fail with an error that says they need the Rust `clink` built with its `lfs`
+  feature. `--s3-maintain-every` is capped at 2^31 - 1 ms, the longest timer
+  Node.js keeps.
 - I/O error texts use the POSIX wording of the Rust standard library on
   every platform.
 - A JavaScript number is exact only up to 2^53 - 1, so a `u64` address of

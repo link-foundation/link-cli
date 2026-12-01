@@ -87,7 +87,8 @@ export async function socketAddresses(address, lookup = dnsLookup) {
   return found.map((entry) => [entry.address, Number(port)]);
 }
 
-function listen(server, host, port) {
+/** Listens on `host:port`; rejects with the error when it cannot. */
+export function listen(server, host, port) {
   return new Promise((resolve, reject) => {
     server.once('error', reject);
     server.listen({ host, port }, () => {

@@ -224,6 +224,26 @@ const HELP_TEXT = [
   '          The x-hasura-admin-secret that bypasses --permissions in --graphql\n',
   '      --deep-package <FILE>\n',
   '          Load a Deep package (JSON rows of links) before --graphql serves\n',
+  '      --s3\n',
+  '          With --serve: speak the S3 REST API, the catalog as links in --db\n',
+  '      --s3-blobs <dir:PATH|memory|lfs:IMAGE>\n',
+  '          Where object bytes live (default: dir:<db>.objects)\n',
+  '      --s3-volume <IMAGE|memory>\n',
+  '          Keep catalog and bytes in one LFS volume instead of --db\n',
+  '      --s3-volume-size <SIZE>\n',
+  '          Size of a new LFS volume, e.g. 512M or 4G (default: 1G)\n',
+  '      --s3-replica <URL>\n',
+  '          Copy every write to another S3 node (repeatable)\n',
+  '      --s3-replication <sync|sync:N|async>\n',
+  '          Wait for all (or N) replicas in the request, or catch up later\n',
+  '      --s3-access-key <KEY>, --s3-secret-key <SECRET>\n',
+  '          Signature V4 credentials (env CLINK_S3_ACCESS_KEY/SECRET_KEY)\n',
+  '      --s3-region <REGION>, --s3-domain <DOMAIN>\n',
+  '          Region (default: us-east-1); domain for <bucket>.<domain> hosts\n',
+  '      --s3-max-body <SIZE>, --s3-min-part-size <SIZE>\n',
+  '          Largest request body (5G) and smallest multipart part (5M)\n',
+  '      --s3-maintain-every <MS>\n',
+  '          Interval of asynchronous replication and cleanup (default: 1000)\n',
   '      --connect <ADDR>\n',
   '          Send the query to a clink server on a --serve endpoint (e.g.\n',
   '          127.0.0.1:7878 or shm:/tmp/links) instead of opening a database;\n',
@@ -395,6 +415,12 @@ export class Cli {
     this.jwtSecret = null;
     this.graphqlAdminSecret = null;
     this.deepPackages = [];
+    /**
+     * `--s3` and every `--s3-*` option, in order, as `[name without --, value]`
+     * (a bare `--s3` is `true` or the boolean literal after it); main-s3.js
+     * checks them.
+     */
+    this.s3 = [];
     this.connect = null;
     this.protocol = null;
     this.externalReferences = false;
@@ -429,6 +455,10 @@ export class Cli {
     };
     while (position < args.length) {
       const arg = args[position++];
+      if (arg === '--s3' || arg.startsWith('--s3-') || arg.startsWith('--s3=')) {
+        cli.#setS3(arg, nextValue, nextBool);
+        continue;
+      }
       const equals = arg.startsWith('--') ? arg.indexOf('=') : -1;
       const inline = equals > 0 ? INLINE.get(arg.slice(0, equals)) : undefined;
       if (inline !== undefined) {
@@ -493,6 +523,16 @@ export class Cli {
       default:
         this[option.field] = value;
     }
+  }
+
+  /** Rust's `--s3*` arm: `--name=value`, a bare `--s3` with an optional boolean, or `--name value`. */
+  #setS3(arg, nextValue, nextBool) {
+    const equals = arg.indexOf('=');
+    let entry;
+    if (equals >= 0) entry = [arg.slice(2, equals), arg.slice(equals + 1)];
+    else if (arg === '--s3') entry = ['s3', String(nextBool())];
+    else entry = [arg.slice(2), nextValue(arg)];
+    this.s3.push(entry);
   }
 
   #setPositionalQuery(value) {
