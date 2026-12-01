@@ -1,0 +1,5 @@
+# Only the Rust crate and the entrypoint go into the build context.
+*
+!rust/
+rust/target/
+!examples/object-storage/deploy/docker-entrypoint.sh

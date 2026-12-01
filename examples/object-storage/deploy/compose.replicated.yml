@@ -1,0 +1,49 @@
+# A primary that copies every write to two replicas before it answers
+# (`--s3-replication sync`; `sync:1` waits for one, `async` for none).
+# Read from any node; write through the primary.
+#
+#   docker compose -f examples/object-storage/deploy/compose.replicated.yml up --build -d
+#   aws --endpoint-url http://127.0.0.1:9000 s3 cp file s3://default/   # primary
+#   aws --endpoint-url http://127.0.0.1:9011 s3 ls s3://default/        # replica
+x-node: &node
+  build:
+    context: ../../..
+    dockerfile: examples/object-storage/deploy/Dockerfile
+  image: clink-s3:local
+  environment:
+    CLINK_S3_ACCESS_KEY: ${CLINK_S3_ACCESS_KEY:-clink}
+    CLINK_S3_SECRET_KEY: ${CLINK_S3_SECRET_KEY:-clink-secret}
+  stop_signal: SIGTERM
+  restart: unless-stopped
+
+services:
+  primary:
+    <<: *node
+    command:
+      - --db
+      - /data/s3.links
+      - --s3-replica
+      - http://replica-1:9000
+      - --s3-replica
+      - http://replica-2:9000
+      - --s3-replication
+      - ${CLINK_S3_REPLICATION:-sync}
+    ports: ["9000:9000"]
+    volumes: ["primary:/data"]
+    depends_on: [replica-1, replica-2]
+  replica-1:
+    <<: *node
+    command: ["--db", "/data/s3.links"]
+    ports: ["9011:9000"]
+    volumes: ["replica-1:/data"]
+  replica-2:
+    <<: *node
+    # This replica keeps its bytes in an LFS volume image instead of files.
+    command: ["--db", "/data/s3.links", "--s3-blobs", "lfs:/data/blobs.lfs", "--s3-volume-size", "1G"]
+    ports: ["9012:9000"]
+    volumes: ["replica-2:/data"]
+
+volumes:
+  primary:
+  replica-1:
+  replica-2:

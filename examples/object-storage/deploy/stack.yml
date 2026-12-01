@@ -1,0 +1,58 @@
+# Docker Swarm: a primary and two replicas, the keys as Swarm secrets.
+#
+#   docker build -f examples/object-storage/deploy/Dockerfile -t clink-s3:local .
+#   docker swarm init                                   # once, on a manager
+#   printf clink        | docker secret create clink_s3_access_key -
+#   printf clink-secret | docker secret create clink_s3_secret_key -
+#   docker stack deploy -c examples/object-storage/deploy/stack.yml clink
+#
+# On a multi-node swarm push the image to a registry first and add
+# `--with-registry-auth`. Each node keeps its own volume, so pin every
+# service to one node (placement constraints) to keep its data.
+x-node: &node
+  image: ${CLINK_S3_IMAGE:-clink-s3:local}
+  environment:
+    CLINK_S3_ACCESS_KEY_FILE: /run/secrets/clink_s3_access_key
+    CLINK_S3_SECRET_KEY_FILE: /run/secrets/clink_s3_secret_key
+  secrets: [clink_s3_access_key, clink_s3_secret_key]
+  stop_signal: SIGTERM
+  deploy:
+    replicas: 1
+    restart_policy:
+      condition: on-failure
+
+services:
+  primary:
+    <<: *node
+    command:
+      - --db
+      - /data/s3.links
+      - --s3-replica
+      - http://replica-1:9000
+      - --s3-replica
+      - http://replica-2:9000
+      - --s3-replication
+      - sync:1
+    ports: ["9000:9000"]
+    volumes: ["primary:/data"]
+  replica-1:
+    <<: *node
+    command: ["--db", "/data/s3.links"]
+    ports: ["9011:9000"]
+    volumes: ["replica-1:/data"]
+  replica-2:
+    <<: *node
+    # A replica kept in RAM: one LFS volume in process memory, so it needs no
+    # mount (swarm drops a tmpfs mount's `mode`, leaving it root-only).
+    command: ["--s3-volume", "memory", "--s3-volume-size", "256M"]
+    ports: ["9012:9000"]
+
+secrets:
+  clink_s3_access_key:
+    external: true
+  clink_s3_secret_key:
+    external: true
+
+volumes:
+  primary:
+  replica-1:

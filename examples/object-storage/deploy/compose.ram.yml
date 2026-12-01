@@ -1,0 +1,44 @@
+# clink S3 nodes kept entirely in RAM, for tests and caches: nothing touches
+# a disk and everything is gone when a container stops.
+#
+#   docker compose -f examples/object-storage/deploy/compose.ram.yml up --build -d
+#
+# - `tmpfs` (port 9000): links catalog and bytes on a tmpfs mount (a RAM disk);
+# - `ram-blobs` (port 9001): links catalog on tmpfs, bytes in process memory;
+# - `lfs-ram` (port 9002): one LFS volume in process memory (catalog and bytes
+#   in one journal), no links database at all.
+x-node: &node
+  build:
+    context: ../../..
+    dockerfile: examples/object-storage/deploy/Dockerfile
+  image: clink-s3:local
+  environment:
+    CLINK_S3_ACCESS_KEY: ${CLINK_S3_ACCESS_KEY:-clink}
+    CLINK_S3_SECRET_KEY: ${CLINK_S3_SECRET_KEY:-clink-secret}
+  stop_signal: SIGTERM
+
+services:
+  tmpfs:
+    <<: *node
+    command: ["--db", "/data/s3.links"]
+    ports: ["9000:9000"]
+    volumes:
+      - type: tmpfs
+        target: /data
+        tmpfs:
+          size: 268435456
+          mode: 0o1777
+  ram-blobs:
+    <<: *node
+    command: ["--db", "/data/s3.links", "--s3-blobs", "memory"]
+    ports: ["9001:9000"]
+    volumes:
+      - type: tmpfs
+        target: /data
+        tmpfs:
+          size: 67108864
+          mode: 0o1777
+  lfs-ram:
+    <<: *node
+    command: ["--s3-volume", "memory", "--s3-volume-size", "256M"]
+    ports: ["9002:9000"]
