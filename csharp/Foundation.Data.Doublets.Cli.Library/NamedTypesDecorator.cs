@@ -54,6 +54,8 @@ namespace Foundation.Data.Doublets.Cli
         private static (ILinks<TLinkAddress> Links, DurableMappedMemory Memory) CreateOwnedStore(string filename)
         {
             var step = UnitedMemoryLinks<TLinkAddress>.DefaultLinksSizeStep;
+            if (TextLinksFile<TLinkAddress>.IsText(filename))
+                TextLinksFile<TLinkAddress>.ConvertInPlace(filename, externalReferences: false);
             var memory = new DurableMappedMemory(filename, step);
             return (CreateStore(memory, step), memory);
         }
@@ -77,16 +79,23 @@ namespace Foundation.Data.Doublets.Cli
         {
             var namesFilename = MakeNamesDatabaseFilename(filename);
             var step = UnitedMemoryLinks<TLinkAddress>.DefaultLinksSizeStep;
-            var data = new ReadOnlyMappedMemory(filename);
+            var data = OpenReadOnlyMemory(filename, externalReferences: false);
             var pinned = PinOwnedStore(CreateStore(data, Math.Min(step, data.ReservedCapacity)));
             try
             {
-                var names = new ReadOnlyMappedMemory(namesFilename);
+                var names = OpenReadOnlyMemory(namesFilename, externalReferences: true);
                 var (facade, named) = NamesDatabase<TLinkAddress>.Open(names, Math.Min(step, names.ReservedCapacity));
                 return new NamedTypesDecorator<TLinkAddress>(pinned, facade, named, namesFilename, tracingEnabled);
             }
             catch { LinksFacadeDisposer.Dispose(pinned); throw; }
         }
+
+        /// <summary>A private view of the store at <paramref name="path"/>; a text database the
+        /// Rust or JavaScript CLI wrote is read into memory as the united file it describes.</summary>
+        private static IResizableDirectMemory OpenReadOnlyMemory(string path, bool externalReferences) =>
+            TextLinksFile<TLinkAddress>.IsText(path)
+                ? TextLinksFile<TLinkAddress>.OpenInMemory(path, externalReferences)
+                : new ReadOnlyMappedMemory(path);
 
         public static string MakeNamesDatabaseFilename(string databaseFilename)
         {
@@ -115,6 +124,8 @@ namespace Foundation.Data.Doublets.Cli
             if (_tracingEnabled) DiagnosticOutput.WriteLine($"[Trace] Constructing NamedTypesDecorator with names DB: {namesDatabaseFilename}");
             try
             {
+                if (TextLinksFile<TLinkAddress>.IsText(namesDatabaseFilename))
+                    TextLinksFile<TLinkAddress>.ConvertInPlace(namesDatabaseFilename, externalReferences: true);
                 _namesMemory = new DurableMappedMemory(namesDatabaseFilename, UnitedMemoryLinks<TLinkAddress>.DefaultLinksSizeStep);
                 (_namedLinksFacade, NamedLinks) = NamesDatabase<TLinkAddress>.Open(_namesMemory);
             }

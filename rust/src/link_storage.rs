@@ -18,6 +18,7 @@ use crate::storage::StorageRevision;
 use crate::text_storage_format::{
     name_metadata, needs_name_metadata, parse_link_line, parse_name_metadata, NAME_HEADER,
 };
+use crate::united_links_file;
 
 /// Callback invoked once per `(before, after)` change a write produced.
 ///
@@ -74,6 +75,9 @@ pub struct LinkStorage {
     db_path: PathBuf,
     revision: StorageRevision,
     trace: bool,
+    /// Whether the file is the binary store of the C# CLI, which a save
+    /// then writes again (see [`crate::united_links_file`]).
+    united: bool,
 }
 
 impl LinkStorage {
@@ -94,6 +98,7 @@ impl LinkStorage {
             db_path,
             revision: StorageRevision::default(),
             trace,
+            united: false,
         };
 
         // Load existing database if it exists
@@ -121,6 +126,7 @@ impl LinkStorage {
             db_path: PathBuf::new(),
             revision: StorageRevision::default(),
             trace,
+            united: false,
         }
     }
 
@@ -210,6 +216,9 @@ impl LinkStorage {
 
     /// Loads links from the database file
     fn load(&mut self) -> Result<()> {
+        if united_links_file::is_united(&self.db_path)? {
+            return self.load_united();
+        }
         let file = File::open(&self.db_path)
             .with_context(|| format!("Failed to open database: {}", self.db_path.display()))?;
 
@@ -269,6 +278,25 @@ impl LinkStorage {
             );
         }
 
+        Ok(())
+    }
+
+    /// Loads the binary file of the C# CLI; its free list is the stack.
+    fn load_united(&mut self) -> Result<()> {
+        let image = united_links_file::read(&self.db_path)?;
+        for link in image.links {
+            self.links.insert(link.index, link);
+        }
+        self.allocated = image.allocated;
+        self.unused = image.unused;
+        self.united = true;
+        if self.trace {
+            crate::diagnostics::stderr!(
+                "[TRACE] Loaded {} links from binary {}",
+                self.links.len(),
+                self.db_path.display()
+            );
+        }
         Ok(())
     }
 
@@ -379,7 +407,7 @@ impl LinkStorage {
             .create_new(true)
             .open(&saving)
             .with_context(|| format!("Failed to create database: {}", saving.display()))?;
-        self.write_to(file)
+        self.write_file(file, &saving)
             .and_then(|()| {
                 std::fs::rename(&saving, &self.db_path).with_context(|| {
                     format!("Failed to replace database: {}", self.db_path.display())
@@ -395,6 +423,24 @@ impl LinkStorage {
         }
 
         Ok(())
+    }
+
+    /// Writes the binary store a binary database was loaded from (names have
+    /// no place in it, so a storage that holds any keeps them as text), and
+    /// the database text otherwise.
+    fn write_file(&self, file: File, path: &Path) -> Result<()> {
+        if !self.united || !self.names.is_empty() {
+            return self.write_to(file);
+        }
+        drop(file);
+        let mut links: Vec<Link> = self.links.values().copied().collect();
+        links.sort_by_key(|link| link.index);
+        let image = united_links_file::UnitedImage {
+            links,
+            allocated: self.allocated,
+            unused: self.unused.clone(),
+        };
+        united_links_file::write(path, &image)
     }
 
     /// Writes the database text of [`save`](Self::save) to `file`.

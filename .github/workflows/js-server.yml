@@ -23,6 +23,8 @@ on:
       - 'docs/protocol/**'
       - 'examples/concurrent-writers/**'
       - 'examples/embedded-store/**'
+      - 'csharp/**'
+      - 'examples/binary-compat/**'
   pull_request:
     branches:
       - main
@@ -38,6 +40,8 @@ on:
       - 'docs/protocol/**'
       - 'examples/concurrent-writers/**'
       - 'examples/embedded-store/**'
+      - 'csharp/**'
+      - 'examples/binary-compat/**'
   workflow_dispatch:
     inputs:
       verify_trusted_publishing:
@@ -317,6 +321,85 @@ jobs:
             rust/target
           key: ${{ steps.cargo-cache.outputs.cache-primary-key }}
 
+  # One `--db` written by each clink (Rust, C#, JavaScript) and reopened,
+  # written and read back by each other one, plain and as an S3 catalog
+  # (issue #216): examples/binary-compat/matrix.mjs fails when any read
+  # differs or a run leaves other links or another free list.
+  binary-compat:
+    needs: [javascript]
+    if: inputs.verify_trusted_publishing != true
+    name: Database files across the Rust, C# and JavaScript clink
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    concurrency:
+      group: check-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' && github.ref || github.event_name == 'push' && github.sha || github.run_id }}-binary-compat
+      cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' }}
+    env:
+      CLINK_RUST: ${{ github.workspace }}/rust/target/release/clink
+      CLINK_CSHARP: dotnet ${{ github.workspace }}/csharp/Foundation.Data.Doublets.Cli/bin/Release/net10.0/clink.dll
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Rust
+        shell: bash
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '26.x'
+          cache: npm
+          cache-dependency-path: js/server/package-lock.json
+
+      - name: Install npm dependencies
+        working-directory: js/server
+        run: npm ci
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.403' # Exact version uses the public builds feed; channel redirect returns HTTP 409.
+
+      # Falls back to the differential job's cache, which holds the same
+      # release clink.
+      - name: Restore cargo cache
+        id: cargo-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust/target
+          key: ${{ runner.os }}-js-server-binary-compat-cargo-${{ hashFiles('rust/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-js-server-binary-compat-cargo-
+            ${{ runner.os }}-js-server-cargo-
+
+      - name: Build the Rust clink
+        run: cargo build --release --locked --manifest-path rust/Cargo.toml --bin clink
+
+      - name: Build the C# clink
+        run: dotnet build csharp/Foundation.Data.Doublets.Cli/Foundation.Data.Doublets.Cli.csproj -c Release
+
+      - name: Open each clink's database with each other clink
+        shell: bash # -eo pipefail: the matrix exit status fails the step
+        run: node examples/binary-compat/matrix.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # Pull request caches are scoped to their merge ref, so only main
+      # saves; every branch restores main's cache (issue #172).
+      - name: Save cargo cache
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.cargo-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust/target
+          key: ${{ steps.cargo-cache.outputs.cache-primary-key }}
+
   package-check:
     name: Validate npm tarball
     if: inputs.verify_trusted_publishing != true
@@ -395,9 +478,10 @@ jobs:
           VERSION: ${{ steps.check.outputs.version }}
         run: | # zizmor: ignore[adhoc-packages] -- exact pinned release, see below
           # Trusted publishing needs npm 11.5.1+. Pinned to an exact release
-          # of the 11 line (Node.js ^20.17.0 || >=22.9.0, so 26.x included),
-          # so the npm that publishes does not change with the runner's Node.js.
-          npm install --global npm@11.21.1
+          # (npm 12 needs Node.js ^22.22.2 || ^24.15.0 || >=26.0.0, so 26.x is
+          # included), so the npm that publishes does not change with the
+          # runner's Node.js.
+          npm install --global npm@12.2.3
           if npm publish --access public --provenance --loglevel verbose; then
             exit 0
           fi
@@ -435,6 +519,7 @@ jobs:
       - unit
       - portability
       - differential
+      - binary-compat
       - package-check
       - release
       - verify-public-package

@@ -42,6 +42,7 @@ import {
   splitWhitespace,
   trim,
 } from './text-storage-format.js';
+import { isUnited, parseUnited, unitedBytes } from './united-links-file.js';
 import { retryWindowsFileOperation } from './windows-file-retry.js';
 
 /** Prefix of the database line that records the freed addresses. */
@@ -118,6 +119,9 @@ export class LinkStorage extends NamedTypeLinks {
     this.stderr = stderr;
     this.indexedLookups = false;
     this.fileLock = null;
+    // Whether the file is the binary store of the C# CLI, which `save` then
+    // writes again (united-links-file.js).
+    this.united = false;
     // An empty path never exists, which is what makes the store in-memory.
     if (existsSync(dbPath)) this.load();
     this.revision = storageRevision(dbPath);
@@ -284,6 +288,10 @@ export class LinkStorage extends NamedTypeLinks {
     } finally {
       closeSync(fd);
     }
+    if (isUnited(bytes)) {
+      this.loadUnited(bytes);
+      return;
+    }
     let recordedUnused = null;
     rawLines(bytes).forEach((raw, number) => {
       let text;
@@ -320,6 +328,32 @@ export class LinkStorage extends NamedTypeLinks {
     });
     this.unused = this.restoreUnused(recordedUnused);
     this.traceLine(`Loaded ${this.links.size} links from ${path}`);
+  }
+
+  /** Loads the binary file of the C# CLI; its free list is the stack. */
+  loadUnited(bytes) {
+    let image;
+    try {
+      image = parseUnited(bytes);
+    } catch (error) {
+      throw new Error(`Invalid binary database: ${this.dbPath}`, { cause: error });
+    }
+    for (const value of image.links) this.links.insert(value);
+    this.allocated = image.allocated;
+    this.unused = image.unused;
+    this.united = true;
+    this.traceLine(`Loaded ${this.links.size} links from binary ${this.dbPath}`);
+  }
+
+  /**
+   * What `save` writes: the binary store a binary database was loaded from
+   * (names have no place in it, so a store holding any keeps them as text),
+   * and the database text otherwise.
+   */
+  fileContents() {
+    if (!this.united || this.names.size > 0) return this.databaseText();
+    const links = [...this.links.values()].sort((left, right) => left.index - right.index);
+    return unitedBytes({ links, allocated: this.allocated, unused: this.unused });
   }
 
   /**
@@ -404,7 +438,7 @@ export class LinkStorage extends NamedTypeLinks {
     }
     try {
       try {
-        writeFileSync(fd, this.databaseText());
+        writeFileSync(fd, this.fileContents());
       } finally {
         closeSync(fd);
       }

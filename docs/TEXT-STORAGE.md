@@ -4,6 +4,8 @@ Rust's `LinkStorage` stores its own in-memory doublets and optional inline names
 in a line-oriented replacement file. It requires no SQLite provider. The normal
 `NamedTypesDecorator` Unicode names sidecar, C# mapped doublets and engine revision
 logs have their own formats; this file is not an interchange format for them.
+The C# `clink` does open a `--db` of plain rows, and Rust and JavaScript open its
+binary store; [one `--db` file for every clink](DATABASE-FILES.md) describes how.
 
 Ordinary rows retain their existing representation:
 
