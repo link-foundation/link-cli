@@ -1,5 +1,7 @@
 using System.Globalization;
+using System.Net.Security;
 using System.Net.Sockets;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 
 namespace Foundation.Data.Doublets.Cli.ObjectStorage;
@@ -9,7 +11,7 @@ namespace Foundation.Data.Doublets.Cli.ObjectStorage;
 /// can be a replica (or the primary) of a <see cref="ReplicatedObjectStore"/>.
 /// </summary>
 /// <remarks>
-/// Requests are signed with Signature Version 4 and sent over plain HTTP, one connection per request. S3 has no
+/// Requests are signed with Signature Version 4 and sent over HTTP or HTTPS, one connection per request. S3 has no
 /// request that returns the bytes of an uploaded part, so <see cref="ReadPart"/> is not implemented, and the part
 /// sizes of remote multipart objects are not known.
 /// </remarks>
@@ -22,30 +24,45 @@ public sealed class S3ClientStore : IObjectStore
     private readonly S3Credentials? _credentials;
     private readonly string _region;
 
-    /// <summary><paramref name="endpoint"/> is <c>http://host:port</c> (TLS is left to a proxy).</summary>
+    /// <summary><paramref name="endpoint"/> is <c>http://host:port</c> or <c>https://host:port</c>.</summary>
     public S3ClientStore(string endpoint, S3Credentials? credentials, string region)
     {
         ArgumentNullException.ThrowIfNull(endpoint);
         ArgumentNullException.ThrowIfNull(region);
-        if (!endpoint.StartsWith("http://", StringComparison.Ordinal))
+        if (endpoint.StartsWith("https://", StringComparison.Ordinal))
         {
-            throw S3Error.InvalidArgument("Only http:// S3 endpoints are supported.");
+            _secure = true;
         }
-        var authority = endpoint["http://".Length..].TrimEnd('/');
+        else if (!endpoint.StartsWith("http://", StringComparison.Ordinal))
+        {
+            throw S3Error.InvalidArgument("Only http:// and https:// S3 endpoints are supported.");
+        }
+        var authority = endpoint[(_secure ? "https://" : "http://").Length..].TrimEnd('/');
         if (authority.Length == 0 || authority.Contains('/', StringComparison.Ordinal))
         {
-            throw S3Error.InvalidArgument("An S3 endpoint is http://host:port, without a path.");
+            throw S3Error.InvalidArgument("An S3 endpoint is http(s)://host:port, without a path.");
         }
         _authority = authority;
         _credentials = credentials;
         _region = region;
     }
 
+    private readonly bool _secure;
+
     /// <summary>How long a request may wait for the endpoint.</summary>
     public TimeSpan Timeout { get; init; } = TimeSpan.FromSeconds(60);
 
-    /// <summary><c>http://host:port</c>.</summary>
-    public string Endpoint => $"http://{_authority}";
+    /// <summary>
+    /// Whether requests carry <c>x-clink-replicated: 1</c>, so another <c>clink</c> applies them as they are: no
+    /// versioning, tags or policy, and <c>x-amz-meta-clink-*</c> kept.
+    /// </summary>
+    public bool Replicated { get; init; }
+
+    /// <summary>CA certificates trusted for <c>https://</c> on top of the platform's roots.</summary>
+    public X509Certificate2Collection? TrustedCertificates { get; init; }
+
+    /// <summary><c>http://host:port</c> or <c>https://host:port</c>.</summary>
+    public string Endpoint => $"{(_secure ? "https" : "http")}://{_authority}";
 
     private static string PathOf(string bucket, string key) =>
         bucket.Length == 0 ? "/" : key.Length == 0 ? $"/{bucket}" : $"/{bucket}/{Descriptor.PercentEncode(key, true)}";
@@ -61,7 +78,59 @@ public sealed class S3ClientStore : IObjectStore
         {
             return (_authority[..colon].Trim('[', ']'), port);
         }
-        return (_authority.Trim('[', ']'), 80);
+        return (_authority.Trim('[', ']'), _secure ? 443 : 80);
+    }
+
+    /// <summary>Accepts a certificate the platform trusts, or one that chains to <see cref="TrustedCertificates"/>.</summary>
+    private bool Validate(X509Certificate? certificate, X509Chain? chain, SslPolicyErrors errors)
+    {
+        if (errors == SslPolicyErrors.None)
+        {
+            return true;
+        }
+        if (errors != SslPolicyErrors.RemoteCertificateChainErrors || TrustedCertificates is not { Count: > 0 } trusted
+            || certificate is null)
+        {
+            return false;
+        }
+        using var custom = new X509Chain();
+        custom.ChainPolicy.TrustMode = X509ChainTrustMode.CustomRootTrust;
+        custom.ChainPolicy.CustomTrustStore.AddRange(trusted);
+        custom.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
+        if (chain is not null)
+        {
+            foreach (var element in chain.ChainElements)
+            {
+                custom.ChainPolicy.ExtraStore.Add(element.Certificate);
+            }
+        }
+        using var leaf = new X509Certificate2(certificate);
+        return custom.Build(leaf);
+    }
+
+    /// <summary>The stream of a connected client: the socket's, or TLS over it.</summary>
+    private Stream Open(TcpClient client, string host, int timeout)
+    {
+        var network = client.GetStream();
+        network.ReadTimeout = timeout;
+        network.WriteTimeout = timeout;
+        if (!_secure)
+        {
+            return network;
+        }
+        var secure = new SslStream(network, false, (_, certificate, chain, errors) => Validate(certificate, chain, errors));
+        try
+        {
+            using var cancel = new CancellationTokenSource(timeout);
+            var options = new SslClientAuthenticationOptions { TargetHost = host };
+            secure.AuthenticateAsClientAsync(options, cancel.Token).GetAwaiter().GetResult();
+        }
+        catch (Exception error) when (error is System.Security.Authentication.AuthenticationException or OperationCanceledException)
+        {
+            secure.Dispose();
+            throw new IOException($"TLS failed: {error.Message}", error);
+        }
+        return secure;
     }
 
     /// <summary>Sends one request; S3 errors (also those in a 200 body) are thrown.</summary>
@@ -76,6 +145,10 @@ public sealed class S3ClientStore : IObjectStore
             '&',
             query.Select(pair => $"{Descriptor.PercentEncode(pair.Name, false)}={Descriptor.PercentEncode(pair.Value, false)}"));
         headers.Add(("host", _authority));
+        if (Replicated)
+        {
+            headers.Add(("x-clink-replicated", "1"));
+        }
         if (_credentials is not null)
         {
             SigV4.Sign(_credentials, _region, method, path, rawQuery, headers, Digest.Sha256Hex(body), ObjectStoreRules.NowMillis());
@@ -98,9 +171,7 @@ public sealed class S3ClientStore : IObjectStore
                 throw new IOException("the connection timed out");
             }
             client.NoDelay = true;
-            using var stream = client.GetStream();
-            stream.ReadTimeout = timeout;
-            stream.WriteTimeout = timeout;
+            using var stream = Open(client, host, timeout);
             stream.Write(Encoding.UTF8.GetBytes(text.ToString()));
             stream.Write(body);
             stream.Flush();
@@ -294,6 +365,17 @@ public sealed class S3ClientStore : IObjectStore
     }
 
     public void DeleteObject(string bucket, string key) => Send("DELETE", PathOf(bucket, key), [], [], []);
+
+    /// <summary>A server-side <c>CopyObject</c> with <c>x-amz-metadata-directive: REPLACE</c>.</summary>
+    public ObjectInfo CopyObject(string sourceBucket, string sourceKey, string bucket, string key, ObjectMeta meta)
+    {
+        ArgumentNullException.ThrowIfNull(meta);
+        var headers = MetaHeaders(meta);
+        headers.Add(("x-amz-copy-source", $"/{sourceBucket}/{Descriptor.PercentEncode(sourceKey, true)}"));
+        headers.Add(("x-amz-metadata-directive", "REPLACE"));
+        Send("PUT", PathOf(bucket, key), [], headers, []);
+        return HeadObject(bucket, key);
+    }
 
     public IReadOnlyList<ObjectInfo> ListObjects(string bucket, string prefix)
     {

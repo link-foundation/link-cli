@@ -19,6 +19,68 @@ public interface IBlobStore
 
     /// <summary>Every stored address, for garbage collection.</summary>
     IReadOnlyList<string> List();
+
+    /// <summary>
+    /// Stores <paramref name="data"/> under the address <paramref name="id"/> exactly: <c>[0-9a-f]{64}</c> or
+    /// <c>[0-9a-f]{64}.[0-9]+</c>.
+    /// </summary>
+    void PutAt(string id, ReadOnlySpan<byte> data);
+
+    /// <summary>Background work, such as a scrub.</summary>
+    void Maintain()
+    {
+    }
+}
+
+/// <summary>The blob addresses every store accepts.</summary>
+public static class BlobIds
+{
+    /// <summary>Whether <paramref name="id"/> is <c>[0-9a-f]{64}</c> or <c>[0-9a-f]{64}.[0-9]+</c>.</summary>
+    public static bool IsValid(string? id)
+    {
+        if (id is null || id.Length < 64 || !id.AsSpan(0, 64).ContainsOnlyHex())
+        {
+            return false;
+        }
+        if (id.Length == 64)
+        {
+            return true;
+        }
+        return id[64] == '.' && id.Length > 65 && id.AsSpan(65).ContainsOnlyDigits();
+    }
+
+    /// <summary>Throws unless <paramref name="id"/> is a valid address.</summary>
+    public static void Check(string id)
+    {
+        if (!IsValid(id))
+        {
+            throw new InvalidOperationException($"\"{id}\" is not a blob address");
+        }
+    }
+
+    private static bool ContainsOnlyHex(this ReadOnlySpan<char> text)
+    {
+        foreach (var c in text)
+        {
+            if (c is not ((>= '0' and <= '9') or (>= 'a' and <= 'f')))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static bool ContainsOnlyDigits(this ReadOnlySpan<char> text)
+    {
+        foreach (var c in text)
+        {
+            if (c is not (>= '0' and <= '9'))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
 }
 
 /// <summary>Blobs in RAM: for tests, caches and nodes whose disk is a RAM disk.</summary>
@@ -46,6 +108,12 @@ public sealed class MemoryBlobStore : IBlobStore
     public void Delete(string id) => _blobs.Remove(id);
 
     public IReadOnlyList<string> List() => [.. _blobs.Keys];
+
+    public void PutAt(string id, ReadOnlySpan<byte> data)
+    {
+        BlobIds.Check(id);
+        _blobs[id] = data.ToArray();
+    }
 
     internal static byte[] Slice(byte[] data, (long Start, long End)? range)
     {
@@ -96,25 +164,33 @@ public sealed class DirectoryBlobStore : IBlobStore
 
     private string PathOf(string id) => Path.Combine(Root, id[..2], id);
 
-    private static bool IsValidId(string id) => id.Length == 64 && id.All(char.IsAsciiHexDigit);
+    private static bool IsValidId(string id) => BlobIds.IsValid(id);
 
-    private static void CheckId(string id)
-    {
-        if (!IsValidId(id))
-        {
-            throw new InvalidOperationException($"\"{id}\" is not a blob address");
-        }
-    }
+    private static void CheckId(string id) => BlobIds.Check(id);
 
     public string Put(ReadOnlySpan<byte> data)
     {
         var id = Digest.Sha256Hex(data);
-        var path = PathOf(id);
-        if (File.Exists(path))
+        if (!File.Exists(PathOf(id)))
         {
-            return id;
+            Write(id, data);
         }
-        var temporary = Path.Combine(Root, "tmp", $"{id}.{ObjectStoreRules.NewId()}");
+        return id;
+    }
+
+    public void PutAt(string id, ReadOnlySpan<byte> data)
+    {
+        CheckId(id);
+        Write(id, data);
+    }
+
+    /// <summary>Writes a temporary file and renames it into place; recreates the directory when it was removed.</summary>
+    private void Write(string id, ReadOnlySpan<byte> data)
+    {
+        var path = PathOf(id);
+        var folder = Path.Combine(Root, "tmp");
+        Directory.CreateDirectory(folder);
+        var temporary = Path.Combine(folder, $"{id}.{ObjectStoreRules.NewId()}");
         using (var file = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write))
         {
             file.Write(data);
@@ -125,7 +201,6 @@ public sealed class DirectoryBlobStore : IBlobStore
         }
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.Move(temporary, path, overwrite: true);
-        return id;
     }
 
     public byte[] Get(string id, (long Start, long End)? range)
@@ -169,6 +244,10 @@ public sealed class DirectoryBlobStore : IBlobStore
     public IReadOnlyList<string> List()
     {
         var ids = new List<string>();
+        if (!Directory.Exists(Root))
+        {
+            return ids;
+        }
         foreach (var shard in Directory.EnumerateDirectories(Root))
         {
             if (Path.GetFileName(shard) == "tmp")

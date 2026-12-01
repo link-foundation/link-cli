@@ -64,7 +64,10 @@ public class S3ApiTests
         var missing = Call(s, "GET", "/nothing/here");
         Assert.Equal(404, missing.Status);
         Assert.Contains("<Code>NoSuchBucket</Code>", Text(missing));
-        Assert.Equal(501, Call(s, "GET", "/docs?policy").Status);
+        var noPolicy = Call(s, "GET", "/docs?policy");
+        Assert.Equal(404, noPolicy.Status);
+        Assert.Contains("<Code>NoSuchBucketPolicy</Code>", Text(noPolicy));
+        Assert.Equal(501, Call(s, "GET", "/docs?website").Status);
         Assert.Equal(409, Call(s, "DELETE", "/docs").Status);
         Assert.Equal(405, Call(s, "PATCH", "/docs/c").Status);
     }

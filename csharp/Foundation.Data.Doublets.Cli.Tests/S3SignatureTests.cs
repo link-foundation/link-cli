@@ -179,9 +179,13 @@ public class S3SignatureTests
     [Fact]
     public void ServerRefusesAnonymousRequestsWhenCredentialsAreSet()
     {
+        // An unsigned request goes on as anonymous, which only a bucket policy can allow (features specification, section 3).
         var settings = new S3Settings { Credentials = Credentials };
         var request = new S3Request { Method = "GET", RawPath = "/", Headers = [("host", "localhost")] };
-        var refused = Assert.Throws<S3Error>(() => S3Server.Prepare(request, settings, Now));
-        Assert.Equal(403, refused.Status);
+        Assert.False(S3Server.Prepare(request, settings, Now).Authenticated);
+        using var catalog = new TemporaryCatalog();
+        Assert.Equal(403, S3Api.Handle(catalog.Store, settings.Api, request).Status);
+        var signedOff = new S3Request { Method = "GET", RawPath = "/", Headers = [("host", "localhost")] };
+        Assert.True(S3Server.Prepare(signedOff, new S3Settings(), Now).Authenticated);
     }
 }

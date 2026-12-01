@@ -365,6 +365,21 @@ public sealed class LinksObjectStore : IObjectStore
 
     public ObjectInfo HeadObject(string bucket, string key) => Current(bucket, key) ?? throw S3Error.NoSuchKey();
 
+    /// <summary>Copies by reference: the new version names the source's blobs and keeps its ETag.</summary>
+    public ObjectInfo CopyObject(string sourceBucket, string sourceKey, string bucket, string key, ObjectMeta meta)
+    {
+        ArgumentNullException.ThrowIfNull(meta);
+        ObjectStoreRules.ValidateKey(key);
+        var source = HeadObject(sourceBucket, sourceKey);
+        Bucket(bucket);
+        var info = source with { Key = key, LastModified = ObjectStoreRules.NowMillis(), Meta = meta.Normalized() };
+        Transaction([], () => StoreVersion(bucket, info));
+        return info;
+    }
+
+    /// <summary>Background work of the blob store (an erasure scrub).</summary>
+    public void Maintain() => Blobs.Maintain();
+
     public (ObjectInfo Info, byte[] Data) ReadObject(string bucket, string key, (long Start, long End)? range)
     {
         var info = HeadObject(bucket, key);

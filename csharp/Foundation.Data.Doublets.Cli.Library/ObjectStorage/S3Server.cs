@@ -1,7 +1,9 @@
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.Net;
+using System.Net.Security;
 using System.Net.Sockets;
+using System.Security.Cryptography.X509Certificates;
 using Foundation.Data.Doublets.Cli.Protocol;
 
 namespace Foundation.Data.Doublets.Cli.ObjectStorage;
@@ -28,6 +30,12 @@ public sealed record S3Settings
 
     /// <summary>How long an idle connection is kept open.</summary>
     public TimeSpan IdleTimeout { get; init; } = TimeSpan.FromSeconds(120);
+
+    /// <summary>With a certificate (and its private key), the server accepts only HTTPS.</summary>
+    public X509Certificate2? Tls { get; init; }
+
+    /// <summary>The intermediate certificates sent after <see cref="Tls"/>.</summary>
+    public X509Certificate2Collection? TlsChain { get; init; }
 }
 
 /// <summary>
@@ -119,7 +127,17 @@ public sealed class S3Server : IDisposable
             {
                 break;
             }
-            job.Reply.TrySetResult(S3Api.Handle(store, settings.Api, job.Request));
+            var response = S3Api.Handle(store, settings.Api, job.Request);
+            Action? completion = null;
+            try
+            {
+                completion = store.TakeCompletion();
+            }
+            catch (S3Error error)
+            {
+                response = S3Api.ErrorResponse(error, job.Request.RawPath, "");
+            }
+            job.Reply.TrySetResult((response, completion));
         }
         Maintain(store);
     }
@@ -178,12 +196,29 @@ public sealed class S3Server : IDisposable
             {
                 // Small responses go out at once rather than waiting for delayed ACKs.
                 client.NoDelay = true;
-                var stream = client.GetStream();
-                stream.ReadTimeout = (int)Math.Min(int.MaxValue, settings.IdleTimeout.TotalMilliseconds);
-                Converse(stream, settings);
+                var network = client.GetStream();
+                network.ReadTimeout = (int)Math.Min(int.MaxValue, settings.IdleTimeout.TotalMilliseconds);
+                var remote = (client.Client.RemoteEndPoint as IPEndPoint)?.Address;
+                if (settings.Tls is not { } certificate)
+                {
+                    Converse(network, settings, remote, false);
+                    return;
+                }
+                using var secure = new SslStream(network, false);
+                var context = SslStreamCertificateContext.Create(certificate, settings.TlsChain, offline: true);
+                var options = new SslServerAuthenticationOptions
+                {
+                    ServerCertificateContext = context,
+                    ClientCertificateRequired = false,
+                };
+                using (var handshake = new CancellationTokenSource(TimeSpan.FromSeconds(30)))
+                {
+                    secure.AuthenticateAsServerAsync(options, handshake.Token).GetAwaiter().GetResult();
+                }
+                Converse(secure, settings, remote, true);
             }
         }
-        catch (Exception error) when (error is IOException or SocketException or ObjectDisposedException or OperationCanceledException or InvalidOperationException)
+        catch (Exception error) when (error is IOException or SocketException or ObjectDisposedException or OperationCanceledException or InvalidOperationException or System.Security.Authentication.AuthenticationException)
         {
             // The peer went away or the server stopped.
         }
@@ -193,7 +228,7 @@ public sealed class S3Server : IDisposable
         }
     }
 
-    private void Converse(NetworkStream stream, S3Settings settings)
+    private void Converse(Stream stream, S3Settings settings, IPAddress? remote, bool secure)
     {
         var reader = new HttpReader(stream);
         while (true)
@@ -216,6 +251,8 @@ public sealed class S3Server : IDisposable
             {
                 return;
             }
+            request.RemoteAddress = remote;
+            request.Secure = secure;
             var head = request.Method == "HEAD";
             var keepAlive = request.KeepAlive;
             if (Execute(request, settings, id) is not { } response)
@@ -245,7 +282,26 @@ public sealed class S3Server : IDisposable
             return S3Api.ErrorResponse(S3Error.From(error), resource, id);
         }
         var job = new Job(prepared);
-        return _jobs.TryAdd(job) ? job.Reply.Task.GetAwaiter().GetResult() : null;
+        if (!_jobs.TryAdd(job))
+        {
+            return null;
+        }
+        var (response, completion) = job.Reply.Task.GetAwaiter().GetResult();
+        if (completion is null)
+        {
+            return response;
+        }
+        try
+        {
+            // Forwarding to peers runs here, off the store thread, so two nodes forwarding to each other never wait
+            // on each other's store thread.
+            completion();
+            return response;
+        }
+        catch (S3Error error)
+        {
+            return S3Api.ErrorResponse(error, resource, id);
+        }
     }
 
     /// <summary>
@@ -257,6 +313,7 @@ public sealed class S3Server : IDisposable
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(settings);
         SigV4Verified? verified = null;
+        request.Authenticated = true;
         if (settings.Credentials.Count == 0)
         {
             // Anonymous access for everyone.
@@ -265,7 +322,8 @@ public sealed class S3Server : IDisposable
         {
             var bucket = S3Api.VirtualHostBucket(request, settings.Api);
             var resource = bucket is null ? request.RawPath : $"/{bucket}{request.RawPath}";
-            SigV2.Verify(settings.Credentials, request.Method, resource, request.RawQuery, request.Query, request.Headers, now);
+            request.AccessKey = SigV2.Verify(
+                settings.Credentials, request.Method, resource, request.RawQuery, request.Query, request.Headers, now);
         }
         else if (SigV4.IsSigned(request.Headers, request.Query))
         {
@@ -277,10 +335,12 @@ public sealed class S3Server : IDisposable
                 request.Query,
                 request.Headers,
                 now);
+            request.AccessKey = verified.AccessKey;
         }
         else
         {
-            throw new S3Error("AccessDenied", 403, "Access Denied.");
+            // Anonymous: the API lets it through only where the bucket policy allows it.
+            request.Authenticated = false;
         }
         var payload = request.Header("x-amz-content-sha256") ?? "";
         var chunked = payload is SigV4.StreamingPayload or SigV4.StreamingPayloadTrailer or SigV4.StreamingUnsignedTrailer
@@ -335,6 +395,7 @@ public sealed class S3Server : IDisposable
     {
         public S3Request Request { get; } = request;
 
-        public TaskCompletionSource<S3Response> Reply { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource<(S3Response Response, Action? Completion)> Reply { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 }

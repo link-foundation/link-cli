@@ -36,7 +36,8 @@ public static class S3Xml
     /// <summary><c>&lt;name&gt;escaped text&lt;/name&gt;</c>.</summary>
     public static string Element(string name, string text) => $"<{name}>{Escape(text)}</{name}>";
 
-    private static S3Error Malformed() => new(
+    /// <summary>The <c>400 MalformedXML</c> of a body that does not parse or has the wrong shape.</summary>
+    public static S3Error Malformed() => new(
         "MalformedXML",
         400,
         "The XML you provided was not well-formed or did not validate against our published schema.");

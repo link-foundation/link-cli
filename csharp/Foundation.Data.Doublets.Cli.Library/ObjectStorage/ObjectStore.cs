@@ -181,6 +181,33 @@ public interface IObjectStore
     {
     }
 
+    /// <summary>
+    /// Copies an object under new metadata (write condition <see cref="WriteCondition.Always"/>); the default reads
+    /// the source and puts its bytes.
+    /// </summary>
+    ObjectInfo CopyObject(string sourceBucket, string sourceKey, string bucket, string key, ObjectMeta meta)
+    {
+        var (_, data) = ReadObject(sourceBucket, sourceKey, null);
+        return PutObject(bucket, key, data, meta, WriteCondition.Always);
+    }
+
+    /// <summary>The store below a decorator that adds behavior a replicated request must skip, or null.</summary>
+    IObjectStore? Raw() => null;
+
+    /// <summary>
+    /// Marks the operations that follow as coming from a replicated request (another node), until called with
+    /// false; decorators that forward writes do not forward those again.
+    /// </summary>
+    void Replicated(bool on)
+    {
+    }
+
+    /// <summary>
+    /// Work the last operation left to finish outside the store thread (forwarding a write to peers), or null.
+    /// The server runs it before answering; an <see cref="S3Error"/> it throws becomes the answer.
+    /// </summary>
+    Action? TakeCompletion() => null;
+
     /// <summary>The smallest size of a multipart part other than the last one.</summary>
     long MinPartSize => ObjectStoreRules.MinPartSize;
 }

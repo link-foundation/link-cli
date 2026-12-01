@@ -25,6 +25,21 @@ public sealed class S3Request
     /// <summary>Whether the connection stays open after the response.</summary>
     public bool KeepAlive { get; set; }
 
+    /// <summary>The access key of a signed request, or null.</summary>
+    public string? AccessKey { get; set; }
+
+    /// <summary>
+    /// Whether the request is signed, or the server has no credentials; false for an anonymous request to a server
+    /// with credentials.
+    /// </summary>
+    public bool Authenticated { get; set; } = true;
+
+    /// <summary>Whether the request came over TLS.</summary>
+    public bool Secure { get; set; }
+
+    /// <summary>The address of the client, when known.</summary>
+    public System.Net.IPAddress? RemoteAddress { get; set; }
+
     public string? Header(string name) => S3Http.Header(Headers, name);
 
     public string? QueryValue(string name) =>

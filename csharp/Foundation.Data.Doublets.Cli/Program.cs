@@ -409,7 +409,7 @@ rootCommand.SetAction(
 
       if (s3.UsesVolume(parseResult))
       {
-          return s3.RunVolume(parseResult);
+          return s3.RunVolume(parseResult, serveEndpoints, graphql.Enabled(parseResult), !string.IsNullOrWhiteSpace(queryOptionValue) || !string.IsNullOrWhiteSpace(queryArgumentValue));
       }
 
       if (connectAddress is not null)

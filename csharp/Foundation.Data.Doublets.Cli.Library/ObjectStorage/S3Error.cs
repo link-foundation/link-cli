@@ -36,6 +36,16 @@ public sealed class S3Error : Exception
     /// <summary>Whether the request was at fault (a 4xx status), not the store.</summary>
     public bool IsClientError => Status is >= 400 and < 500;
 
+    /// <summary>Headers the error response carries, such as <c>x-amz-delete-marker</c>.</summary>
+    public List<(string Name, string Value)> Headers { get; } = [];
+
+    /// <summary>Adds a response header; returns this error.</summary>
+    public S3Error WithHeader(string name, string value)
+    {
+        Headers.Add((name, value));
+        return this;
+    }
+
     public override string ToString() => $"{Code} ({Status}): {Message}";
 
     public static S3Error NoSuchBucket() => new("NoSuchBucket", 404, "The specified bucket does not exist");

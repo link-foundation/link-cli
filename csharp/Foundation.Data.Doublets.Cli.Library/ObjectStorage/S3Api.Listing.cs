@@ -88,7 +88,11 @@ public static partial class S3Api
     private static void OwnerElement(XmlWriter xml, string name) =>
         xml.Start(name).Leaf("ID", Owner).Leaf("DisplayName", Owner).End();
 
-    private static S3Response ListObjects(IObjectStore store, S3Request request, string bucket)
+    /// <summary>Whether a listing leaves out the reserved <c>.clink/</c> keys: unless its prefix starts with them.</summary>
+    private static bool Hidden(bool hide, string prefix, string key) =>
+        hide && ClinkMeta.IsReserved(key) && !ClinkMeta.IsReserved(prefix);
+
+    private static S3Response ListObjects(IObjectStore store, S3Request request, string bucket, bool hide)
     {
         var v2 = request.QueryValue("list-type") == "2";
         var prefix = request.QueryValue("prefix") ?? "";
@@ -122,7 +126,8 @@ public static partial class S3Api
         {
             marker = request.QueryValue("marker") ?? "";
         }
-        var page = Page(store.ListObjects(bucket, prefix), prefix, delimiter, marker, max);
+        var objects = store.ListObjects(bucket, prefix).Where(item => !Hidden(hide, prefix, item.Key));
+        var page = Page(objects, prefix, delimiter, marker, max);
         var xml = new XmlWriter("ListBucketResult");
         xml.Leaf("Name", bucket)
             .Leaf("Prefix", Encode(prefix))
@@ -182,14 +187,14 @@ public static partial class S3Api
         return S3Response.Xml(200, xml.Finish());
     }
 
-    private static S3Response ListUploads(IObjectStore store, S3Request request, string bucket)
+    private static S3Response ListUploads(IObjectStore store, S3Request request, string bucket, bool hide)
     {
         var prefix = request.QueryValue("prefix") ?? "";
         var max = MaxKeysOf(request, "max-uploads");
         var keyMarker = request.QueryValue("key-marker") ?? "";
         var idMarker = request.QueryValue("upload-id-marker") ?? "";
         var uploads = store.ListUploads(bucket)
-            .Where(upload => upload.Key.StartsWith(prefix, StringComparison.Ordinal))
+            .Where(upload => upload.Key.StartsWith(prefix, StringComparison.Ordinal) && !Hidden(hide, prefix, upload.Key))
             .Where(upload =>
             {
                 var order = string.CompareOrdinal(upload.Key, keyMarker);

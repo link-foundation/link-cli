@@ -26,7 +26,7 @@ public class CliS3Tests
 
         public string Banner { get; }
 
-        public string Url => $"http://{Address}";
+        public string Url => $"{(Banner.EndsWith("tls)", StringComparison.Ordinal) ? "https" : "http")}://{Address}";
 
         public static async Task<Server> Start(params string[] extra)
         {
@@ -44,10 +44,11 @@ public class CliS3Tests
                 throw new InvalidOperationException($"Unexpected banner '{line}'.");
             }
             var rest = line.Trim()[BannerPrefix.Length..];
-            return new Server(process, rest[..rest.IndexOf(' ', StringComparison.Ordinal)], line);
+            return new Server(process, rest[..rest.IndexOf(' ', StringComparison.Ordinal)], line.Trim());
         }
 
-        public S3ClientStore Client() => new(Url, new S3Credentials(Access, Secret), "us-east-1");
+        public S3ClientStore Client(System.Security.Cryptography.X509Certificates.X509Certificate2Collection? trusted = null) =>
+            new(Url, new S3Credentials(Access, Secret), "us-east-1") { TrustedCertificates = trusted };
 
         /// <summary>Stops the server the way a supervisor does and checks it exited cleanly.</summary>
         public void Stop()
@@ -181,6 +182,62 @@ public class CliS3Tests
         replica.Stop();
     }
 
+    [Fact]
+    public async Task APeerTakesEveryWriteOfAnActiveActiveNode()
+    {
+        using var directory = new TemporaryDirectory();
+        // b is a primary too (its own peer is away), so it applies a's tombstones.
+        using var b = await Server.Start(
+            "--db", directory.File("b.links"), "--s3-node-id", "b", "--s3-peer", "http://127.0.0.1:1", "--s3-replication", "async");
+        Assert.EndsWith("(links + files, 1 peer(s))", b.Banner, StringComparison.Ordinal);
+        using var a = await Server.Start(
+            "--db", directory.File("a.links"), "--s3-node-id", "a", "--s3-peer", b.Url, "--s3-replication", "sync:1",
+            "--s3-reconcile-every", "500");
+        Assert.EndsWith("(links + files, 1 peer(s))", a.Banner, StringComparison.Ordinal);
+        var client = a.Client();
+        client.CreateBucket("shared");
+        Put(client, "shared", "doc", "written on a");
+        Assert.Equal(Bytes("written on a"), Read(b.Client(), "shared", "doc"));
+        client.DeleteObject("shared", "doc");
+        Assert.DoesNotContain("doc", Keys(b.Client(), "shared"));
+        a.Stop();
+        b.Stop();
+    }
+
+    [Fact]
+    public async Task ServesHttpsWithThePemFilesItIsGiven()
+    {
+        using var directory = new TemporaryDirectory();
+        var (certificate, key) = TestCertificates.Write(directory.Path);
+        using var server = await Server.Start(
+            "--db", directory.File("tls.links"), "--s3-tls-cert", certificate, "--s3-tls-key", key, "--s3-tls-ca", certificate);
+        Assert.EndsWith("(links + files, tls)", server.Banner, StringComparison.Ordinal);
+        Assert.StartsWith("https://", server.Url, StringComparison.Ordinal);
+        var client = server.Client(TlsFiles.LoadAuthorities(certificate));
+        client.CreateBucket("secure");
+        Put(client, "secure", "k", "over TLS");
+        Assert.Equal(Bytes("over TLS"), Read(client, "secure", "k"));
+        Assert.ThrowsAny<Exception>(() => server.Client().ListBuckets());
+        server.Stop();
+    }
+
+    [Fact]
+    public async Task ErasureCodesTheBytesAcrossItsShards()
+    {
+        using var directory = new TemporaryDirectory();
+        var shard = directory.File("shard");
+        using var server = await Server.Start(
+            "--db", directory.File("e.links"), "--s3-erasure", "2+1", "--s3-shard", "memory", "--s3-shard", $"dir:{shard}",
+            "--s3-shard", "ram", "--s3-scrub-every", "100");
+        Assert.EndsWith("(links + erasure 2+1)", server.Banner, StringComparison.Ordinal);
+        var client = server.Client();
+        client.CreateBucket("coded");
+        Put(client, "coded", "k", "split into two data shards and one parity shard");
+        Assert.Equal(Bytes("split into two data shards and one parity shard"), Read(client, "coded", "k"));
+        Assert.NotEmpty(Directory.GetFiles(shard, "*", SearchOption.AllDirectories));
+        server.Stop();
+    }
+
     [Theory]
     [InlineData("dir:/srv/blobs", "dir", "/srv/blobs")]
     [InlineData("dir:C:\\blobs", "dir", "C:\\blobs")]
@@ -205,8 +262,18 @@ public class CliS3Tests
     [InlineData("drop --s3-blobs", new[] { "--serve", "127.0.0.1:0", "--s3-volume", "memory", "--s3-blobs", "memory" })]
     [InlineData("--s3-volume-size", new[] { "--serve", "127.0.0.1:0", "--s3-volume-size", "12Q", "--s3-volume", "memory" })]
     [InlineData("TCP only", new[] { "--serve", "unix:/tmp/x.sock", "--s3" })]
-    [InlineData("needs the Rust clink", new[] { "--serve", "127.0.0.1:0", "--s3", "--s3-volume", "memory" })]
-    [InlineData("needs the Rust clink", new[] { "--serve", "127.0.0.1:0", "--s3", "--s3-blobs", "lfs:/tmp/blobs.lfs" })]
+    [InlineData("CLINK_LFS_CLINK", new[] { "--serve", "127.0.0.1:0", "--s3", "--s3-volume", "memory" })]
+    [InlineData("CLINK_LFS_CLINK", new[] { "--serve", "127.0.0.1:0", "--s3", "--s3-blobs", "lfs:/tmp/blobs.lfs" })]
+    [InlineData("CLINK_LFS_CLINK", new[] { "--serve", "127.0.0.1:0", "--s3", "--s3-erasure", "1+0", "--s3-shard", "lfs:/tmp/shard.lfs" })]
+    [InlineData("--s3-shard needs --s3-erasure K+M.", new[] { "--serve", "127.0.0.1:0", "--s3", "--s3-shard", "memory" })]
+    [InlineData("drop --s3-erasure", new[] { "--serve", "127.0.0.1:0", "--s3", "--s3-volume", "memory", "--s3-erasure", "1+0", "--s3-shard", "memory" })]
+    [InlineData("drop --s3-blobs", new[] { "--serve", "127.0.0.1:0", "--s3", "--s3-blobs", "memory", "--s3-erasure", "1+0", "--s3-shard", "memory" })]
+    [InlineData("Invalid --s3-erasure value '4'", new[] { "--serve", "127.0.0.1:0", "--s3", "--s3-erasure", "4" })]
+    [InlineData("--s3-erasure 2+1 needs 3 --s3-shard, not 1.", new[] { "--serve", "127.0.0.1:0", "--s3", "--s3-erasure", "2+1", "--s3-shard", "memory" })]
+    [InlineData("Invalid --s3-shard value 'tape:/dev/st0'", new[] { "--serve", "127.0.0.1:0", "--s3", "--s3-erasure", "1+0", "--s3-shard", "tape:/dev/st0" })]
+    [InlineData("--s3-tls-cert and --s3-tls-key go together.", new[] { "--serve", "127.0.0.1:0", "--s3", "--s3-tls-cert", "cert.pem" })]
+    [InlineData("--s3-node-id needs a non-empty id.", new[] { "--serve", "127.0.0.1:0", "--s3", "--s3-node-id", "" })]
+    [InlineData("Invalid --s3-reconcile-every value 'soon' (milliseconds).", new[] { "--serve", "127.0.0.1:0", "--s3", "--s3-reconcile-every", "soon" })]
     public async Task RejectsInconsistentS3Options(string message, string[] extra)
     {
         using var directory = new TemporaryDirectory();
