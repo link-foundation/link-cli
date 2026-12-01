@@ -951,6 +951,70 @@
       }
     },
     {
+      "id": "object-storage",
+      "title": "S3-compatible object storage over links networks: clink --serve --s3, blobs in a folder or memory, replication",
+      "csharp": {
+        "status": "missing",
+        "issue": "https://github.com/link-foundation/link-cli/issues/216"
+      },
+      "rust": {
+        "status": "implemented",
+        "sources": [
+          "rust/src/cli_s3.rs",
+          "rust/src/object_storage/mod.rs",
+          "rust/src/object_storage/api.rs",
+          "rust/src/object_storage/blob.rs",
+          "rust/src/object_storage/catalog.rs",
+          "rust/src/object_storage/client.rs",
+          "rust/src/object_storage/descriptor.rs",
+          "rust/src/object_storage/digest.rs",
+          "rust/src/object_storage/http.rs",
+          "rust/src/object_storage/replicated.rs",
+          "rust/src/object_storage/server.rs",
+          "rust/src/object_storage/sigv2.rs",
+          "rust/src/object_storage/sigv4.rs",
+          "rust/src/object_storage/time.rs",
+          "rust/src/object_storage/xml.rs",
+          "rust/src/object_storage/tests.rs",
+          "rust/src/object_storage/tests/**"
+        ],
+        "tests": [
+          "rust/src/object_storage/tests.rs",
+          "rust/src/object_storage/tests/**",
+          "rust/tests/cli_s3_tests.rs"
+        ],
+        "fingerprint": "542be033faf3ffcb"
+      },
+      "javascript": {
+        "status": "missing",
+        "issue": "https://github.com/link-foundation/link-cli/issues/216"
+      }
+    },
+    {
+      "id": "object-storage-lfs",
+      "title": "S3 objects on an LFS volume: links and files in one journal (--s3-volume, --s3-blobs lfs:)",
+      "csharp": {
+        "status": "not-applicable",
+        "reason": "LFS (the links-fs crate, https://github.com/link-foundation/lfs) is a Rust library with no bindings for this language; this clink rejects --s3-volume and --s3-blobs lfs: with a message that names the Rust clink (docs/OBJECT-STORAGE.md)."
+      },
+      "rust": {
+        "status": "implemented",
+        "sources": [
+          "rust/src/object_storage/lfs.rs",
+          "rust/src/object_storage/lfs/**"
+        ],
+        "tests": [
+          "rust/src/object_storage/lfs/tests.rs",
+          "rust/tests/cli_s3_tests.rs"
+        ],
+        "fingerprint": "2d8d0a1e5d19ca75"
+      },
+      "javascript": {
+        "status": "not-applicable",
+        "reason": "LFS (the links-fs crate, https://github.com/link-foundation/lfs) is a Rust library with no bindings for this language; this clink rejects --s3-volume and --s3-blobs lfs: with a message that names the Rust clink (docs/OBJECT-STORAGE.md)."
+      }
+    },
+    {
       "id": "cli",
       "title": "clink command line: arguments, serve, stop signals and diagnostics",
       "csharp": {
@@ -982,7 +1046,7 @@
           "rust/tests/cli_*_tests.rs",
           "rust/tests/diagnostic_*.rs"
         ],
-        "fingerprint": "56805d7fd1110c8f"
+        "fingerprint": "fcdfe52ffef699d4"
       },
       "javascript": {
         "status": "implemented",
@@ -1012,6 +1076,13 @@
           },
           "reason": "C# import option parsing moved to the existing CLI I/O helper. The flags, defaults, parsing, and execution behavior are identical.",
           "ref": "https://github.com/link-foundation/link-cli/pull/208"
+        },
+        {
+          "fingerprints": {
+            "rust": "fcdfe52ffef699d4"
+          },
+          "reason": "The Rust clink parses --s3 and --s3-* first; the C# and JavaScript --s3 options follow in this pull request, where this acknowledgement is removed.",
+          "ref": "https://github.com/link-foundation/link-cli/pull/217"
         }
       ]
     },
