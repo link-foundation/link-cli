@@ -468,9 +468,9 @@ checksum = "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea"
 
 [[package]]
 name = "http"
-version = "1.5.0"
+version = "1.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "918d3568bebf352712bc2ef3d46a8bcf1a75b373be6539de198e9105cbbf9ce0"
+checksum = "a07dc2d082802d1782faa5b3c8ac252f3a4fc89f51e76c3f37dc2d1a5b857c05"
 dependencies = [
  "bytes",
  "itoa",
@@ -670,6 +670,8 @@ dependencies = [
  "regex-lite",
  "rpds",
  "rusqlite",
+ "rustls",
+ "rustls-pki-types",
  "serde",
  "serde_json",
  "sha2",
@@ -677,6 +679,7 @@ dependencies = [
  "thiserror",
  "ureq",
  "web-time",
+ "webpki-roots",
  "windows-sys 0.61.2",
 ]
 
@@ -921,9 +924,9 @@ dependencies = [
 
 [[package]]
 name = "platform-trees"
-version = "0.3.5"
+version = "0.3.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9979e14bb2788f13943906daa7ea9695a2b1dfcec64d9eb7302e775ffe475c5a"
+checksum = "fb696d68a028be422773bcf9d4dd92799107c8b96a103422b8c57e1aa490778e"
 dependencies = [
  "platform-num",
 ]

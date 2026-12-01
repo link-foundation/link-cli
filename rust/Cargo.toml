@@ -40,9 +40,11 @@ lru = { version = "0.19.2", default-features = false }
 # Issue 67 Rust basis crates:
 # Source: http://github.com/linksplatform/doublets-rs
 doublets = "0.21.0"
-# The trees `doublets` keeps its links in. 0.3.6 balances them differently, so
-# the database files would stop matching the JavaScript port byte for byte.
-platform-trees = "=0.3.5" # held back: https://github.com/link-foundation/link-cli/issues/218
+# The trees `doublets` keeps its links in. js/server/src/unit-store-trees.js
+# ports the 0.3.6 balancing (Chen's maintenance, issue 218), so the database
+# files match the JavaScript port byte for byte; the differential tests of
+# js/server fail if a later release balances them differently.
+platform-trees = "0.3.6"
 # Source: http://github.com/link-foundation/links-notation
 links-notation = "0.32.0"
 # Source: http://github.com/link-foundation/lino-arguments
@@ -63,6 +65,11 @@ tempfile = "3.27.0"
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 # Lets `clink --serve` stop cleanly on Ctrl-C and on termination signals.
 ctrlc = { version = "3.5.3", features = ["termination"] }
+# Issue 216: HTTPS for the S3 server (`--s3-tls-cert`) and for its https://
+# replicas, peers and shards, trusting Mozilla's roots plus `--s3-tls-ca`.
+rustls = { version = "0.23.46", default-features = false, features = ["ring", "std"] }
+rustls-pki-types = { version = "1.16.0", features = ["std"] }
+webpki-roots = "1.0.12"
 # Selected physical pager/WAL component; absent from default/native and WASM builds.
 getrandom = { version = "0.4.3", optional = true }
 rusqlite = { version = "0.43.0", default-features = false, features = ["bundled"], optional = true }

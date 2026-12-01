@@ -12,6 +12,7 @@ import { join } from 'node:path';
 import { describe, it } from 'node:test';
 
 import { scratchDirectory } from '../helpers/storage.mjs';
+import { LEGACY_SCENARIOS, legacyDatabase } from '../helpers/unit-store-legacy.mjs';
 import { randomScript, trace } from '../helpers/unit-store-trace.mjs';
 
 const RUST = process.env.CLINK_RUST_UNIT_STORE || '';
@@ -80,6 +81,12 @@ describe('the unit store against Rust', { skip }, () => {
       ].join('\n');
       compare(script, flags, initial);
     });
+
+    for (const { name: shape, count, shape: tree, script } of LEGACY_SCENARIOS) {
+      it(`rebuilds trees left too deep: ${shape} (${name})`, () => {
+        compare(script, flags, legacyDatabase(count, tree, { u32: flags.includes('--u32') }));
+      });
+    }
   }
 
   const FIXTURES = new URL('../fixtures/', import.meta.url);
