@@ -158,7 +158,7 @@
           "csharp/Foundation.Data.Doublets.Cli.Tests/NamedLinksDecoratorTests.cs",
           "csharp/Foundation.Data.Doublets.Cli.Tests/NamedTypesDecoratorTests.cs"
         ],
-        "fingerprint": "85c11b7214623852"
+        "fingerprint": "51b60c964c29fc31"
       },
       "rust": {
         "status": "implemented",
@@ -200,6 +200,13 @@
           },
           "reason": "C# named stores now open their native data and names files through private mappings for shared CLI reads. Rust and JavaScript already load those files into memory.",
           "ref": "https://github.com/link-foundation/link-cli/pull/213"
+        },
+        {
+          "fingerprints": {
+            "csharp": "51b60c964c29fc31"
+          },
+          "reason": "C# named stores open a text database the Rust or JavaScript CLI wrote by converting it to the united file it describes (feature database-file-interop). Rust and JavaScript open the C# binary file in their link storage instead, which feature doublets-storage records.",
+          "ref": "https://github.com/link-foundation/link-cli/pull/217"
         }
       ]
     },
@@ -745,7 +752,7 @@
           "rust/tests/storage_*_tests.rs",
           "rust/examples/unit_store_trace.rs"
         ],
-        "fingerprint": "79167449c395dd32"
+        "fingerprint": "bd80fb314819d150"
       },
       "javascript": {
         "status": "implemented",
@@ -769,7 +776,7 @@
           "js/server/test/unit-store*.test.mjs",
           "js/server/test/differential/doublets-storage.test.mjs"
         ],
-        "fingerprint": "f5426044fca24701"
+        "fingerprint": "f119a04b18b24c42"
       },
       "parityExceptions": [
         {
@@ -793,8 +800,51 @@
           },
           "reason": "The JavaScript CLI replaces its text store through libuv, which reported a Windows sharing error in CI. Rust and C# use mapped main stores in their CLI paths.",
           "ref": "https://github.com/link-foundation/link-cli/pull/212"
+        },
+        {
+          "fingerprints": {
+            "rust": "bd80fb314819d150",
+            "javascript": "f119a04b18b24c42"
+          },
+          "reason": "Rust and JavaScript link storage now open the C# UnitedMemoryLinks file (feature database-file-interop), and the JavaScript unit store follows the platform-trees 0.3.6 balancing (issue 218). C# already uses that file format and the Platform.Data.Doublets trees, and reads the text rows in its named stores (feature names).",
+          "ref": "https://github.com/link-foundation/link-cli/pull/217"
         }
       ]
+    },
+    {
+      "id": "database-file-interop",
+      "title": "One --db file opened by every clink: the C# binary store and the Rust and JavaScript text rows",
+      "csharp": {
+        "status": "implemented",
+        "sources": [
+          "csharp/Foundation.Data.Doublets.Cli.Library/TextLinksFile.cs"
+        ],
+        "tests": [
+          "csharp/Foundation.Data.Doublets.Cli.Tests/TextLinksFileTests.cs"
+        ],
+        "fingerprint": "34f564d4472a9235"
+      },
+      "rust": {
+        "status": "implemented",
+        "sources": [
+          "rust/src/united_links_file.rs"
+        ],
+        "tests": [
+          "rust/src/united_links_file.rs"
+        ],
+        "fingerprint": "2efa28891d358b8a"
+      },
+      "javascript": {
+        "status": "implemented",
+        "sources": [
+          "js/server/src/united-links-file.js"
+        ],
+        "tests": [
+          "js/server/test/united-links-file.test.mjs",
+          "examples/binary-compat/matrix.mjs"
+        ],
+        "fingerprint": "0d174cf62599f914"
+      }
     },
     {
       "id": "protocol",
@@ -965,7 +1015,7 @@
       "csharp": {
         "status": "implemented",
         "sources": [
-          "csharp/Foundation.Data.Doublets.Cli/CliS3.cs",
+          "csharp/Foundation.Data.Doublets.Cli/CliS3*.cs",
           "csharp/Foundation.Data.Doublets.Cli.Library/ObjectStorage/**"
         ],
         "tests": [
@@ -973,7 +1023,7 @@
           "csharp/Foundation.Data.Doublets.Cli.Tests/S3*Tests.cs",
           "csharp/Foundation.Data.Doublets.Cli.Tests/CliS3Tests.cs"
         ],
-        "fingerprint": "75cc0cf75887f3a4"
+        "fingerprint": "25926d14d5a5886d"
       },
       "rust": {
         "status": "implemented",
@@ -993,15 +1043,33 @@
           "rust/src/object_storage/sigv4.rs",
           "rust/src/object_storage/time.rs",
           "rust/src/object_storage/xml.rs",
+          "rust/src/object_storage/api_features.rs",
+          "rust/src/object_storage/cors.rs",
+          "rust/src/object_storage/erasure.rs",
+          "rust/src/object_storage/features.rs",
+          "rust/src/object_storage/front.rs",
+          "rust/src/object_storage/lifecycle.rs",
+          "rust/src/object_storage/multiprimary.rs",
+          "rust/src/object_storage/objblob.rs",
+          "rust/src/object_storage/policy.rs",
+          "rust/src/object_storage/tags.rs",
+          "rust/src/object_storage/tls.rs",
+          "rust/src/object_storage/multiprimary/**",
+          "rust/src/object_storage/features_tests.rs",
+          "rust/src/object_storage/front_tests.rs",
+          "rust/src/object_storage/multiprimary_tests.rs",
           "rust/src/object_storage/tests.rs",
           "rust/src/object_storage/tests/**"
         ],
         "tests": [
           "rust/src/object_storage/tests.rs",
           "rust/src/object_storage/tests/**",
+          "rust/src/object_storage/features_tests.rs",
+          "rust/src/object_storage/front_tests.rs",
+          "rust/src/object_storage/multiprimary_tests.rs",
           "rust/tests/cli_s3_tests.rs"
         ],
-        "fingerprint": "06e4840666dffe7f"
+        "fingerprint": "20c83b13f5a072b4"
       },
       "javascript": {
         "status": "implemented",
@@ -1014,7 +1082,7 @@
           "js/server/test/s3-*.test.mjs",
           "js/server/test/helpers/s3-conformance.mjs"
         ],
-        "fingerprint": "33b75eae9de2e696"
+        "fingerprint": "e7b4cdcdb5526519"
       }
     },
     {
@@ -1057,7 +1125,7 @@
           "csharp/Foundation.Data.Doublets.Cli.Tests/Cli*.cs",
           "csharp/Foundation.Data.Doublets.Cli.Tests/Diagnostic*.cs"
         ],
-        "fingerprint": "5500015cd5ee1f90"
+        "fingerprint": "3fd887099a8767c5"
       },
       "rust": {
         "status": "implemented",
@@ -1073,7 +1141,7 @@
           "rust/tests/cli_*_tests.rs",
           "rust/tests/diagnostic_*.rs"
         ],
-        "fingerprint": "fcdfe52ffef699d4"
+        "fingerprint": "26ce425bfb6606d5"
       },
       "javascript": {
         "status": "implemented",
@@ -1094,7 +1162,7 @@
           "js/server/test/env-files.test.mjs",
           "js/server/test/differential/cli.test.mjs"
         ],
-        "fingerprint": "135add8843f35351"
+        "fingerprint": "9bda2e4a3d296fd9"
       },
       "parityExceptions": [
         {

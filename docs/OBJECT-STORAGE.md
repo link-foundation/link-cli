@@ -498,10 +498,49 @@ let mut store = ReplicatedObjectStore::new(primary, vec![Box::new(replica)],
 S3Server::bind("127.0.0.1:9000")?.serve(&mut store, S3Settings::default())?;
 ```
 
+The review features stack the same way. This node codes its bytes 2+1 over
+two folders and another node's bucket, runs active-active with one peer over
+HTTPS, and adds versioning, tags, policies, CORS, lifecycle and ACLs on top:
+
+```rust
+use std::path::Path;
+use link_cli::object_storage::tls;
+use link_cli::{BlobStore, DirectoryBlobStore, ErasureBlobStore, FeatureObjectStore, LinkStorage,
+               LinksObjectStore, MultiPrimaryObjectStore, ObjectStore, ObjectStoreBlobStore,
+               S3ClientStore, S3Server, S3Settings, Synchronization};
+
+let trust = tls::client_config(Some(Path::new("ca.pem")))?;     // Mozilla's roots and ca.pem
+let client = |url: &str| -> anyhow::Result<S3ClientStore> {
+    Ok(S3ClientStore::new(url, None, "us-east-1")?.with_tls(trust.clone()))
+};
+let shards: Vec<Box<dyn BlobStore>> = vec![
+    Box::new(DirectoryBlobStore::open("/disk1/shards")?),
+    Box::new(DirectoryBlobStore::open("/disk2/shards")?),
+    Box::new(ObjectStoreBlobStore::new(client("https://b:9443")?, "shards")),
+];
+let blobs = ErasureBlobStore::new(2, 1, shards)?.with_scrub_every(3_600_000);
+let local = LinksObjectStore::new(LinkStorage::new("s3.links", false)?, blobs);
+// Peers take replicated requests: they apply the stamps they are sent.
+let peer = client("https://b:9443")?.with_replicated(true);
+let peers: Vec<Box<dyn ObjectStore + Send>> = vec![Box::new(peer)];
+let nodes = MultiPrimaryObjectStore::new(local, peers, "a", Synchronization::Sync { acks: 1 })
+    .with_timing(604_800_000, 60_000);                       // tombstone TTL, anti-entropy period
+let mut store = FeatureObjectStore::new(nodes).with_lifecycle(3_600_000, 86_400_000);
+let settings = S3Settings {
+    tls: Some(tls::server_config(Path::new("tls.pem"), Path::new("tls.key"))?),
+    ..S3Settings::default()
+};
+S3Server::bind("0.0.0.0:9443")?.serve(&mut store, settings)?;
+```
+
+`tls::server_config_from_pem` and `tls::client_config_from_pem` take the PEM
+text instead of paths.
+
 `ObjectStore` is the seam: implement it to add a store, or wrap one to add a
 decorator (caching, quotas, encryption…). `BlobStore` does the same for bytes.
 `S3ClientStore` makes any S3 endpoint an `ObjectStore`, so a `clink` can also
-front MinIO or AWS. The JavaScript (`js/server/src/s3-*.js`) and C#
+front MinIO or AWS, and `ObjectStoreBlobStore` keeps bytes in a bucket of any
+`ObjectStore`. The JavaScript (`js/server/src/s3-*.js`) and C#
 (`Foundation.Data.Doublets.Cli.Library/ObjectStorage`) libraries have the same
 seams.
 
