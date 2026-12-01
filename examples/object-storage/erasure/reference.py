@@ -7,6 +7,7 @@ C[i][j] = 1 / ((K + i) XOR j). Any K of the K+M shards rebuild the data.
 
 Run it to print the shared test vector of docs/OBJECT-STORAGE.md.
 """
+
 import hashlib
 import json
 import struct
@@ -39,7 +40,7 @@ def cauchy(k, m):
 def encode(data, k, m):
     size = -(-len(data) // k) if data else 0
     padded = data + bytes(size * k - len(data))
-    shards = [padded[j * size:(j + 1) * size] for j in range(k)]
+    shards = [padded[j * size : (j + 1) * size] for j in range(k)]
     for row in cauchy(k, m):
         parity = bytearray(size)
         for j, coef in enumerate(row):
@@ -66,7 +67,7 @@ def solve(rows, k):
         for r in range(k):
             if r != col and a[r][col]:
                 f = a[r][col]
-                a[r] = [v ^ mul(f, w) for v, w in zip(a[r], a[col])]
+                a[r] = [v ^ mul(f, w) for v, w in zip(a[r], a[col], strict=True)]
     return [row[k:] for row in a]
 
 
@@ -94,12 +95,18 @@ if __name__ == "__main__":
     for lost in [(0, 1), (0, 4), (2, 3), (3, 4)]:
         left = {i: s for i, s in enumerate(shards) if i not in lost}
         assert decode(left, k, m, len(data)) == data, lost
-    print(json.dumps({
-        "k": k, "m": m,
-        "data_hex": data.hex(),
-        "sha256": hashlib.sha256(data).hexdigest(),
-        "cauchy": cauchy(k, m),
-        "shards_hex": [s.hex() for s in shards],
-        "frame0_hex": frame(shards[0], k, m, 0, len(data)).hex(),
-        "frame4_hex": frame(shards[4], k, m, 4, len(data)).hex(),
-    }, indent=1))
+    print(
+        json.dumps(
+            {
+                "k": k,
+                "m": m,
+                "data_hex": data.hex(),
+                "sha256": hashlib.sha256(data).hexdigest(),
+                "cauchy": cauchy(k, m),
+                "shards_hex": [s.hex() for s in shards],
+                "frame0_hex": frame(shards[0], k, m, 0, len(data)).hex(),
+                "frame4_hex": frame(shards[4], k, m, 4, len(data)).hex(),
+            },
+            indent=1,
+        )
+    )

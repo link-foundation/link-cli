@@ -1,14 +1,20 @@
 #!/usr/bin/env bash
-# Runs the boto3 smoke test (examples/object-storage/s3_smoke.py) against a
-# `clink --serve ... --s3` started in each storage mode.
+# Runs the boto3 smoke test (examples/object-storage/s3_smoke.py, which also
+# runs s3_features.py with lifecycle) against a `clink --serve ... --s3`
+# started in each storage mode: links + files, links + RAM, LFS blobs, LFS
+# volume, LFS volume in RAM, erasure coding (with a lost shard) and TLS.
 #   examples/object-storage/smoke-all-modes.sh [clink command] [python-with-boto3]
 #
 # The clink command may be any of the three implementations:
 #   examples/object-storage/smoke-all-modes.sh rust/target/debug/clink
-#   S3_LFS=0 examples/object-storage/smoke-all-modes.sh \
+#   CLINK_LFS_CLINK=rust/target/debug/clink examples/object-storage/smoke-all-modes.sh \
 #     "dotnet csharp/Foundation.Data.Doublets.Cli/bin/Release/net10.0/clink.dll"
-#   S3_LFS=0 examples/object-storage/smoke-all-modes.sh "node js/server/bin/clink.js"
-# S3_LFS=0 skips the LFS modes, which only the Rust clink has. REPLICA_CLINK
+#   CLINK_LFS_CLINK=rust/target/debug/clink examples/object-storage/smoke-all-modes.sh \
+#     "node js/server/bin/clink.js"
+# The C# and JavaScript clinks serve LFS images through the Rust clink named
+# by CLINK_LFS_CLINK (a sidecar, until links-fs has C# and JavaScript
+# bindings: https://github.com/link-foundation/lfs/issues/5); without it
+# they must refuse the LFS modes. S3_LFS=0 skips the LFS modes. REPLICA_CLINK
 # runs the replica of the replication check with another implementation (by
 # default the same one), so a primary of one language replicates to another.
 set -euo pipefail
@@ -27,6 +33,9 @@ cleanup() {
 }
 trap cleanup EXIT
 export CLINK_S3_ACCESS_KEY=admin CLINK_S3_SECRET_KEY=secret-key-1
+# A lifecycle "day" of one second, so s3_features.py sees rules run.
+export S3_SMOKE_LIFECYCLE=1
+lifecycle=(--s3-lifecycle-day 1000 --s3-lifecycle-every 100 --s3-maintain-every 100)
 
 wait_for() {
   for _ in $(seq 1 300); do
@@ -41,10 +50,10 @@ run() {
   local name="$1" port="$2"
   shift 2
   echo "== $name"
-  "${clink[@]}" "$@" --serve "127.0.0.1:$port" --s3 >"$work/$name.log" 2>&1 &
+  "${clink[@]}" "$@" "${lifecycle[@]}" --serve "127.0.0.1:$port" --s3 >"$work/$name.log" 2>&1 &
   local pid=$!
-  wait_for "$port"
-  "$python" "$root/examples/object-storage/s3_smoke.py" "http://127.0.0.1:$port" admin secret-key-1 "bucket-$port"
+  wait_for "$port" || { cat "$work/$name.log" >&2; return 1; }
+  "$python" "$root/examples/object-storage/s3_smoke.py" "${scheme:-http}://127.0.0.1:$port" admin secret-key-1 "bucket-$port"
   stop "$pid"
   cat "$work/$name.log"
 }
@@ -63,20 +72,50 @@ stop() {
 run links-and-files 19101 --db "$work/a.links"
 run links-and-ram 19102 --db "$work/b.links" --s3-blobs memory
 if [ "$lfs" = 1 ]; then
+  if [ -n "${CLINK_LFS_CLINK:-}" ]; then
+    echo "== without a Rust clink for the sidecar, the LFS modes are refused"
+    if env -u CLINK_LFS_CLINK "${clink[@]}" --s3-volume memory --serve 127.0.0.1:19103 --s3 >"$work/lfs.log" 2>&1; then
+      echo "accepted --s3-volume without CLINK_LFS_CLINK" >&2
+      exit 1
+    fi
+    grep -q CLINK_LFS_CLINK "$work/lfs.log" || { cat "$work/lfs.log" >&2; exit 1; }
+    echo "ok - the refusal names CLINK_LFS_CLINK"
+  fi
   run links-and-lfs-blobs 19103 --db "$work/c.links" --s3-blobs "lfs:$work/c.lfs" --s3-volume-size 128M
   run lfs-volume 19104 --s3-volume "$work/d.lfs" --s3-volume-size 128M
   run lfs-volume-in-ram 19105 --s3-volume memory --s3-volume-size 128M
-else
-  echo "== the LFS modes need the Rust clink; this one must refuse them"
-  for flags in "--s3-volume memory" "--db $work/c.links --s3-blobs lfs:$work/c.lfs"; do
-    # shellcheck disable=SC2086 # the flags are split on purpose
-    if "${clink[@]}" $flags --serve 127.0.0.1:19103 --s3 >"$work/lfs.log" 2>&1; then
-      echo "accepted $flags" >&2
-      exit 1
-    fi
-    grep -q Rust "$work/lfs.log" || { cat "$work/lfs.log" >&2; exit 1; }
-  done
-  echo "ok - the LFS modes are refused with a message naming the Rust clink"
+fi
+
+echo "== erasure coding 2+1 over two folders and RAM"
+run erasure 19108 --db "$work/e.links" --s3-erasure 2+1 \
+  --s3-shard "dir:$work/e0" --s3-shard "$work/e1" --s3-shard memory
+echo "== erasure coding 2+1: a lost shard folder is decoded around and healed by the scrub"
+"${clink[@]}" --db "$work/f.links" --s3-erasure 2+1 --s3-shard "dir:$work/f0" \
+  --s3-shard "dir:$work/f1" --s3-shard "dir:$work/f2" --s3-scrub-every 200 \
+  --serve 127.0.0.1:19109 --s3 >"$work/erasure-heal.log" 2>&1 &
+heal_pid=$!
+wait_for 19109
+kv() { "$python" "$root/examples/object-storage/s3_kv.py" http://127.0.0.1:19109 admin secret-key-1 "$@"; }
+kv put coded note.txt "survives a lost shard"
+shards() { find "$work/f1" -type f | wc -l; }
+test "$(shards)" -ge 1 || { echo "no shard was written to f1" >&2; exit 1; }
+rm -rf "$work/f1"
+kv expect coded note.txt "survives a lost shard"
+echo "ok - the object is decoded without the lost shard folder"
+for _ in $(seq 1 100); do [ -d "$work/f1" ] && [ "$(shards)" -ge 1 ] && break; sleep 0.1; done
+test -d "$work/f1" && test "$(shards)" -ge 1 || { cat "$work/erasure-heal.log" >&2; echo "the scrub did not heal f1" >&2; exit 1; }
+echo "ok - the scrub wrote the lost shards back"
+stop "$heal_pid"
+cat "$work/erasure-heal.log"
+
+if command -v openssl >/dev/null; then
+  echo "== TLS with a self-signed certificate"
+  openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=127.0.0.1 \
+    -addext "subjectAltName=IP:127.0.0.1,DNS:localhost" \
+    -keyout "$work/tls.key" -out "$work/tls.pem" 2>/dev/null
+  AWS_CA_BUNDLE="$work/tls.pem" scheme=https run tls 19110 --db "$work/t.links" \
+    --s3-tls-cert "$work/tls.pem" --s3-tls-key "$work/tls.key"
+  grep -q 'tls)' "$work/tls.log" || { echo "the banner does not mention tls" >&2; exit 1; }
 fi
 
 echo "== replicated (sync, primary + 1 replica: ${replica_clink[*]})"

@@ -5,16 +5,21 @@
 
 Exits non-zero on the first mismatch. Covers buckets, single and multipart
 uploads (with SDK checksums), ranges, listings with delimiters, copies,
-batch deletes, conditional writes and presigned URLs.
+batch deletes, conditional writes and presigned URLs, then the features of
+s3_features.py (versioning, tags, policies, CORS, ACLs and, with
+S3_SMOKE_LIFECYCLE=1, lifecycle). For an https:// endpoint, AWS_CA_BUNDLE
+names the CA that signed the server's certificate.
 """
 
 import hashlib
 import io
 import os
+import ssl
 import sys
 import urllib.request
 
 import boto3
+import s3_features
 from boto3.s3.transfer import TransferConfig
 from botocore.config import Config
 from botocore.exceptions import ClientError
@@ -103,7 +108,10 @@ def main():
     url = s3.generate_presigned_url(
         "get_object", Params={"Bucket": bucket, "Key": "docs/b.txt"}, ExpiresIn=60
     )
-    with urllib.request.urlopen(url) as response:
+    context = None
+    if url.startswith("https://"):
+        context = ssl.create_default_context(cafile=os.environ.get("AWS_CA_BUNDLE"))
+    with urllib.request.urlopen(url, context=context) as response:
         check(response.read() == b"hello links", "presigned GET")
 
     deleted = s3.delete_objects(
@@ -120,6 +128,7 @@ def main():
         bucket not in [b["Name"] for b in s3.list_buckets()["Buckets"]],
         "bucket deleted",
     )
+    s3_features.run(s3, endpoint, f"{bucket}-features")
     print("all S3 smoke checks passed")
 
 
