@@ -266,10 +266,7 @@ public sealed class CliS3
         ArgumentNullException.ThrowIfNull(parsed);
         var options = Parse(parsed);
         var blobs = options.Blobs ?? $"dir:{db}.objects";
-        var colon = blobs.IndexOf(':', StringComparison.Ordinal);
-        var (kind, place) = colon >= 0
-            ? (blobs[..colon], blobs[(colon + 1)..])
-            : blobs is "memory" or "ram" ? ("memory", "") : ("dir", blobs);
+        var (kind, place) = BlobsKind(blobs);
         if (kind is not ("memory" or "ram" or "dir" or "lfs"))
         {
             throw new CliS3Exception($"Invalid --s3-blobs value '{blobs}'. Use 'dir:PATH', 'memory' or 'lfs:IMAGE'.");
@@ -289,6 +286,22 @@ public sealed class CliS3
         Serve(options, address, catalog, mode, started);
         save?.Invoke();
     });
+
+    /// <summary>
+    /// Reads <c>--s3-blobs</c>: <c>KIND:PLACE</c>, <c>memory</c> (or <c>ram</c>), or a bare
+    /// folder path, which may start with a Windows drive letter (<c>C:\data</c>).
+    /// </summary>
+    public static (string Kind, string Place) BlobsKind(string blobs)
+    {
+        var colon = blobs.IndexOf(':', StringComparison.Ordinal);
+        if (colon == 1 && char.IsAsciiLetter(blobs[0]))
+        {
+            return ("dir", blobs);
+        }
+        return colon >= 0
+            ? (blobs[..colon], blobs[(colon + 1)..])
+            : blobs is "memory" or "ram" ? ("memory", "") : ("dir", blobs);
+    }
 
     private static void Serve(Options options, string address, IObjectStore primary, string mode, Action<S3Server>? started)
     {

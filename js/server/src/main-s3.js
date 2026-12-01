@@ -231,13 +231,22 @@ async function serve(cli, options, primary, mode, io) {
   }
 }
 
-/** Where `--s3-blobs` keeps the bytes: `[kind, place]`. */
+/**
+ * Reads `--s3-blobs`: `KIND:PLACE`, `memory` (or `ram`), or a bare folder
+ * path, which may start with a Windows drive letter (`C:\data`).
+ */
+export function blobsKind(blobs) {
+  const colon = blobs.indexOf(':');
+  if (colon === 1 && /^[A-Za-z]$/.test(blobs[0])) return ['dir', blobs];
+  if (colon >= 0) return [blobs.slice(0, colon), blobs.slice(colon + 1)];
+  if (blobs === 'memory' || blobs === 'ram') return ['memory', ''];
+  return ['dir', blobs];
+}
+
+/** Where `--s3-blobs` keeps the bytes: `[kind, place, value]`. */
 function blobsOf(cli, options) {
   const blobs = options.blobs ?? `dir:${cli.db}.objects`;
-  const colon = blobs.indexOf(':');
-  if (colon >= 0) return [blobs.slice(0, colon), blobs.slice(colon + 1), blobs];
-  if (blobs === 'memory' || blobs === 'ram') return ['memory', '', blobs];
-  return ['dir', blobs, blobs];
+  return [...blobsKind(blobs), blobs];
 }
 
 /**

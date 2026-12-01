@@ -243,6 +243,19 @@ fn serve<P: ObjectStore>(cli: &Cli, options: S3Options, primary: P, mode: &str) 
     Ok(replicated.into_primary())
 }
 
+/// Reads `--s3-blobs`: `KIND:PLACE`, `memory` (or `ram`), or a bare folder
+/// path, which may start with a Windows drive letter (`C:\data`).
+fn blobs_kind(blobs: &str) -> (&str, &str) {
+    match blobs.split_once(':') {
+        Some((drive, _)) if drive.len() == 1 && drive.as_bytes()[0].is_ascii_alphabetic() => {
+            ("dir", blobs)
+        }
+        Some(split) => split,
+        None if blobs == "memory" || blobs == "ram" => ("memory", ""),
+        None => ("dir", blobs),
+    }
+}
+
 /// Serves the catalog in the links store `storage` (with its decorators),
 /// the bytes where `--s3-blobs` says.
 pub fn serve_links<S: NamedTypeLinks>(cli: &Cli, storage: &mut S) -> Result<()> {
@@ -251,11 +264,7 @@ pub fn serve_links<S: NamedTypeLinks>(cli: &Cli, storage: &mut S) -> Result<()> 
         .blobs
         .clone()
         .unwrap_or_else(|| format!("dir:{}.objects", cli.db));
-    let (kind, place) = match blobs.split_once(':') {
-        Some(split) => split,
-        None if blobs == "memory" || blobs == "ram" => ("memory", ""),
-        None => ("dir", blobs.as_str()),
-    };
+    let (kind, place) = blobs_kind(&blobs);
     match kind {
         "memory" | "ram" => {
             serve_catalog(cli, options, storage, MemoryBlobStore::new(), "links + RAM")
@@ -341,6 +350,18 @@ mod tests {
         assert!(parse_size("x", "12Q").is_err());
         assert!(parse_size("x", "M").is_err());
         assert!(parse_size("x", "99999999999T").is_err());
+    }
+
+    #[test]
+    fn reads_blob_kinds_and_bare_paths_with_drive_letters() {
+        assert_eq!(blobs_kind("dir:/srv/blobs"), ("dir", "/srv/blobs"));
+        assert_eq!(blobs_kind("dir:C:\\blobs"), ("dir", "C:\\blobs"));
+        assert_eq!(blobs_kind("lfs:disk.img"), ("lfs", "disk.img"));
+        assert_eq!(blobs_kind("ram"), ("memory", ""));
+        assert_eq!(blobs_kind("plain"), ("dir", "plain"));
+        assert_eq!(blobs_kind("C:\\Temp\\plain"), ("dir", "C:\\Temp\\plain"));
+        assert_eq!(blobs_kind("d:/blobs"), ("dir", "d:/blobs"));
+        assert_eq!(blobs_kind("tape:/dev/st0"), ("tape", "/dev/st0"));
     }
 
     #[test]

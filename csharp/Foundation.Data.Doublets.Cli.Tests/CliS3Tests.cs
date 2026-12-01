@@ -182,6 +182,20 @@ public class CliS3Tests
     }
 
     [Theory]
+    [InlineData("dir:/srv/blobs", "dir", "/srv/blobs")]
+    [InlineData("dir:C:\\blobs", "dir", "C:\\blobs")]
+    [InlineData("lfs:disk.img", "lfs", "disk.img")]
+    [InlineData("ram", "memory", "")]
+    [InlineData("plain", "dir", "plain")]
+    [InlineData("C:\\Temp\\plain", "dir", "C:\\Temp\\plain")]
+    [InlineData("d:/blobs", "dir", "d:/blobs")]
+    [InlineData("tape:/dev/st0", "tape", "/dev/st0")]
+    public void ReadsBlobKindsAndBarePathsWithDriveLetters(string blobs, string kind, string place)
+    {
+        Assert.Equal((kind, place), CliS3.BlobsKind(blobs));
+    }
+
+    [Theory]
     [InlineData("--s3 needs --serve", new[] { "--s3" })]
     // System.CommandLine takes an unknown --s3-colour for the query argument and refuses the extra 'red'.
     [InlineData("Unrecognized command or argument 'red'", new[] { "--serve", "127.0.0.1:0", "--s3-colour", "red" })]

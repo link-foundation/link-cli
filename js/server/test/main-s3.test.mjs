@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { Cli } from '../src/cli.js';
 import { main } from '../src/main.js';
 import {
+  blobsKind,
   parseOptions,
   parseReplication,
   parseSize,
@@ -127,6 +128,18 @@ async function survivesARestart(args, mode) {
 }
 
 describe('the --s3 options', () => {
+  it('reads blob kinds, and bare paths with drive letters as folders', () => {
+    assert.deepEqual(blobsKind('dir:/srv/blobs'), ['dir', '/srv/blobs']);
+    assert.deepEqual(blobsKind('dir:C:\\blobs'), ['dir', 'C:\\blobs']);
+    assert.deepEqual(blobsKind('lfs:disk.img'), ['lfs', 'disk.img']);
+    assert.deepEqual(blobsKind('ram'), ['memory', '']);
+    assert.deepEqual(blobsKind('plain'), ['dir', 'plain']);
+    assert.deepEqual(blobsKind('C:\\Temp\\plain'), ['dir', 'C:\\Temp\\plain']);
+    assert.deepEqual(blobsKind('d:/blobs'), ['dir', 'd:/blobs']);
+    assert.deepEqual(blobsKind('1:/blobs'), ['1', '/blobs']);
+    assert.deepEqual(blobsKind('tape:/dev/st0'), ['tape', '/dev/st0']);
+  });
+
   it('parses the s3 options in order', () => {
     const cli = parsed([
       '--serve',
@@ -430,7 +443,12 @@ describe('clink --serve --s3', () => {
     await assert.rejects(serveLinks(cli, storage), /without --graphql or --forward/);
   });
 
-  it('stops cleanly on SIGTERM and SIGINT as a process', LIMITS, async () => {
+  // Windows has no POSIX signals: Node.js kills the child outright there.
+  const signals = {
+    ...LIMITS,
+    skip: process.platform === 'win32' && 'Windows has no SIGTERM or SIGINT to send',
+  };
+  it('stops cleanly on SIGTERM and SIGINT as a process', signals, async () => {
     const directory = scratchDirectory();
     const anonymous = { ...process.env };
     delete anonymous.CLINK_S3_ACCESS_KEY;
