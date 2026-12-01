@@ -8,13 +8,13 @@
 # docs/OBJECT-STORAGE.md works: links + files, links + RAM, links + LFS blobs
 # and a whole LFS volume.
 
-FROM rust:1-slim-bookworm AS build
+FROM rust:1-slim-trixie AS build
 WORKDIR /src
 COPY rust/ ./
 RUN cargo build --release --locked --bin clink \
  && strip target/release/clink
 
-FROM debian:bookworm-slim
+FROM debian:trixie-slim
 RUN useradd --system --uid 10001 --home-dir /data --create-home clink
 COPY --from=build /src/target/release/clink /usr/local/bin/clink
 COPY examples/object-storage/deploy/docker-entrypoint.sh /usr/local/bin/clink-s3
