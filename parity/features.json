@@ -947,15 +947,24 @@
           "js/server/test/graphql-*.test.mjs",
           "js/server/test/differential/graphql.test.mjs"
         ],
-        "fingerprint": "ac380a2b8105b3a9"
+        "fingerprint": "bc058d7a6a34a95e"
       }
     },
     {
       "id": "object-storage",
       "title": "S3-compatible object storage over links networks: clink --serve --s3, blobs in a folder or memory, replication",
       "csharp": {
-        "status": "missing",
-        "issue": "https://github.com/link-foundation/link-cli/issues/216"
+        "status": "implemented",
+        "sources": [
+          "csharp/Foundation.Data.Doublets.Cli/CliS3.cs",
+          "csharp/Foundation.Data.Doublets.Cli.Library/ObjectStorage/**"
+        ],
+        "tests": [
+          "csharp/Foundation.Data.Doublets.Cli.Tests/ObjectStorageConformanceTests.cs",
+          "csharp/Foundation.Data.Doublets.Cli.Tests/S3*Tests.cs",
+          "csharp/Foundation.Data.Doublets.Cli.Tests/CliS3Tests.cs"
+        ],
+        "fingerprint": "852a0075046721af"
       },
       "rust": {
         "status": "implemented",
@@ -983,7 +992,7 @@
           "rust/src/object_storage/tests/**",
           "rust/tests/cli_s3_tests.rs"
         ],
-        "fingerprint": "542be033faf3ffcb"
+        "fingerprint": "55632981e2d00903"
       },
       "javascript": {
         "status": "missing",
@@ -1030,7 +1039,7 @@
           "csharp/Foundation.Data.Doublets.Cli.Tests/Cli*.cs",
           "csharp/Foundation.Data.Doublets.Cli.Tests/Diagnostic*.cs"
         ],
-        "fingerprint": "1983ae9407171bd4"
+        "fingerprint": "5500015cd5ee1f90"
       },
       "rust": {
         "status": "implemented",
@@ -1067,7 +1076,7 @@
           "js/server/test/env-files.test.mjs",
           "js/server/test/differential/cli.test.mjs"
         ],
-        "fingerprint": "cc083ab8156360c4"
+        "fingerprint": "ae0b9417e475b2fe"
       },
       "parityExceptions": [
         {
