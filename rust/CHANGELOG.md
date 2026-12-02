@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- changelog-insert-here -->
 
+## [3.6.0] - 2026-12-02
+
+Added an S3-compatible object storage server (issue #216): `clink --serve ADDR --s3` speaks the S3 REST API (buckets, objects, ranges, conditional requests, copies, listings v1/v2, batch deletes, multipart uploads, SigV4 and SigV2 header/presigned authentication, `aws-chunked` uploads and CRC/SHA checksums), so boto3, the AWS CLI, MinIO clients and other S3 tools work against a links network. The store is assembled from optional decorators: a links catalog in `--db` (with every links decorator) plus bytes in a folder (`--s3-blobs dir:PATH`, the default), in RAM (`memory`) or in an LFS volume (`lfs:IMAGE`); or one LFS journalled volume holding catalog and bytes (`--s3-volume IMAGE|memory`); and replication to other S3 nodes (`--s3-replica URL`, `--s3-replication sync|sync:N|async`) with quorum writes, rollback, catch-up, reconciliation and read failover. The library exposes `ObjectStore`, `LinksObjectStore`, `LfsObjectStore`, `ReplicatedObjectStore`, `S3ClientStore` and `S3Server` behind the default `lfs` feature.
+
+Also added, the same in the C# and JavaScript `clink`:
+
+- S3 versioning (`Enabled`/`Suspended`, version ids, delete markers, `versionId` on reads, copies and deletes, ListObjectVersions), object and bucket tagging, bucket policies (IAM JSON with `Allow`/`Deny`, principals, actions, resources and `aws:SecureTransport`/`aws:SourceIp`/`s3:prefix`/`aws:username` conditions, anonymous access), CORS (preflight and response headers), lifecycle rules (expiration, noncurrent versions, delete markers, incomplete uploads; `--s3-lifecycle-every`, `--s3-lifecycle-day`) and basic ACLs (bucket owner enforced), kept as hidden `.clink/` objects by the `FeatureObjectStore` decorator.
+- Active-active replication: `--s3-peer URL` (repeatable) and `--s3-node-id`, with last-writer-wins stamps, tombstones (`--s3-tombstone-ttl`), retry queues and anti-entropy (`--s3-reconcile-every`).
+- Erasure coding: `--s3-erasure K+M` with K+M `--s3-shard dir:PATH|memory|lfs:IMAGE|s3:URL/BUCKET` stores, a Reed-Solomon `ErasureBlobStore` with checksummed shard frames, read repair and a scrub (`--s3-scrub-every`).
+- TLS: `--s3-tls-cert`, `--s3-tls-key`, and `--s3-tls-ca` for outgoing `https://` to replicas, peers and shards.
+- `--s3-blobs lfs:IMAGE` now keeps the blobs as objects of the bucket `blobs` of an ordinary `--s3-volume` image (`ObjectStoreBlobStore`), the format the C# and JavaScript LFS sidecar shares.
+
+Updated `platform-trees` to 0.3.6 (issue #218), which keeps the size-balanced trees of a doublets file balanced with Chen's Maintain and rebuilds a tree left deeper than a size-balanced tree of its size can be (Day–Stout–Warren) on the next edit that changes it. The JavaScript unit store follows the same algorithm, so Rust and JavaScript still write byte-identical database files; files written before stay readable by both.
+
+`--db` now opens the binary database file the C# `clink` writes (a `UnitedMemoryLinks<uint>` store) as well as the text rows (issue #216). The links and the free list are read from the file, and a database that was binary is written back as the same binary store, so the C# `clink` keeps opening it after the Rust or JavaScript `clink` changed it. A binary database that holds names stays text, because the binary store has no place for them. A broken binary file reports `Invalid binary database: PATH`. `examples/binary-compat/matrix.mjs` opens a plain and an S3 `--db` written by each `clink` with each other `clink`, in all six directions.
+
+The Rust `clink` now serves the S3 features listed in `20261201_120000_s3_object_storage.md`. These include versioning, tags, bucket policies, CORS, lifecycle rules, ACLs, active-active `--s3-peer` replication, `--s3-erasure` coding, TLS and `--s3-blobs lfs:` blobs as objects. Its CLI options, error messages and on-disk formats match the C# and JavaScript servers, so a cluster can mix all three.
+
+Other changes:
+
+- The library adds `FeatureObjectStore`, `MultiPrimaryObjectStore`, `ErasureBlobStore` and `ObjectStoreBlobStore`, exported from the crate root, and the `object_storage::tls` helpers.
+- `S3ClientStore` speaks `https://` (`with_tls`) and copies objects on the server side (`copy_object`).
+- A links catalog copies an object without copying its bytes.
+- The server spaces out slow maintenance runs, such as lifecycle, anti-entropy listings and scrubs, so that requests keep most of the store thread.
+- Active-active nodes never bring back a bucket deleted on a peer. Only a forwarded CreateBucket creates a bucket there, and a key that a peer answers with `NoSuchBucket` is dropped. Uploads that peers are still forwarding are hidden from ListMultipartUploads and aborted by DeleteBucket, so they no longer make it fail with `BucketNotEmpty`.
+
 ## [3.5.1] - 2026-11-29
 
 Plain exports preserve the database and names files and can read an existing store from a read-only mount under a shared file lock.
