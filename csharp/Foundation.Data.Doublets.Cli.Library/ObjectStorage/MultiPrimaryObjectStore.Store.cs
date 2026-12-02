@@ -144,12 +144,16 @@ public sealed partial class MultiPrimaryObjectStore
         return info;
     }
 
-    /// <summary>Stamps and writes <paramref name="key"/> locally with <paramref name="write"/>, then forwards the whole entry.</summary>
-    private ObjectInfo WriteAndForward(string bucket, string key, Func<ObjectMeta, ObjectInfo> write, ObjectMeta meta)
+    /// <summary>
+    /// Stamps and writes <paramref name="key"/> locally with <paramref name="write"/>, then forwards the whole entry.
+    /// <paramref name="meta"/> runs first under the same lock and gives the metadata to stamp, so whatever it does (a
+    /// completed upload) is stamped before maintenance can see it.
+    /// </summary>
+    private ObjectInfo WriteAndForward(string bucket, string key, Func<ObjectMeta> meta, Func<ObjectMeta, ObjectInfo> write)
     {
         var (info, entry) = Locked(() =>
         {
-            var (stamped, tombstone) = Stamped(bucket, key, meta);
+            var (stamped, tombstone) = Stamped(bucket, key, meta());
             var info = write(stamped);
             Cleared(bucket, key, tombstone);
             return (info, _peers.Count > 0 && _mode.Acks is not null ? _local.ReadObject(bucket, key, null) : default);
@@ -177,7 +181,7 @@ public sealed partial class MultiPrimaryObjectStore
         {
             return Locked(() => _local.CopyObject(sourceBucket, sourceKey, bucket, key, meta));
         }
-        return WriteAndForward(bucket, key, stamped => _local.CopyObject(sourceBucket, sourceKey, bucket, key, stamped), meta);
+        return WriteAndForward(bucket, key, () => meta, stamped => _local.CopyObject(sourceBucket, sourceKey, bucket, key, stamped));
     }
 
     public ObjectInfo HeadObject(string bucket, string key) => Locked(() => _local.HeadObject(bucket, key));
@@ -258,12 +262,17 @@ public sealed partial class MultiPrimaryObjectStore
                 return Ignored(key, stamped);
             });
         }
-        var done = Locked(() => _local.CompleteUpload(bucket, key, uploadId, parts));
         if (_replicated || IsTombstone(key))
         {
-            return done;
+            return Locked(() => _local.CompleteUpload(bucket, key, uploadId, parts));
         }
-        return WriteAndForward(bucket, key, meta => _local.CopyObject(bucket, key, bucket, key, meta), done.Meta);
+        // Completing and stamping under one lock: the background anti-entropy pass never sees the object unstamped,
+        // which it would send on to peers that apply it raw, ahead of a later delete here.
+        return WriteAndForward(
+            bucket,
+            key,
+            () => _local.CompleteUpload(bucket, key, uploadId, parts).Meta,
+            meta => _local.CopyObject(bucket, key, bucket, key, meta));
     }
 
     public void AbortUpload(string bucket, string key, string uploadId)

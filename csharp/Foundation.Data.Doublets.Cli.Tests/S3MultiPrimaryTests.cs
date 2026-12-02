@@ -304,4 +304,49 @@ public class S3MultiPrimaryTests
         Assert.Equal([own], store.ListUploads("three").Select(upload => upload.UploadId));
         Assert.Equal("BucketNotEmpty", Assert.Throws<S3Error>(() => store.DeleteBucket("three")).Code);
     }
+
+    [Fact(Timeout = 60_000)]
+    public async Task ACompletedUploadIsNeverSeenUnstamped()
+    {
+        // Another thread (the anti-entropy pass) reading the object between the completion and its stamp would send it
+        // unstamped to the peers, which apply it raw, ahead of a later delete here.
+        using var a = new Node("node-a");
+        var store = a.Store(Synchronization.Async);
+        store.CreateBucket(Bucket);
+        var current = "";
+        var done = false;
+        var unstamped = new List<string>();
+        var probe = Task.Run(() =>
+        {
+            while (!Volatile.Read(ref done))
+            {
+                var key = Volatile.Read(ref current);
+                ObjectInfo info;
+                try
+                {
+                    info = store.HeadObject(Bucket, key);
+                }
+                catch (S3Error)
+                {
+                    continue;
+                }
+                if (ClinkMeta.Get(info.Meta, ClinkMeta.Origin) is null)
+                {
+                    unstamped.Add(key);
+                }
+            }
+        });
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        for (var i = 0; i < 2_000 && watch.ElapsedMilliseconds < 5_000 && unstamped.Count == 0; i++)
+        {
+            var key = $"big-{i}";
+            var id = store.CreateUpload(Bucket, key, Plain);
+            var etag = store.UploadPart(Bucket, key, id, 1, Bytes("part"));
+            Volatile.Write(ref current, key);
+            store.CompleteUpload(Bucket, key, id, [(1, etag)]);
+        }
+        Volatile.Write(ref done, true);
+        await probe;
+        Assert.Empty(unstamped);
+    }
 }

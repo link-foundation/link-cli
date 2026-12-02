@@ -234,7 +234,9 @@ clink --db a.links --serve 0.0.0.0:9000 --s3 --s3-node-id a \
   node that was down, or lost its disk, catches up without a manual step.
 - **Buckets, versions and configurations** replicate the same way, because
   they are objects too. Multipart uploads stay on the node that started them
-  until they complete; then the whole object is forwarded.
+  until they complete; then the whole object is forwarded. The node stamps the
+  object in the same step that completes it, so neither a forward nor an
+  anti-entropy pass ever sends it unstamped.
 - **Deleted buckets stay deleted.** Only a forwarded CreateBucket creates a
   bucket on a peer. A key forwarded to a peer that has deleted its bucket is
   dropped, so a late write cannot bring the bucket back. Uploads that peers
