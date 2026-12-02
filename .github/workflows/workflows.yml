@@ -64,6 +64,8 @@ jobs:
       #   docker inspect --format='{{index .RepoDigests 0}}' rhysd/actionlint:<tag>
       # GitHub supports the writer queue. v1.7.12 rejects this key
       # (rhysd/actionlint#657); workflow policy tests validate it separately.
+      # .github/actionlint.yaml declares the ubuntu-26.04 runner label, which
+      # v1.7.12 does not know yet (rhysd/actionlint#682).
       - name: Lint workflow files
         uses: docker://rhysd/actionlint@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 # v1.7.12
         with:

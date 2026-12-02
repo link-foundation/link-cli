@@ -1,0 +1,12 @@
+# actionlint configuration, read automatically by the Lint Workflows job of
+# workflows.yml.
+#
+# actionlint v1.7.12 (the newest release) predates the GitHub-hosted
+# `ubuntu-26.04` image, so it reports every job on it as an unknown runner
+# label (rhysd/actionlint#682). Declaring the label here is actionlint's
+# documented way to accept a label it does not know; the image itself is
+# GitHub-hosted, not self-hosted. Drop the entry once a released actionlint
+# lists `ubuntu-26.04` among its known labels.
+self-hosted-runner:
+  labels:
+    - ubuntu-26.04
