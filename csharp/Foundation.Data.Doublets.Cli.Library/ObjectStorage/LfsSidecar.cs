@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
-using System.Text.RegularExpressions;
 
 namespace Foundation.Data.Doublets.Cli.ObjectStorage;
 
@@ -11,7 +10,7 @@ namespace Foundation.Data.Doublets.Cli.ObjectStorage;
 /// an LFS image (<c>--s3-volume IMAGE</c>, <c>--s3-blobs lfs:IMAGE</c> and <c>lfs:</c> erasure shards) through the
 /// Rust <c>clink</c>, started as a child process on a loopback port with random keys and stopped with the server.
 /// </summary>
-public sealed partial class LfsSidecar : IDisposable
+public sealed class LfsSidecar : IDisposable
 {
     /// <summary>The environment variable that names the Rust <c>clink</c> of the sidecar.</summary>
     public const string Variable = "CLINK_LFS_CLINK";
@@ -36,8 +35,9 @@ public sealed partial class LfsSidecar : IDisposable
     /// <summary>How long <see cref="Start"/> waits for the banner, and <see cref="Dispose"/> for the exit.</summary>
     public static TimeSpan Patience { get; } = TimeSpan.FromSeconds(60);
 
-    [GeneratedRegex(@"^clink S3 server listening on (\S+)", RegexOptions.CultureInvariant)]
-    private static partial Regex Banner();
+    // A prefix scan rather than a [GeneratedRegex]: CodeQL extracts C# without running source generators, so a
+    // generated regex is a partial method with no body there (CS8795) and fails the analysis.
+    private const string BannerPrefix = "clink S3 server listening on ";
 
     [DllImport("libc", EntryPoint = "kill", SetLastError = true, ExactSpelling = true)]
     private static extern int KillNative(int pid, int signal);
@@ -60,8 +60,19 @@ public sealed partial class LfsSidecar : IDisposable
     }
 
     /// <summary>The address in a banner line, or null when the line is not the banner.</summary>
-    public static string? BannerAddress(string? line) =>
-        line is not null && Banner().Match(line) is { Success: true } match ? match.Groups[1].Value : null;
+    public static string? BannerAddress(string? line)
+    {
+        if (line is null || !line.StartsWith(BannerPrefix, StringComparison.Ordinal))
+        {
+            return null;
+        }
+        var end = BannerPrefix.Length;
+        while (end < line.Length && !char.IsWhiteSpace(line[end]))
+        {
+            end++;
+        }
+        return end > BannerPrefix.Length ? line[BannerPrefix.Length..end] : null;
+    }
 
     /// <summary>
     /// The arguments of a sidecar serving <paramref name="image"/>; a new image is <paramref name="size"/> bytes.

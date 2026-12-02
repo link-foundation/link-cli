@@ -1023,7 +1023,7 @@
           "csharp/Foundation.Data.Doublets.Cli.Tests/S3*Tests.cs",
           "csharp/Foundation.Data.Doublets.Cli.Tests/CliS3Tests.cs"
         ],
-        "fingerprint": "07671e59a1ac9f4e"
+        "fingerprint": "f11e8a4a5a840a9d"
       },
       "rust": {
         "status": "implemented",

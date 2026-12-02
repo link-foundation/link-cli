@@ -44,6 +44,8 @@ public class S3SidecarAndTlsTests
     [Theory]
     [InlineData("clink S3 server listening on 127.0.0.1:40123 (LFS volume in RAM)", "127.0.0.1:40123")]
     [InlineData("clink S3 server listening on [::1]:9000 (links + files, tls)", "[::1]:9000")]
+    [InlineData("clink S3 server listening on 127.0.0.1:8333", "127.0.0.1:8333")]
+    [InlineData("clink S3 server listening on ", null)]
     [InlineData("warning: --s3 without --s3-access-key", null)]
     [InlineData(null, null)]
     public void ReadsTheAddressOfTheSidecarsBanner(string? line, string? address)
