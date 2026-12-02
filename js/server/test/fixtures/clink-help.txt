@@ -110,6 +110,47 @@ Options:
           The x-hasura-admin-secret that bypasses --permissions in --graphql
       --deep-package <FILE>
           Load a Deep package (JSON rows of links) before --graphql serves
+      --s3
+          With --serve: speak the S3 REST API, the catalog as links in --db
+      --s3-blobs <dir:PATH|memory|lfs:IMAGE>
+          Where object bytes live (default: dir:<db>.objects)
+      --s3-volume <IMAGE|memory>
+          Keep catalog and bytes in one LFS volume instead of --db
+      --s3-volume-size <SIZE>
+          Size of a new LFS volume, e.g. 512M or 4G (default: 1G)
+      --s3-replica <URL>
+          Copy every write to another S3 node (repeatable)
+      --s3-replication <sync|sync:N|async>
+          Wait for all (or N) replicas and peers in the request, or later
+      --s3-access-key <KEY>, --s3-secret-key <SECRET>
+          Signature V4 credentials (env CLINK_S3_ACCESS_KEY/SECRET_KEY)
+      --s3-region <REGION>, --s3-domain <DOMAIN>
+          Region (default: us-east-1); domain for <bucket>.<domain> hosts
+      --s3-max-body <SIZE>, --s3-min-part-size <SIZE>
+          Largest request body (5G) and smallest multipart part (5M)
+      --s3-maintain-every <MS>
+          Interval of asynchronous replication and cleanup (default: 1000)
+      --s3-lifecycle-every <MS>, --s3-lifecycle-day <MS>
+          Lifecycle pass interval (default: 3600000) and day length (86400000)
+      --s3-peer <URL>
+          Replicate active-active with another S3 node, last writer wins
+          (repeatable)
+      --s3-node-id <ID>
+          This node's id in --s3-peer write stamps (default: random)
+      --s3-tombstone-ttl <MS>, --s3-reconcile-every <MS>
+          Delete tombstone life (604800000) and anti-entropy interval (60000)
+      --s3-erasure <K+M>
+          Reed-Solomon code the bytes over K+M --s3-shard stores
+      --s3-shard <dir:PATH|memory|lfs:IMAGE|s3:URL/BUCKET>
+          One shard store of --s3-erasure (repeatable, exactly K+M)
+      --s3-scrub-every <MS>
+          Interval of erasure shard checks and repair (default: 3600000)
+      --s3-tls-cert <FILE>, --s3-tls-key <FILE>
+          Serve HTTPS only, with this PEM certificate chain and private key
+      --s3-tls-ca <FILE>
+          Extra trusted PEM CAs for https:// replicas, peers and s3: shards
+      --s3-lfs-clink <PATH>
+          The Rust clink that serves LFS images (env CLINK_LFS_CLINK)
       --connect <ADDR>
           Send the query to a clink server on a --serve endpoint (e.g.
           127.0.0.1:7878 or shm:/tmp/links) instead of opening a database;

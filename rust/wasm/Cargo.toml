@@ -14,7 +14,8 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 anyhow = "1.0.105"
-link-cli = { path = ".." }
+# No LFS volumes in the browser (issue #216): the default `lfs` feature is off.
+link-cli = { path = "..", default-features = false }
 wasm-bindgen = "0.2.130"
 js-sys = "0.3.107"
 serde = { version = "1.0.229", features = ["derive"] }
@@ -32,7 +33,8 @@ console_error_panic_hook = { version = "0.1.7", optional = true }
 # The cdylib is linked before the test executable. It therefore needs the
 # profiling runtime itself when collecting experimental WASM coverage.
 [target.'cfg(all(target_arch = "wasm32", wasm_bindgen_unstable_test_coverage))'.dependencies]
-minicov = "=0.3.8"
+# wasm-bindgen-test 0.3.80 still requires exactly this version.
+minicov = "=0.3.8" # held back: https://github.com/link-foundation/link-cli/issues/219
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(wasm_bindgen_unstable_test_coverage)'] }

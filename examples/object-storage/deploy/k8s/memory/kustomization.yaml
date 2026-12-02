@@ -1,0 +1,23 @@
+# Everything in RAM: /data is an emptyDir with `medium: Memory` (a tmpfs that
+# counts against the pod's memory limit) and no PersistentVolumeClaim, for
+# tests and caches. Data is gone when the pod goes.
+#
+#   kubectl apply -k examples/object-storage/deploy/k8s/memory
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../base
+patches:
+  - target:
+      kind: StatefulSet
+      name: clink-s3
+    patch: |-
+      - op: remove
+        path: /spec/volumeClaimTemplates
+      - op: add
+        path: /spec/template/spec/volumes
+        value:
+          - name: data
+            emptyDir:
+              medium: Memory
+              sizeLimit: 256Mi

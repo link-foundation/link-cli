@@ -1,0 +1,24 @@
+# One clink S3 node as a StatefulSet with its own PersistentVolumeClaim.
+#
+#   docker build -f examples/object-storage/deploy/Dockerfile -t clink-s3:local .
+#   minikube image load clink-s3:local        # or: kind load docker-image clink-s3:local
+#   kubectl apply -k examples/object-storage/deploy/k8s/base
+#   kubectl port-forward svc/clink-s3 9000:9000
+#
+# Overlays: ../memory (everything in RAM) and ../replicated (a primary and two
+# replicas, synchronous).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: clink-s3
+resources:
+  - statefulset.yaml
+  - service.yaml
+secretGenerator:
+  - name: clink-s3-keys
+    literals:
+      - access-key=clink
+      - secret-key=clink-secret
+generatorOptions:
+  disableNameSuffixHash: true

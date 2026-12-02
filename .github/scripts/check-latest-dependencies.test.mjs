@@ -3,22 +3,37 @@
 // a parser that misses an entry would be a silent false negative.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 import {
   blockerOf,
+  checkNpmLockfiles,
   compareVersions,
+  debianReleases,
+  debianStable,
+  diffPackageLocks,
   fetchJson,
+  fetchText,
   isOutdated,
+  latestRunner,
   latestStable,
   parseCargoManifest,
   parseCargoUpdates,
   parseCsproj,
+  parseDockerfile,
   parsePackageJson,
   parsePackageLock,
+  parsePreCommitConfig,
   parseRequirements,
+  parseRunnerLabels,
+  parseScriptUbuntuImages,
+  parseTargetFrameworks,
   parseWorkflowActions,
   parsePinnedWorkflowActions,
   parseWorkflowTools,
+  rustStable,
   verdict,
   versionParts,
   withRetries,
@@ -44,6 +59,8 @@ test('versions compare numerically, not as text', () => {
   assert.deepEqual(versionParts('v24.21.0'), [24, 21, 0]);
   assert.deepEqual(versionParts('10.0.x'), [10, 0]);
   assert.deepEqual(versionParts('1.2.3-beta.1'), [1, 2, 3]);
+  // An exact Cargo requirement is still audited, not silently skipped.
+  assert.deepEqual(versionParts('=0.3.5'), [0, 3, 5]);
   assert.equal(compareVersions('0.2.129', '0.2.13'), 1);
   assert.equal(compareVersions('2.0', '2.0.0'), 0);
   assert.equal(compareVersions('18.9.0', '18.10.1'), -1);
@@ -52,6 +69,8 @@ test('versions compare numerically, not as text', () => {
 test('a declared version is compared only as far as it is written', () => {
   assert.equal(isOutdated('v7', 'v7'), false);
   assert.equal(isOutdated('v6', 'v7'), true);
+  assert.equal(isOutdated('=0.3.5', '0.3.6'), true);
+  assert.equal(isOutdated('=0.3.6', '0.3.6'), false);
   assert.equal(isOutdated('24.x', 'v24.21.0'), false);
   assert.equal(isOutdated('20.x', 'v24.21.0'), true);
   assert.equal(isOutdated('10.0.x', '10.0'), false);
@@ -167,6 +186,9 @@ test('runtimes and installed tools are found', () => {
         with:
           node-version: '24.x'
           dotnet-version: "10.0.x"
+          python-version: '3.14'
+      - run: rustup toolchain install 1.98.0 --profile minimal --target wasm32-unknown-unknown
+      - run: rustup toolchain install stable --profile minimal
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-audit@0.22.2, wasm-pack
@@ -175,14 +197,163 @@ test('runtimes and installed tools are found', () => {
       - run: |
           pipx run zizmor==1.31.1 --config .github/zizmor.yml \\
             .github
+          npm install --global npm@11.21.1
+          npm i -g @scope/tool@2.0.0
+          npm install --global npm
 `;
   assert.deepEqual(parseWorkflowTools(workflow), [
     { kind: 'node', name: 'Node.js', version: '24.x' },
     { kind: 'dotnet', name: '.NET', version: '10.0.x' },
+    { kind: 'python', name: 'Python', version: '3.14' },
+    { kind: 'rust', name: 'Rust', version: '1.98.0' },
     { kind: 'crate', name: 'cargo-audit', version: '0.22.2' },
     { kind: 'crate', name: 'wasm-pack', version: '0.14.0' },
     { kind: 'pypi', name: 'zizmor', version: '1.31.1' },
+    { kind: 'npm', name: 'npm', version: '11.21.1' },
+    { kind: 'npm', name: '@scope/tool', version: '2.0.0' },
   ]);
+});
+
+// Before issue #216 only the versions above were checked, so npm 11.21.1,
+// Python 3.14, Rust 1.98.0, pre-commit-hooks v5.0.0 and the pre-commit ruff
+// 0.17.4 stayed behind with the check green.
+test('target frameworks of project and props files are .NET versions', () => {
+  const project = `
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <TargetFrameworks>net8.0;netstandard2.0;net10.0</TargetFrameworks> <!-- ${issue} -->
+  </PropertyGroup>`;
+  assert.deepEqual(parseTargetFrameworks(project), [
+    { name: '.NET', version: '10.0' },
+    { name: '.NET', version: '8.0', blocker: issue },
+    { name: '.NET', version: '10.0', blocker: issue },
+  ]);
+});
+
+// Before issue #220 every job stayed on ubuntu-24.04 and two on macos-15
+// after ubuntu-26.04 and macos-26 were the newest images.
+test('runner labels and the Ubuntu images of CI scripts are OS versions', () => {
+  const workflow = `
+jobs:
+  lint:
+    runs-on: ubuntu-26.04
+  test:
+    strategy:
+      matrix:
+        os: [ubuntu-24.04, macos-26-intel, windows-2025]
+        include:
+          - os: macos-15 # ${issue}
+    runs-on: \${{ matrix.os }}
+    if: matrix.os == 'ubuntu-22.04'
+`;
+  assert.deepEqual(parseRunnerLabels(workflow), [
+    { name: 'ubuntu', version: '26.04' },
+    { name: 'ubuntu', version: '24.04' },
+    { name: 'macos', version: '26' },
+    { name: 'windows', version: '2025' },
+    { name: 'macos', version: '15', blocker: issue },
+  ]);
+  assert.deepEqual(parseScriptUbuntuImages(`  rust: { image: 'ubuntu:24.04', env: {} },\n`), [
+    { name: 'ubuntu', version: '24.04' },
+  ]);
+});
+
+test('the newest runner of a family is read from the runner-images table, without betas', () => {
+  const readme = `
+| Image | Architecture | YAML Label |
+| Ubuntu 28.04 beta | x64 | \`ubuntu-28.04\` |
+| Ubuntu 26.04 | x64 | \`ubuntu-latest\` or \`ubuntu-26.04\` |
+| Ubuntu 24.04 | x64 | \`ubuntu-24.04\` |
+| macOS 26 | x64 | \`macos-26-intel\` |
+| macOS 15 Arm64 | arm64 | \`macos-15\` |
+| Windows Server 2025 | x64 | \`windows-latest\`, \`windows-2025\` |
+A label outside the table, such as \`ubuntu-30.04\`, does not count.
+`;
+  assert.equal(latestRunner(readme, 'ubuntu'), '26.04');
+  assert.equal(latestRunner(readme, 'macos'), '26');
+  assert.equal(latestRunner(readme, 'windows'), '2025');
+  assert.equal(isOutdated('24.04', latestRunner(readme, 'ubuntu')), true);
+  assert.throws(() => latestRunner(readme, 'freebsd'), /lists no freebsd label/);
+});
+
+test('pre-commit hook repositories and additional dependencies are found', () => {
+  const config = `
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0 # ${issue}
+    hooks:
+      - id: trailing-whitespace
+  - repo: https://github.com/astral-sh/ruff-pre-commit.git
+    rev: 'v0.17.4'
+  - repo: local
+    hooks:
+      - id: python-quality
+        additional_dependencies: [ruff==0.17.4, 'mypy==2.4.1']
+`;
+  assert.deepEqual(parsePreCommitConfig(config), [
+    {
+      kind: 'release',
+      name: 'pre-commit/pre-commit-hooks',
+      version: 'v5.0.0',
+      blocker: issue,
+    },
+    { kind: 'release', name: 'astral-sh/ruff-pre-commit', version: 'v0.17.4' },
+    { kind: 'pypi', name: 'ruff', version: '0.17.4' },
+    { kind: 'pypi', name: 'mypy', version: '2.4.1' },
+  ]);
+  assert.throws(
+    () => parsePreCommitConfig('        additional_dependencies: [ruff]\n'),
+    /Unsupported pre-commit additional dependency: ruff/,
+  );
+  assert.throws(
+    () => parsePreCommitConfig('        additional_dependencies:\n          - ruff==0.17.4\n'),
+    /Unsupported pre-commit additional_dependencies/,
+  );
+});
+
+test('Dockerfile base images are checked by runtime version and Debian codename', () => {
+  const dockerfile = `
+FROM rust:1-slim-trixie AS build
+RUN cargo build # ${issue}
+# Held back: ${issue}
+FROM --platform=linux/amd64 node:26-bookworm-slim AS web
+FROM build AS test
+FROM debian:trixie-slim
+FROM scratch
+`;
+  assert.deepEqual(parseDockerfile(dockerfile), [
+    { kind: 'rust', name: 'rust:1-slim-trixie', version: '1' },
+    { kind: 'debian', name: 'rust:1-slim-trixie', version: '13' },
+    {
+      kind: 'node',
+      name: 'node:26-bookworm-slim',
+      version: '26',
+      blocker: issue,
+    },
+    {
+      kind: 'debian',
+      name: 'node:26-bookworm-slim',
+      version: '12',
+      blocker: issue,
+    },
+    { kind: 'debian', name: 'debian:trixie-slim', version: '13' },
+  ]);
+  assert.equal(debianReleases.trixie, '13');
+  assert.throws(() => parseDockerfile('FROM ubuntu\n'), /Unsupported base image tag: ubuntu/);
+  assert.throws(
+    () => parseDockerfile('FROM ubuntu:24.04\n'),
+    /Unsupported versioned base image: ubuntu:24.04/,
+  );
+});
+
+test('the Rust and Debian stable releases are read from their manifests', () => {
+  const channel =
+    'manifest-version = "2"\n[pkg.cargo]\nversion = "0.101.0 (abc 2026-11-20)"\n' +
+    '[pkg.rust]\nversion = "1.100.1 (20ddd0171 2026-11-25)"\n';
+  assert.equal(rustStable(channel), '1.100.1');
+  assert.throws(() => rustStable('[pkg.cargo]\nversion = "0.101.0"\n'), /no rust version/);
+  assert.equal(debianStable('Origin: Debian\nVersion: 13.8\nCodename: trixie\n'), '13');
+  assert.throws(() => debianStable('Origin: Debian\n'), /no version/);
 });
 
 test('actions pinned to a commit, a digest or an exact tag are found', () => {
@@ -300,7 +471,12 @@ function fakeFetch(answers) {
     calls.push(url);
     const answer = answers[calls.length - 1];
     if (answer instanceof Error) throw answer;
-    return { ok: answer === 200, status: answer, json: async () => ({ version: '1.2.3' }) };
+    return {
+      ok: answer === 200,
+      status: answer,
+      json: async () => ({ version: '1.2.3' }),
+      text: async () => 'Version: 13.8\n',
+    };
   };
   return { calls, fetchImpl };
 }
@@ -316,6 +492,15 @@ test('a dropped connection to a registry is retried instead of failing the check
     version: '1.2.3',
   });
   assert.equal(calls.length, 4);
+});
+
+test('text lookups are retried like JSON ones', async () => {
+  const { calls, fetchImpl } = fakeFetch([503, 200]);
+  assert.equal(
+    await fetchText('https://deb.example/Release', {}, { fetchImpl, delayMs: 0 }),
+    'Version: 13.8\n',
+  );
+  assert.equal(calls.length, 2);
 });
 
 test('a lookup that keeps failing reports the network cause and the attempts', async () => {
@@ -355,4 +540,86 @@ test('retries wait longer each time and stop after the last attempt', async () =
   );
   assert.equal(calls, 3);
   assert.ok(Date.now() - started >= 55, 'waits 20 ms, then 40 ms');
+});
+
+const lock = (packages) => JSON.stringify({ lockfileVersion: 3, packages });
+
+test('a package-lock.json diff lists every package whose locked version changed', () => {
+  const before = lock({
+    '': { name: 'app' },
+    'node_modules/a': { version: '1.0.0' },
+    'node_modules/a/node_modules/b': { version: '2.0.0' },
+    'node_modules/gone': { version: '1.0.0' },
+    'node_modules/same': { version: '3.0.0' },
+  });
+  const after = lock({
+    '': { name: 'app' },
+    'node_modules/a': { version: '1.0.1' },
+    'node_modules/a/node_modules/b': { version: '2.1.0' },
+    'node_modules/new': { version: '0.1.0' },
+    'node_modules/same': { version: '3.0.0' },
+  });
+  assert.deepEqual(diffPackageLocks(before, after), [
+    { name: 'a', version: '1.0.0', latest: '1.0.1' },
+    { name: 'a/node_modules/b', version: '2.0.0', latest: '2.1.0' },
+    { name: 'gone', version: '1.0.0', latest: 'none' },
+    { name: 'new', version: 'none', latest: '0.1.0' },
+  ]);
+  assert.deepEqual(diffPackageLocks('{}', '{}'), []);
+});
+
+test('npm locks are updated in a scratch copy, never in the repository', () => {
+  const root = mkdtempSync(join(tmpdir(), 'check-npm-lock-test-'));
+  try {
+    const tracked = lock({ 'node_modules/a': { version: '1.0.0' } });
+    for (const directory of ['web', 'failing']) {
+      mkdirSync(join(root, directory));
+      writeFileSync(join(root, directory, 'package.json'), '{"name":"app"}');
+      writeFileSync(join(root, directory, 'package-lock.json'), tracked);
+    }
+    writeFileSync(join(root, 'package-lock.json'), tracked);
+    const calls = [];
+    const run = (command, args, { cwd }) => {
+      calls.push([command, ...args].join(' '));
+      assert.equal(readFileSync(join(cwd, 'package.json'), 'utf8'), '{"name":"app"}');
+      if (calls.length === 2) return { status: 1, stdout: '', stderr: 'E404' };
+      writeFileSync(
+        join(cwd, 'package-lock.json'),
+        lock({ 'node_modules/a': { version: '1.2.0' } }),
+      );
+      return { status: 0, stdout: '', stderr: '' };
+    };
+    const files = [
+      'package-lock.json',
+      'web/package.json',
+      'web/package-lock.json',
+      'failing/package.json',
+      'failing/package-lock.json',
+    ];
+    assert.deepEqual(checkNpmLockfiles(files, { run, root }), {
+      outdated: [
+        {
+          source: 'web/package-lock.json',
+          name: 'a',
+          version: '1.0.0',
+          latest: '1.2.0',
+        },
+      ],
+      failures: ['failing/package-lock.json: npm update failed (exit 1): E404'],
+    });
+    assert.deepEqual(calls, [
+      'npm update --package-lock-only --ignore-scripts --no-audit --no-fund',
+      'npm update --package-lock-only --ignore-scripts --no-audit --no-fund',
+    ]);
+    assert.equal(readFileSync(join(root, 'web', 'package-lock.json'), 'utf8'), tracked);
+    const missing = checkNpmLockfiles(['web/package.json', 'web/package-lock.json'], {
+      root,
+      run: () => ({ error: new Error('spawn npm ENOENT') }),
+    });
+    assert.deepEqual(missing.failures, [
+      'web/package-lock.json: npm update failed (spawn npm ENOENT): no diagnostic',
+    ]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

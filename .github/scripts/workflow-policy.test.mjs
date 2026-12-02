@@ -364,7 +364,8 @@ for (const workflow of workflows) {
 
   // `ubuntu-latest` moved these jobs to Ubuntu 26.04 mid-rollout while the
   // runner-images README still documented it as 24.04, with no diff in this
-  // repository (issue #134). Runner OS upgrades belong in a dedicated PR.
+  // repository (issue #134). The Dependencies workflow keeps the pinned labels at
+  // the newest runner-images release, so every upgrade is a reviewed diff (#220).
   test(`${workflow.name}: hosted runners use pinned OS labels`, () => {
     const offenders = workflow.text
       .split('\n')

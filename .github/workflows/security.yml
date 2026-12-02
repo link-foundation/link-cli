@@ -45,7 +45,7 @@ jobs:
       # The compare API truncates at 300 files and warns on evidence-heavy PRs.
       # Run the complete queries directly, alongside the full extraction above.
       CODEQL_ACTION_DIFF_INFORMED_QUERIES: 'false'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     concurrency:
       group: check-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' && github.ref || github.event_name == 'push' && github.sha || github.run_id }}-codeql-${{ matrix.language }}
@@ -123,7 +123,7 @@ jobs:
   dependency-review:
     name: Dependency Review
     if: github.event_name == 'pull_request'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     concurrency:
       group: check-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' && github.ref || github.event_name == 'push' && github.sha || github.run_id }}-dependency-review
@@ -145,7 +145,7 @@ jobs:
   cargo-audit:
     name: Cargo audit (${{ matrix.manifest }})
     needs: [javascript]
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     concurrency:
       group: check-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' && github.ref || github.event_name == 'push' && github.sha || github.run_id }}-cargo-audit-${{ matrix.manifest }}
@@ -159,7 +159,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+      - uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
         with:
           tool: cargo-audit@0.23.0
 
@@ -179,7 +179,7 @@ jobs:
       matrix:
         directory: [js, js/client, js/server]
     name: Audit npm lock (${{ matrix.directory }})
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     concurrency:
       group: check-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' && github.ref || github.event_name == 'push' && github.sha || github.run_id }}-npm-audit-${{ matrix.directory }}
@@ -200,7 +200,7 @@ jobs:
   nuget-audit:
     name: Audit every NuGet dependency graph
     needs: [javascript]
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     concurrency:
       group: check-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' && github.ref || github.event_name == 'push' && github.sha || github.run_id }}-nuget-audit
@@ -227,7 +227,7 @@ jobs:
 
   python-audit:
     name: Audit resolved Python CI tools
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     concurrency:
       group: check-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' && github.ref || github.event_name == 'push' && github.sha || github.run_id }}-python-audit
@@ -238,7 +238,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@v7
         with:
-          python-version: '3.14'
+          python-version: '3.15'
       - name: Audit pinned tools and their resolved dependencies
         run: pipx run pip-audit==2.10.1 --strict --requirement .github/scripts/requirements-quality.txt
 
@@ -251,7 +251,7 @@ jobs:
   # build-output ignores must never hide committed evidence from this scan.
   secrets-scan:
     name: Scan for committed secrets
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     concurrency:
       group: check-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' && github.ref || github.event_name == 'push' && github.sha || github.run_id }}-secrets-scan
@@ -284,7 +284,7 @@ jobs:
       - python-audit
       - secrets-scan
     if: ${{ !cancelled() }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     concurrency:
       group: check-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' && github.ref || github.event_name == 'push' && github.sha || github.run_id }}-pipeline-status

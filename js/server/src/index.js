@@ -1,8 +1,8 @@
 // @link-foundation/link-cli-server: the Rust `clink` in JavaScript, as an
 // embedded store and as a server. Open a store with `NamedTypesDecorator.open`,
 // run queries over it with `QueryProcessor`, wrap it in transactions, version
-// control, triggers or permissions, serve it with `LinksServer` or
-// `GraphqlServer`, or run the whole command line with `main`.
+// control, triggers or permissions, serve it with `LinksServer`, `S3Server`
+// or `GraphqlServer`, or run the whole command line with `main`.
 
 export { main, runQueryPipelineWith, openNamedStorage } from './main.js';
 export { Cli } from './cli.js';
@@ -110,3 +110,18 @@ export { Endpoint, connect, listen, listenAll } from './ipc.js';
 export { GraphqlServer } from './graphql-server.js';
 export { Settings as GraphqlSettings } from './graphql-execute.js';
 export { DeepStore } from './graphql-store.js';
+
+// S3-compatible object storage: the catalog as links, the bytes in a folder
+// or in memory, served over HTTP, read from other S3 nodes and replicated.
+export { S3Error, WriteCondition } from './s3-store.js';
+export { DirectoryBlobStore, MemoryBlobStore } from './s3-blob.js';
+export { LinksObjectStore } from './s3-catalog.js';
+export { S3ClientStore } from './s3-client.js';
+export {
+  ASYNC as asyncReplication,
+  ReplicatedObjectStore,
+  sync as syncReplication,
+} from './s3-replicated.js';
+export { S3Server, s3Settings } from './s3-server.js';
+export { apiSettings as s3ApiSettings } from './s3-api.js';
+export { Credentials as S3Credentials } from './s3-sigv4.js';

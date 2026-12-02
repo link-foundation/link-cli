@@ -223,6 +223,7 @@ var packedWidthsOption = new Option<bool>("--packed-widths")
 };
 
 var graphql = new GraphqlCommand();
+var s3 = new CliS3();
 var storeLocks = new CliStoreLocks();
 var migrationOptions = new CliMigrations();
 
@@ -305,6 +306,7 @@ rootCommand.Options.Add(externalReferencesOption);
 rootCommand.Options.Add(arityOption);
 rootCommand.Options.Add(packedWidthsOption);
 graphql.AddTo(rootCommand);
+s3.AddTo(rootCommand);
 storeLocks.AddTo(rootCommand);
 rootCommand.Options.Add(tripletsOption);
 rootCommand.Options.Add(permissionsOption);
@@ -403,6 +405,11 @@ rootCommand.SetAction(
       {
           var hasQuery = !string.IsNullOrWhiteSpace(queryOptionValue) || !string.IsNullOrWhiteSpace(queryArgumentValue);
           return CliServe.RunRelay(serveEndpoints, forwardEndpoint, hasQuery, graphql.Enabled(parseResult), trace);
+      }
+
+      if (s3.UsesVolume(parseResult))
+      {
+          return s3.RunVolume(parseResult, serveEndpoints, graphql.Enabled(parseResult), !string.IsNullOrWhiteSpace(queryOptionValue) || !string.IsNullOrWhiteSpace(queryArgumentValue));
       }
 
       if (connectAddress is not null)
@@ -726,6 +733,14 @@ rootCommand.SetAction(
           if (grantToken is not null || revokeToken is not null)
           {
               return CliPermissions.RunTokens(new LinksTokenTable(tokensStore ?? storeLinks), subject, grantToken, revokeToken);
+          }
+
+          if (s3.Requested(parseResult))
+          {
+              // `--s3` (issue #216): the catalog as links in the store, as the store's other servers see it.
+              var hasQuery = !string.IsNullOrWhiteSpace(queryOptionValue) || !string.IsNullOrWhiteSpace(queryArgumentValue);
+              return s3.Run(parseResult, db, serveEndpoints, graphql.Enabled(parseResult), forwardEndpoint is not null,
+                  hasQuery, decoratedLinks, baseLinks.SupportsDurableFlush ? baseLinks.Flush : null);
           }
 
           if (serveEndpoints.Length > 0)

@@ -67,6 +67,7 @@ JavaScript stage and waits for it:
 - `docs.yml`
 - `security.yml`
 - `dependencies.yml`
+- `object-storage.yml`
 
 `.github/scripts/workflow-policy.test.mjs` fails if a job can start Rust or C#
 tooling without that gate. So a pull request with a failing `npm run test:js`

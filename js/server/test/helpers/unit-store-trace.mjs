@@ -93,8 +93,8 @@ export function seededRandom(seed) {
  * and builds chains the resolvers cascade through.
  *
  * Without the resolvers a unit store must never hold two links with the same
- * `(source, target)` (the trees cannot tell them apart, and Rust panics on
- * it), so with `unique` every pair a write asks for has one part that is a
+ * `(source, target)` (the trees cannot tell them apart and keep the first
+ * one only, so the second is not even a live link), so with `unique` every pair a write asks for has one part that is a
  * fresh number no address reaches and the source is never 0 (`search` walks
  * the sources tree only, so `get-or-create` would not find a `(0, target)`
  * link and would create it twice); only `get-or-create` repeats a pair.

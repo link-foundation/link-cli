@@ -40,24 +40,39 @@ lru = { version = "0.19.2", default-features = false }
 # Issue 67 Rust basis crates:
 # Source: http://github.com/linksplatform/doublets-rs
 doublets = "0.21.0"
+# The trees `doublets` keeps its links in. js/server/src/unit-store-trees.js
+# ports the 0.3.6 balancing (Chen's maintenance, issue 218), so the database
+# files match the JavaScript port byte for byte; the differential tests of
+# js/server fail if a later release balances them differently.
+platform-trees = "0.3.6"
 # Source: http://github.com/link-foundation/links-notation
 links-notation = "0.32.0"
 # Source: http://github.com/link-foundation/lino-arguments
 lino-arguments = "0.5.0"
+# Source: https://github.com/link-foundation/lfs (issue 216, feature `lfs`)
+links-fs = { version = "0.21.1", default-features = false, optional = true }
 ureq = { version = "3.5.2", features = ["json"], optional = true }
 base64 = { version = "0.23.1", optional = true }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
-sha2 = { version = "0.11.2", default-features = false }
+sha2 = { version = "0.11.3", default-features = false }
 # `_regex` and `_iregex` of Hasura comparison expressions.
 regex-lite = "0.1.9"
 
 [dev-dependencies]
 tempfile = "3.27.0"
+# Issue 216: the TLS tests make their certificates when they run, so no
+# private key is committed (the secrets scan refuses one).
+rcgen = { version = "0.14.10", default-features = false, features = ["crypto", "pem", "ring"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 # Lets `clink --serve` stop cleanly on Ctrl-C and on termination signals.
 ctrlc = { version = "3.5.3", features = ["termination"] }
+# Issue 216: HTTPS for the S3 server (`--s3-tls-cert`) and for its https://
+# replicas, peers and shards, trusting Mozilla's roots plus `--s3-tls-ca`.
+rustls = { version = "0.23.46", default-features = false, features = ["ring", "std"] }
+rustls-pki-types = { version = "1.16.0", features = ["std"] }
+webpki-roots = "1.0.12"
 # Selected physical pager/WAL component; absent from default/native and WASM builds.
 getrandom = { version = "0.4.3", optional = true }
 rusqlite = { version = "0.43.0", default-features = false, features = ["bundled"], optional = true }
@@ -88,6 +103,8 @@ windows-sys = { version = "0.61.2", features = [
 ] }
 
 [features]
+# Issue 216: the released `clink` serves S3 objects from LFS volumes too.
+default = ["lfs"]
 address-reservations = []
 author-fencing = []
 causal = []
@@ -100,6 +117,8 @@ sqlite = ["dep:rusqlite"]
 native-pages = ["dep:getrandom"]
 sorted-tables = []
 physical-lsm = ["sorted-tables"]
+# Issue 216: S3 objects in one LFS volume (links + files in one journal).
+lfs = ["dep:links-fs"]
 
 [[example]]
 name = "cluster"

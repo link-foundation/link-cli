@@ -16,6 +16,8 @@ public static class Clink
             RedirectStandardOutput = true,
             RedirectStandardError = true,
         };
+        // Hermetic: the LFS modes start a sidecar only where a test asks for one.
+        info.Environment.Remove("CLINK_LFS_CLINK");
         info.ArgumentList.Add(Executable);
         foreach (var argument in arguments)
         {

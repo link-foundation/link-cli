@@ -8,7 +8,7 @@
 #   pip install pre-commit && pre-commit install
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
-    rev: v5.0.0
+    rev: v6.0.0
     # Preserve verbatim investigation inputs, including large compressed logs.
     # The separate secrets hook still checks all tracked evidence.
     exclude: ^(dev/log/|docs/case-studies/)
@@ -76,7 +76,7 @@ repos:
         name: Python lint, formatting and CI helper types
         entry: python .github/scripts/check-python-quality.py
         language: python
-        additional_dependencies: [ruff==0.17.4, mypy==2.4.1]
+        additional_dependencies: [ruff==0.17.6, mypy==2.4.1]
         types: [python]
         exclude: ^(dev/log/|docs/case-studies/)
         pass_filenames: false

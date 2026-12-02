@@ -31,7 +31,7 @@ env:
 jobs:
   stage:
     name: JavaScript stage
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     # In a called workflow, github.workflow is the caller's name, so each
     # caller cancels only its own superseded stage.

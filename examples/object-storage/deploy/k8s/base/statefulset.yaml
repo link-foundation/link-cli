@@ -1,0 +1,56 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: clink-s3
+spec:
+  serviceName: clink-s3-nodes
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: clink-s3
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: clink-s3
+    spec:
+      securityContext:
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: clink
+          image: clink-s3:local
+          imagePullPolicy: IfNotPresent
+          # The links catalog in /data/s3.links, the bytes in /data/s3.links.objects.
+          args: ["--db", "/data/s3.links"]
+          env:
+            - name: CLINK_S3_ACCESS_KEY
+              valueFrom:
+                secretKeyRef: {name: clink-s3-keys, key: access-key}
+            - name: CLINK_S3_SECRET_KEY
+              valueFrom:
+                secretKeyRef: {name: clink-s3-keys, key: secret-key}
+          ports:
+            - name: s3
+              containerPort: 9000
+          readinessProbe:
+            tcpSocket: {port: s3}
+            periodSeconds: 2
+          livenessProbe:
+            tcpSocket: {port: s3}
+            periodSeconds: 10
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 512Mi}
+          volumeMounts:
+            - name: data
+              mountPath: /data
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 1Gi

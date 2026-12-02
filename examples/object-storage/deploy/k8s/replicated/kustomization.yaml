@@ -1,0 +1,27 @@
+# A primary (clink-s3-0) that copies every write to two replicas
+# (clink-s3-replica-0 and -1) before it answers. Clients write through the
+# `clink-s3` service, which selects the primary only; reads can also go to
+# `clink-s3-replica`.
+#
+#   kubectl apply -k examples/object-storage/deploy/k8s/replicated
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../base
+  - replicas.yaml
+patches:
+  - target:
+      kind: StatefulSet
+      name: clink-s3
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/args
+        value:
+          - --db
+          - /data/s3.links
+          - --s3-replica
+          - http://clink-s3-replica-0.clink-s3-replica:9000
+          - --s3-replica
+          - http://clink-s3-replica-1.clink-s3-replica:9000
+          - --s3-replication
+          - sync

@@ -14,11 +14,9 @@
 // returns (`commit`), so the file is always what the Rust store would have in
 // its mapping after the same operations.
 //
-// A tree that misses a link it holds (two links with the same pair, or a
-// file written wrong) makes the Rust store panic on an overflow in a debug
-// build. Here the write throws a `DoubletsError` instead and the store
-// refuses every later operation, since the trees may now hold a cycle that
-// would never end a walk.
+// Two links with the same pair are told apart by neither store: the trees
+// keep the first one only, and an edit of the other leaves them unchanged,
+// as `platform-trees` 0.3.6 does.
 import { link, NULL_LINK } from './link.js';
 import { Doublets, DoubletsError, part } from './unit-store-doublets.js';
 import {
@@ -58,7 +56,6 @@ export class UnitStore extends Doublets {
     this.sources = LinksTree.sources(memory, linkAt);
     this.targets = LinksTree.targets(memory, linkAt);
     this.unused = new UnusedLinks(memory);
-    this.corruption = null;
     this.write(() => this.init());
   }
 
@@ -90,24 +87,11 @@ export class UnitStore extends Doublets {
 
   /** Runs `action`, then writes its changes through, whether it fails or not. */
   write(action) {
-    this.ensureSound();
-    let result;
     try {
-      result = action();
-    } catch (error) {
-      if (error.corrupt === true) this.corruption = error;
-      throw error;
+      return action();
     } finally {
       this.memory.commit();
     }
-    return result;
-  }
-
-  /** Throws once a write found the trees corrupt. */
-  ensureSound() {
-    if (this.corruption === null) return;
-    const detail = this.corruption.message.replace(/^Doublets store error: /, '');
-    throw new DoubletsError(`the store is corrupt: ${detail}`, { cause: this.corruption });
   }
 
   header(field) {
@@ -146,14 +130,12 @@ export class UnitStore extends Doublets {
 
   /** `get_link`: the live link `index`, or `null`. */
   getLink(index) {
-    this.ensureSound();
     checkQuery(this.type, [index]);
     return this.exists(index) ? this.linkAt(index) : null;
   }
 
   /** `count_links`. */
   countLinks(query) {
-    this.ensureSound();
     checkQuery(this.type, query);
     if (query.length === 0) return this.total();
     const { any } = this;
@@ -189,7 +171,6 @@ export class UnitStore extends Doublets {
 
   /** `each_links`: `false` when `handler` stopped the walk. */
   eachLinks(query, handler) {
-    this.ensureSound();
     checkQuery(this.type, query);
     return this.eachCore(query, handler);
   }

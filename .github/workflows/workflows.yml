@@ -42,7 +42,7 @@ env:
 jobs:
   actionlint:
     name: Lint Workflows
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     concurrency:
       group: check-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' && github.ref || github.event_name == 'push' && github.sha || github.run_id }}-actionlint
@@ -64,6 +64,8 @@ jobs:
       #   docker inspect --format='{{index .RepoDigests 0}}' rhysd/actionlint:<tag>
       # GitHub supports the writer queue. v1.7.12 rejects this key
       # (rhysd/actionlint#657); workflow policy tests validate it separately.
+      # .github/actionlint.yaml declares the ubuntu-26.04 runner label, which
+      # v1.7.12 does not know yet (rhysd/actionlint#682).
       - name: Lint workflow files
         uses: docker://rhysd/actionlint@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 # v1.7.12
         with:
@@ -72,7 +74,7 @@ jobs:
 
   zizmor:
     name: zizmor
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     concurrency:
       group: check-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' && github.ref || github.event_name == 'push' && github.sha || github.run_id }}-zizmor
@@ -117,7 +119,7 @@ jobs:
 
   policy:
     name: Workflow Policy Tests
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     concurrency:
       group: check-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' && github.ref || github.event_name == 'push' && github.sha || github.run_id }}-policy
@@ -137,7 +139,7 @@ jobs:
 
   languages:
     name: JavaScript and Python lint and formatting
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     concurrency:
       group: check-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' && github.ref || github.event_name == 'push' && github.sha || github.run_id }}-languages
@@ -153,7 +155,7 @@ jobs:
           cache-dependency-path: js/package-lock.json
       - uses: actions/setup-python@v7
         with:
-          python-version: '3.14'
+          python-version: '3.15'
       - name: Install locked JavaScript tools
         run: npm ci --prefix js --ignore-scripts
       - name: Check all maintained JavaScript including JSX and examples
@@ -171,7 +173,7 @@ jobs:
       - policy
       - languages
     if: ${{ !cancelled() }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     concurrency:
       group: check-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' && github.ref || github.event_name == 'push' && github.sha || github.run_id }}-pipeline-status

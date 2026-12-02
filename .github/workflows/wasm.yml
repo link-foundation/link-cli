@@ -61,7 +61,7 @@ jobs:
   test:
     name: Test
     needs: [javascript]
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     concurrency:
       group: check-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' && github.ref || github.event_name == 'push' && github.sha || github.run_id }}-test
@@ -142,7 +142,7 @@ jobs:
   coverage:
     name: WASM coverage
     needs: [javascript]
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     concurrency:
       group: check-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' && github.ref || github.event_name == 'push' && github.sha || github.run_id }}-coverage
@@ -158,15 +158,17 @@ jobs:
           node-version: '26.x'
 
       - name: Setup matching WASM coverage tools
-        # minicov 0.3.8 and wasm-bindgen-test 0.3.79 use LLVM 22's profile
-        # layout. This pin applies only to coverage; production uses stable.
+        # wasm-bindgen-test 0.3.80 requires minicov =0.3.8, which writes LLVM
+        # 22's profile layout; Rust 1.99 moved to LLVM 23, so 1.98 is the last
+        # line coverage can use. This pin applies only to coverage; production
+        # uses stable.
         run: |
-          rustup toolchain install 1.98.0 --profile minimal --no-self-update --target wasm32-unknown-unknown --component llvm-tools-preview
+          rustup toolchain install 1.98.1 --profile minimal --no-self-update --target wasm32-unknown-unknown --component llvm-tools-preview # held back: https://github.com/link-foundation/link-cli/issues/219
 
       # Prefer checksum-verified binaries. If a new coverage release has yet
       # to reach the action manifest, install that exact crate from crates.io.
       - name: Install cargo-llvm-cov and wasm-bindgen-cli
-        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
         with:
           tool: cargo-llvm-cov@0.9.2,wasm-bindgen@0.2.130
           fallback: cargo-install
@@ -197,7 +199,7 @@ jobs:
       - test
       - coverage
     if: ${{ !cancelled() }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     concurrency:
       group: check-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' && github.ref || github.event_name == 'push' && github.sha || github.run_id }}-pipeline-status

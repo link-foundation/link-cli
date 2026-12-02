@@ -28,6 +28,7 @@ import {
   withAutomaticUniquenessAndUsagesResolution,
 } from '../src/unit-store-resolution.js';
 import { scratchDirectory } from './helpers/storage.mjs';
+import { shapeOf, TREES } from './helpers/unit-store-legacy.mjs';
 import { seededRandom } from './helpers/unit-store-trace.mjs';
 
 const { U32, U64 } = AddressType;
@@ -391,29 +392,24 @@ describe('the unit store', () => {
     assert.equal(store.header(Header.FirstFree), 0);
   });
 
-  it('cannot tell two links with the same parts apart, as Rust cannot', () => {
+  it('keeps the first of two links with the same parts, as Rust does', () => {
     const store = storeOf([
       [5, 5],
       [5, 5],
     ]);
-    store.update(2, 0, 0);
-    assert.throws(() => store.update(1, 0, 0), {
-      name: 'DoubletsError',
-      message: 'Doublets store error: link 1 is missing from the sources tree',
-    });
-    const corrupt = {
-      name: 'DoubletsError',
-      message:
-        'Doublets store error: the store is corrupt: link 1 is missing from the sources tree',
-    };
-    assert.throws(() => store.getLink(1), corrupt);
-    assert.throws(() => store.count(), corrupt);
-    assert.throws(() => store.eachIter([]), corrupt);
-    assert.throws(() => store.createPoint(), corrupt);
-    assert.throws(
-      () => store.delete(2),
-      (error) => error.cause.corrupt === true,
-    );
+    const trees = () => TREES.map((fields) => shapeOf(store.memory, fields));
+    assert.deepEqual(trees(), [
+      [1, null, null],
+      [1, null, null],
+    ]);
+    // Held by neither tree, the second one is not a live link either.
+    assert.equal(store.getLink(2), null);
+    assert.equal(store.count(), 2);
+    assert.deepEqual(rows(store), [[1, 5, 5]]);
+    assert.throws(() => store.update(2, 0, 0), NotFoundError);
+    store.update(1, 0, 0);
+    assert.deepEqual(trees(), [null, null]);
+    assert.deepEqual(rows(store), [[1, 0, 0]]);
   });
 
   it('stays usable after an error that leaves the trees whole', () => {
@@ -423,24 +419,42 @@ describe('the unit store', () => {
     assert.equal(store.createPoint(), 2);
   });
 
-  it('reports a link its trees do not hold', () => {
-    const corrupt = (pairs, garbage) => {
+  it('leaves its trees as they are when they do not hold a link', () => {
+    const unheld = (pairs, garbage) => {
       const store = storeOf(pairs);
       store.setHeader(Header.Allocated, 2);
       for (const [field, value] of garbage) store.memory.set(2, field, value);
-      return () => store.update(2, 0, 0);
+      const trees = TREES.map((fields) => shapeOf(store.memory, fields));
+      store.update(2, 0, 0);
+      assert.deepEqual(
+        TREES.map((fields) => shapeOf(store.memory, fields)),
+        trees,
+      );
     };
-    const left = [
-      [Field.Source, 1],
-      [Field.Target, 1],
-      [Field.SizeAsSource, 1],
-    ];
-    assert.throws(corrupt([[9, 9]], left), /link 2 is missing from the sources tree/);
-    const right = [
-      [Field.Source, 0],
-      [Field.Target, 9],
-    ];
-    assert.throws(corrupt([[1, 1]], right), /link 2 is missing from the targets tree/);
+    unheld(
+      [[9, 9]],
+      [
+        [Field.Source, 1],
+        [Field.Target, 1],
+        [Field.SizeAsSource, 1],
+      ],
+    );
+    unheld(
+      [[1, 1]],
+      [
+        [Field.Source, 0],
+        [Field.Target, 9],
+      ],
+    );
+    // The trees hold another link with the same parts.
+    unheld(
+      [[1, 1]],
+      [
+        [Field.Source, 1],
+        [Field.Target, 1],
+        [Field.SizeAsSource, 1],
+      ],
+    );
   });
 });
 

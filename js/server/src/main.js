@@ -1,6 +1,6 @@
 // The `clink` entry point, the port of rust/src/main.rs: parse the command
-// line, then serve (`--serve`, `--forward`, `--graphql`), act as a client
-// (`--connect`), or open the store -- bare, in transactions or under version
+// line, then serve (`--serve`, `--forward`, `--graphql`, `--s3`), act as a
+// client (`--connect`), or open the store -- bare, in transactions or under version
 // control -- and run the query pipeline over it, with the trigger, token and
 // permission stages around it.
 //
@@ -16,6 +16,7 @@ import { reportError } from './error-report.js';
 import { setTrace } from './ipc.js';
 import { importLinoFile } from './lino-database-input.js';
 import { runGraphqlServer } from './main-graphql.js';
+import { requested as s3Requested, serveLinks, serveVolume, usesVolume } from './main-s3.js';
 import {
   finish as finishWithTriggers,
   openSideStore,
@@ -140,6 +141,10 @@ export async function run(cli, storage, triggerStage, io = {}, mode = LockMode.E
     runTokens(cli, storage, tokens.store, subject, out);
     return;
   }
+  if (s3Requested(cli)) {
+    await serveLinks(cli, storage, io);
+    return;
+  }
   if (cli.serve.length > 0 && cli.graphql) {
     await runGraphqlServer(cli, cli.serve[0], storage, policy, io);
     return;
@@ -244,6 +249,11 @@ export async function main(args, io = {}) {
     if (cli.trace) setTrace(true);
     if (cli.forward != null) {
       await runRelay(cli, cli.forward, io);
+      return 0;
+    }
+    // The LFS volume of `--s3-volume` is served by the Rust clink as a sidecar.
+    if (usesVolume(cli)) {
+      await serveVolume(cli, io);
       return 0;
     }
     if (cli.connect != null) {

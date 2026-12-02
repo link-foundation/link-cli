@@ -33,6 +33,7 @@
 //! - `remap_links` - A network under other addresses: an offset or a table
 //! - `external_ids` - The ids of other systems (UUIDs, URLs) bound to links
 //! - `graphql` - A Hasura-compatible GraphQL server for the Deep standard
+//! - `object_storage` - An S3-compatible object store over links, files or an LFS volume, replicated
 //! - `cli` - Argument parsing, so a custom tool can accept the same options
 //!
 //! # Extending
@@ -62,6 +63,7 @@ pub mod lino_link;
 pub mod named_links;
 pub mod named_type_links;
 pub mod named_types;
+pub mod object_storage;
 pub mod parser;
 pub mod permissions;
 pub mod persistent_transformations;
@@ -87,6 +89,7 @@ pub mod types;
 pub mod undoable_links;
 pub mod unicode_string_storage;
 pub mod union_links;
+mod united_links_file;
 pub mod version_control;
 
 /// The `doublets` crate this library is built on, re-exported so
@@ -113,6 +116,11 @@ pub use lino_link::LinoLink;
 pub use named_links::NamedLinks;
 pub use named_type_links::NamedTypeLinks;
 pub use named_types::{NamedTypes, NamedTypesDecorator};
+pub use object_storage::{
+    BlobStore, DirectoryBlobStore, ErasureBlobStore, FeatureObjectStore, LinksObjectStore,
+    MemoryBlobStore, MultiPrimaryObjectStore, ObjectStore, ObjectStoreBlobStore,
+    ReplicatedObjectStore, S3ClientStore, S3Server, S3Settings, Synchronization,
+};
 pub use parser::Parser;
 pub use permissions::{
     AccessPolicy, Forbidden, LinksTokenTable, PermissionAccess, PermissionMarkers,

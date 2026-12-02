@@ -1,0 +1,26 @@
+# One clink S3 node: the catalog as links in /data/s3.links, the bytes as
+# files in /data/s3.links.objects, both on the `clink-s3-data` volume.
+#
+#   docker compose -f examples/object-storage/deploy/compose.yml up --build -d
+#   aws --endpoint-url http://127.0.0.1:9000 s3 mb s3://default
+#
+# Change the keys (or use stack.yml's secrets) before exposing the port.
+services:
+  s3:
+    build:
+      context: ../../..
+      dockerfile: examples/object-storage/deploy/Dockerfile
+    image: clink-s3:local
+    environment:
+      CLINK_S3_ACCESS_KEY: ${CLINK_S3_ACCESS_KEY:-clink}
+      CLINK_S3_SECRET_KEY: ${CLINK_S3_SECRET_KEY:-clink-secret}
+    command: ["--db", "/data/s3.links"]
+    ports:
+      - "${CLINK_S3_PORT:-9000}:9000"
+    volumes:
+      - clink-s3-data:/data
+    stop_signal: SIGTERM
+    restart: unless-stopped
+
+volumes:
+  clink-s3-data:

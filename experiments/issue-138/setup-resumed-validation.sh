@@ -15,4 +15,4 @@ gh release download v0.11.0 --repo koalaman/shellcheck --pattern shellcheck-v0.1
 tar -xJf "$tools_dir/shellcheck-v0.11.0.linux.x86_64.tar.xz" -C "$tools_dir"
 rustup component add llvm-tools-preview
 rustup target add wasm32-unknown-unknown
-rustup toolchain install 1.98.0 --profile minimal --no-self-update --component llvm-tools-preview --target wasm32-unknown-unknown
+rustup toolchain install 1.98.1 --profile minimal --no-self-update --component llvm-tools-preview --target wasm32-unknown-unknown

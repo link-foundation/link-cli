@@ -4,6 +4,7 @@
 //! similar functionality to the C# version.
 
 mod cli_migrations;
+mod cli_s3;
 mod cli_transaction;
 
 use anyhow::{anyhow, bail, Result};
@@ -52,6 +53,9 @@ fn main() -> Result<()> {
     }
     if let Some(target) = &cli.forward {
         return run_relay(&cli, target);
+    }
+    if cli_s3::uses_volume(&cli) {
+        return cli_s3::serve_volume(&cli);
     }
     if let Some(address) = &cli.connect {
         if cli.indexed_lookups {
@@ -306,6 +310,9 @@ where
     if cli.grant_token.is_some() || cli.revoke_token.is_some() {
         // `tokens` is `Some` here: the check above bails otherwise.
         return run_tokens(cli, storage, tokens.flatten(), subject);
+    }
+    if cli_s3::requested(cli) {
+        return cli_s3::serve_links(cli, storage);
     }
     if let (Some(address), true) = (&cli.serve, cli.graphql) {
         return run_graphql_server(cli, address, storage, policy);

@@ -64,6 +64,9 @@ pub struct Cli {
     pub graphql_admin_secret: Option<String>,
     /// `--deep-package`: Deep links, as JSON rows, to load before serving.
     pub deep_packages: Vec<String>,
+    /// `--s3` and every `--s3-*` option, in order, as (name without `--`,
+    /// value): `--serve` speaks the S3 REST API (issue #216).
+    pub s3: Vec<(String, String)>,
     pub connect: Option<String>,
     pub protocol: Option<String>,
     pub external_references: bool,
@@ -136,6 +139,7 @@ impl Default for Cli {
             jwt_secret: None,
             graphql_admin_secret: None,
             deep_packages: Vec::new(),
+            s3: Vec::new(),
             connect: None,
             protocol: None,
             external_references: false,
@@ -241,6 +245,17 @@ impl Cli {
         let _program = args.next();
 
         while let Some(arg) = args.next() {
+            if arg == "--s3" || arg.starts_with("--s3-") || arg.starts_with("--s3=") {
+                let (name, value) = match arg.split_once('=') {
+                    Some((name, value)) => (name, value.to_string()),
+                    None if arg == "--s3" => {
+                        (arg.as_str(), next_bool_value(&mut args, true)?.to_string())
+                    }
+                    None => (arg.as_str(), next_value(&mut args, &arg)?),
+                };
+                cli.s3.push((name[2..].to_string(), value));
+                continue;
+            }
             if let Some(value) = inline_value(&arg, &["--db", "--data-source", "--data"]) {
                 cli.db = value.to_string();
                 continue;
@@ -784,6 +799,47 @@ impl Cli {
             "          The x-hasura-admin-secret that bypasses --permissions in --graphql\n",
             "      --deep-package <FILE>\n",
             "          Load a Deep package (JSON rows of links) before --graphql serves\n",
+            "      --s3\n",
+            "          With --serve: speak the S3 REST API, the catalog as links in --db\n",
+            "      --s3-blobs <dir:PATH|memory|lfs:IMAGE>\n",
+            "          Where object bytes live (default: dir:<db>.objects)\n",
+            "      --s3-volume <IMAGE|memory>\n",
+            "          Keep catalog and bytes in one LFS volume instead of --db\n",
+            "      --s3-volume-size <SIZE>\n",
+            "          Size of a new LFS volume, e.g. 512M or 4G (default: 1G)\n",
+            "      --s3-replica <URL>\n",
+            "          Copy every write to another S3 node (repeatable)\n",
+            "      --s3-replication <sync|sync:N|async>\n",
+            "          Wait for all (or N) replicas and peers in the request, or later\n",
+            "      --s3-access-key <KEY>, --s3-secret-key <SECRET>\n",
+            "          Signature V4 credentials (env CLINK_S3_ACCESS_KEY/SECRET_KEY)\n",
+            "      --s3-region <REGION>, --s3-domain <DOMAIN>\n",
+            "          Region (default: us-east-1); domain for <bucket>.<domain> hosts\n",
+            "      --s3-max-body <SIZE>, --s3-min-part-size <SIZE>\n",
+            "          Largest request body (5G) and smallest multipart part (5M)\n",
+            "      --s3-maintain-every <MS>\n",
+            "          Interval of asynchronous replication and cleanup (default: 1000)\n",
+            "      --s3-lifecycle-every <MS>, --s3-lifecycle-day <MS>\n",
+            "          Lifecycle pass interval (default: 3600000) and day length (86400000)\n",
+            "      --s3-peer <URL>\n",
+            "          Replicate active-active with another S3 node, last writer wins\n",
+            "          (repeatable)\n",
+            "      --s3-node-id <ID>\n",
+            "          This node's id in --s3-peer write stamps (default: random)\n",
+            "      --s3-tombstone-ttl <MS>, --s3-reconcile-every <MS>\n",
+            "          Delete tombstone life (604800000) and anti-entropy interval (60000)\n",
+            "      --s3-erasure <K+M>\n",
+            "          Reed-Solomon code the bytes over K+M --s3-shard stores\n",
+            "      --s3-shard <dir:PATH|memory|lfs:IMAGE|s3:URL/BUCKET>\n",
+            "          One shard store of --s3-erasure (repeatable, exactly K+M)\n",
+            "      --s3-scrub-every <MS>\n",
+            "          Interval of erasure shard checks and repair (default: 3600000)\n",
+            "      --s3-tls-cert <FILE>, --s3-tls-key <FILE>\n",
+            "          Serve HTTPS only, with this PEM certificate chain and private key\n",
+            "      --s3-tls-ca <FILE>\n",
+            "          Extra trusted PEM CAs for https:// replicas, peers and s3: shards\n",
+            "      --s3-lfs-clink <PATH>\n",
+            "          The Rust clink that serves LFS images (env CLINK_LFS_CLINK)\n",
             "      --connect <ADDR>\n",
             "          Send the query to a clink server on a --serve endpoint (e.g.\n",
             "          127.0.0.1:7878 or shm:/tmp/links) instead of opening a database;\n",

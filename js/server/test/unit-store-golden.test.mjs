@@ -34,7 +34,7 @@ describe('the Rust unit store files', () => {
     });
   }
 
-  it('cover both address types, the resolvers and a partial first item', () => {
+  it('cover both address types, the resolvers, a partial first item and legacy trees', () => {
     assert.deepEqual(
       scenarios.map(({ name }) => name),
       [
@@ -45,6 +45,7 @@ describe('the Rust unit store files', () => {
         'u64-random',
         'u32-resolved-random',
         'u64-partial',
+        'u64-legacy',
       ],
     );
   });

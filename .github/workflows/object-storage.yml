@@ -1,0 +1,346 @@
+name: Object storage
+
+# Issue #216: `clink --serve ADDR --s3` serves a links network as
+# S3-compatible object storage. These jobs drive it with boto3 the way any
+# S3 tool would: every storage mode of the binary (links + files, links +
+# RAM, links + LFS volume, whole LFS volume, LFS volume in RAM, erasure
+# coding, TLS) with versioning, tags, policies, CORS, lifecycle and ACLs; the
+# C# and JavaScript clinks, each replicating to the other and serving LFS
+# through the Rust sidecar; a mixed-language active-active cluster over TLS
+# with erasure-coded shards on all three clinks; then the container image
+# under Docker Compose (one node, RAM disks, a replicated trio), Docker Swarm
+# and Kubernetes (kind). The deployments live in
+# examples/object-storage/deploy; docs/OBJECT-STORAGE.md explains them.
+on:
+  # Only main on push: PR branches are covered by the pull_request trigger
+  # (issue #96).
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/object-storage.yml'
+      - 'examples/object-storage/**'
+      - 'rust/src/**'
+      - 'rust/Cargo.*'
+      - 'csharp/**'
+      - 'js/server/**'
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/object-storage.yml'
+      - 'examples/object-storage/**'
+      - 'rust/src/**'
+      - 'rust/Cargo.*'
+      - 'csharp/**'
+      - 'js/server/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Superseded runs on a pull request are cancelled; no job here writes.
+concurrency:
+  group: object-storage-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' && github.ref || github.event_name == 'push' && github.sha || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' }}
+
+# Provide Git config to actions/checkout itself; checkout runs git init before
+# any workflow step can configure Git, which otherwise prints the
+# default-branch hint into every log.
+env:
+  GIT_CONFIG_COUNT: '1'
+  GIT_CONFIG_KEY_0: init.defaultBranch
+  GIT_CONFIG_VALUE_0: main
+
+jobs:
+  # === STAGE GATE (issue #111) ===
+  # Jobs that install Rust or .NET wait for the JavaScript stage (lint,
+  # `npm run test:js`, parity check) of the same commit; a failed, cancelled
+  # or skipped stage leaves them skipped.
+  javascript:
+    name: javascript
+    uses: ./.github/workflows/javascript-stage.yml
+
+  modes:
+    name: Every storage mode (boto3)
+    needs: [javascript]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Rust
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+
+      - name: Restore cargo cache
+        id: cargo-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust/target
+          key: ${{ runner.os }}-object-storage-cargo-${{ hashFiles('rust/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-object-storage-cargo-
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.15'
+
+      - name: Install boto3
+        run: python -m pip install -r examples/object-storage/requirements.txt
+
+      - name: Build clink
+        run: cargo build --manifest-path rust/Cargo.toml --locked --bin clink
+
+      - name: boto3 against every storage mode
+        run: examples/object-storage/smoke-all-modes.sh rust/target/debug/clink python
+
+      # Pull request caches are scoped to their merge ref, so only main
+      # saves; every branch restores main's cache (issue #172).
+      - name: Save cargo cache
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.cargo-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust/target
+          key: ${{ steps.cargo-cache.outputs.cache-primary-key }}
+
+  ports:
+    name: ${{ matrix.name }} clink (boto3, replica in ${{ matrix.replica }})
+    needs: [javascript]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: C#
+            replica: JavaScript
+            clink: dotnet csharp/Foundation.Data.Doublets.Cli/bin/Release/net10.0/clink.dll
+            replica-clink: node js/server/bin/clink.js
+          - name: JavaScript
+            replica: C#
+            clink: node js/server/bin/clink.js
+            replica-clink: dotnet csharp/Foundation.Data.Doublets.Cli/bin/Release/net10.0/clink.dll
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '26.x'
+          cache: npm
+          cache-dependency-path: js/server/package-lock.json
+
+      - name: Install the JavaScript clink
+        working-directory: js/server
+        run: npm ci
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.403'
+
+      - name: Build the C# clink
+        run: dotnet build csharp/Foundation.Data.Doublets.Cli/Foundation.Data.Doublets.Cli.csproj -c Release
+
+      - name: Setup Rust
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+
+      - name: Restore cargo cache
+        id: cargo-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust/target
+          key: ${{ runner.os }}-object-storage-cargo-${{ hashFiles('rust/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-object-storage-cargo-
+
+      - name: Build the Rust clink
+        run: cargo build --manifest-path rust/Cargo.toml --locked --bin clink
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.15'
+
+      - name: Install boto3
+        run: python -m pip install -r examples/object-storage/requirements.txt
+
+      # The LFS modes run through the Rust clink as a sidecar until links-fs
+      # has C# and JavaScript bindings (link-foundation/lfs#5); the script
+      # also checks that they are refused without it.
+      - name: boto3 against every storage mode
+        env:
+          CLINK: ${{ matrix.clink }}
+          REPLICA_CLINK: ${{ matrix.replica-clink }}
+          CLINK_LFS_CLINK: rust/target/debug/clink
+        run: examples/object-storage/smoke-all-modes.sh "$CLINK" python
+
+      # Only main saves; this job and "modes" build the same debug clink, so
+      # whichever finishes first on a miss stores it (issue #172).
+      - name: Save cargo cache
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.cargo-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust/target
+          key: ${{ steps.cargo-cache.outputs.cache-primary-key }}
+
+  cluster:
+    name: Mixed-language cluster (TLS, active-active, erasure)
+    needs: [javascript]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Rust
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+
+      - name: Restore cargo cache
+        id: cargo-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust/target
+          key: ${{ runner.os }}-object-storage-cargo-${{ hashFiles('rust/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-object-storage-cargo-
+
+      - name: Build the Rust clink
+        run: cargo build --manifest-path rust/Cargo.toml --locked --bin clink
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '26.x'
+          cache: npm
+          cache-dependency-path: js/server/package-lock.json
+
+      - name: Install the JavaScript clink
+        working-directory: js/server
+        run: npm ci
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.403'
+
+      - name: Build the C# clink
+        run: dotnet build csharp/Foundation.Data.Doublets.Cli/Foundation.Data.Doublets.Cli.csproj -c Release
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.15'
+
+      - name: Install boto3
+        run: python -m pip install -r examples/object-storage/requirements.txt
+
+      - name: Rust, C# and JavaScript nodes in one cluster
+        run: >-
+          examples/object-storage/cluster.sh rust/target/debug/clink
+          "dotnet csharp/Foundation.Data.Doublets.Cli/bin/Release/net10.0/clink.dll"
+          "node js/server/bin/clink.js" python
+
+      # Only main saves; this job and "modes" build the same debug clink, so
+      # whichever finishes first on a miss stores it (issue #172).
+      - name: Save cargo cache
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.cargo-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust/target
+          key: ${{ steps.cargo-cache.outputs.cache-primary-key }}
+
+  image:
+    name: Container image (${{ matrix.target }})
+    needs: [javascript]
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [compose, ram, replicated, swarm, k8s]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.15'
+
+      - name: Install boto3
+        run: python -m pip install -r examples/object-storage/requirements.txt
+
+      - name: Build the image
+        run: docker build -f examples/object-storage/deploy/Dockerfile -t clink-s3:local .
+
+      - name: Deploy and drive it
+        if: ${{ matrix.target != 'k8s' }}
+        env:
+          PYTHON: python
+          TARGET: ${{ matrix.target }}
+        run: examples/object-storage/deploy/smoke-deploy.sh "$TARGET"
+
+      - name: Create a kind cluster
+        if: ${{ matrix.target == 'k8s' }}
+        run: |
+          for tool in kind kubectl; do
+            command -v "$tool" >/dev/null || { echo "::error::$tool is missing from the runner image"; exit 1; }
+          done
+          kind create cluster --name clink-s3 --wait 120s
+          kind load docker-image clink-s3:local --name clink-s3
+
+      - name: Deploy and drive the Kubernetes overlays
+        if: ${{ matrix.target == 'k8s' }}
+        env:
+          PYTHON: python
+        run: |
+          for overlay in k8s-base k8s-memory k8s-replicated; do
+            examples/object-storage/deploy/smoke-deploy.sh "$overlay"
+            # The overlays share names; a claim outlives its StatefulSet.
+            kubectl delete pvc --all --wait=true
+          done
+
+  pipeline-status:
+    name: Pipeline Status (object-storage)
+    needs:
+      - javascript
+      - modes
+      - ports
+      - cluster
+      - image
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '26.x'
+      - name: Check every prerequisite
+        env:
+          NEEDS_JSON: ${{ toJSON(needs) }}
+        run: node .github/scripts/pipeline-status.mjs

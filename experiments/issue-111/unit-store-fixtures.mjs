@@ -14,6 +14,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import {
+  LEGACY_SCENARIOS,
+  legacyDatabase,
+} from '../../js/server/test/helpers/unit-store-legacy.mjs';
 import { randomScript } from '../../js/server/test/helpers/unit-store-trace.mjs';
 
 const FIXTURES = fileURLToPath(new URL('../../js/server/test/fixtures/', import.meta.url));
@@ -57,6 +61,13 @@ export const SCENARIOS = [
     flags: [],
     script: 'create 1 1\ncreate 1 2\npoint\ndelete 1\n',
     initial: PARTIAL,
+  },
+  {
+    // Trees deeper than a size-balanced tree can be, rebuilt by platform-trees 0.3.6.
+    name: 'u64-legacy',
+    flags: [],
+    script: LEGACY_SCENARIOS[0].script,
+    initial: legacyDatabase(LEGACY_SCENARIOS[0].count, LEGACY_SCENARIOS[0].shape).toString('hex'),
   },
 ];
 

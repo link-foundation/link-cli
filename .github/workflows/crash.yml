@@ -91,7 +91,7 @@ jobs:
   rust:
     name: Kill and repair (Rust)
     needs: [javascript]
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
@@ -152,7 +152,7 @@ jobs:
   csharp:
     name: Kill and repair (C#)
     needs: [javascript]
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
@@ -189,7 +189,7 @@ jobs:
   js:
     name: Kill and repair (JS/WASM)
     needs: [javascript]
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
@@ -253,7 +253,7 @@ jobs:
   docker-in-docker:
     name: Kill and repair inside docker:dind (Rust)
     needs: [javascript]
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
@@ -341,7 +341,7 @@ jobs:
       - js
       - docker-in-docker
     if: ${{ !cancelled() }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7

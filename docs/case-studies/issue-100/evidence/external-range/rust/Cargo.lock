@@ -158,9 +158,9 @@ dependencies = [
 
 [[package]]
 name = "platform-trees"
-version = "0.3.5"
+version = "0.3.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9979e14bb2788f13943906daa7ea9695a2b1dfcec64d9eb7302e775ffe475c5a"
+checksum = "fb696d68a028be422773bcf9d4dd92799107c8b96a103422b8c57e1aa490778e"
 dependencies = [
  "platform-num",
 ]
