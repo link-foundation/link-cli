@@ -108,6 +108,7 @@ public sealed partial class MultiPrimaryObjectStore
         {
             _local.HeadBucket(bucket);
             RemoveTombstones(bucket);
+            AbortPeerUploads(bucket);
             _local.DeleteBucket(bucket);
         });
         if (!_replicated)
@@ -220,12 +221,16 @@ public sealed partial class MultiPrimaryObjectStore
     public string CreateUpload(string bucket, string key, ObjectMeta meta)
     {
         ArgumentNullException.ThrowIfNull(meta);
-        var id = Locked(() => _local.CreateUpload(bucket, key, meta));
-        if (_replicated && Stamped(meta))
+        var stamped = _replicated && Stamped(meta);
+        return Locked(() =>
         {
-            _uploads[id] = meta;
-        }
-        return id;
+            var id = _local.CreateUpload(bucket, key, meta);
+            if (stamped)
+            {
+                _uploads[id] = meta;
+            }
+            return id;
+        });
     }
 
     public string UploadPart(string bucket, string key, string uploadId, int number, ReadOnlyMemory<byte> data) =>
@@ -240,7 +245,7 @@ public sealed partial class MultiPrimaryObjectStore
     /// <summary>Completes an upload here, stamps the object and sends it whole to the peers.</summary>
     public ObjectInfo CompleteUpload(string bucket, string key, string uploadId, IReadOnlyList<(int Number, string Etag)> parts)
     {
-        if (_uploads.Remove(uploadId, out var stamped))
+        if (Locked(() => _uploads.Remove(uploadId, out var meta) ? meta : null) is { } stamped)
         {
             return Locked(() =>
             {
@@ -263,9 +268,29 @@ public sealed partial class MultiPrimaryObjectStore
 
     public void AbortUpload(string bucket, string key, string uploadId)
     {
-        Locked(() => _local.AbortUpload(bucket, key, uploadId));
-        _uploads.Remove(uploadId);
+        Locked(() =>
+        {
+            _uploads.Remove(uploadId);
+            _local.AbortUpload(bucket, key, uploadId);
+        });
     }
 
-    public IReadOnlyList<UploadInfo> ListUploads(string bucket) => Locked(() => _local.ListUploads(bucket));
+    /// <summary>The uploads of clients: those peers began are replication in flight.</summary>
+    public IReadOnlyList<UploadInfo> ListUploads(string bucket) =>
+        Locked(() => _local.ListUploads(bucket).Where(upload => !_uploads.ContainsKey(upload.UploadId)).ToList());
+
+    /// <summary>
+    /// Aborts the uploads peers began in <paramref name="bucket"/>: a deleted bucket takes the copies in flight to it
+    /// with it (their senders drop them). Runs under the lock.
+    /// </summary>
+    private void AbortPeerUploads(string bucket)
+    {
+        foreach (var upload in _local.ListUploads(bucket))
+        {
+            if (_uploads.Remove(upload.UploadId))
+            {
+                _local.AbortUpload(bucket, upload.Key, upload.UploadId);
+            }
+        }
+    }
 }

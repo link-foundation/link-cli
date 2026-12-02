@@ -8,7 +8,7 @@
 // the nodes every `reconcileEvery` milliseconds, so the nodes converge.
 
 import { decodeKey, encodeKey, KEY, MODIFIED, ORIGIN, RESERVED_PREFIX } from './s3-feature.js';
-import { copyObject as pushObject } from './s3-replicated.js';
+import { sendObject } from './s3-replicated.js';
 import {
   compareText,
   copyObjectOf,
@@ -150,7 +150,8 @@ export class MultiPrimaryObjectStore {
     let acked = 0;
     for (const [index, peer] of this.#peers.entries()) {
       const result = await attempt(send(peer));
-      if (result.ok) {
+      // A bucket the peer deleted takes the entry with it (see #pushEntry).
+      if (result.ok || this.#dropped(result.error, index, bucket, key)) {
         acked += 1;
         continue;
       }
@@ -167,7 +168,26 @@ export class MultiPrimaryObjectStore {
     }
   }
 
-  /** Sends the local entry at `key` (an object or a tombstone) to `peer`; `false` without one. */
+  /**
+   * Whether a forward of `bucket/key` that failed with `error` on peer
+   * `index` is done: the peer deleted the bucket, and the entry with it,
+   * while the bucket itself is not waiting to be sent there.
+   */
+  #dropped(error, index, bucket, key) {
+    return (
+      error.code === 'NoSuchBucket' &&
+      key !== null &&
+      !this.#pending[index].has(JSON.stringify([bucket, null]))
+    );
+  }
+
+  /**
+   * Sends the local entry at `key` (an object or a tombstone) to `peer`;
+   * `false` without one. Only a forwarded `createBucket` (or anti-entropy)
+   * creates a bucket there: a bucket the peer deleted takes the entry with
+   * it, and the delete reaches this node, or anti-entropy creates the bucket
+   * there again.
+   */
   async #pushEntry(peer, bucket, key) {
     let read;
     try {
@@ -177,8 +197,27 @@ export class MultiPrimaryObjectStore {
       throw error;
     }
     const [info, data] = read;
-    await pushObject(peer, bucket, { ...info, key }, data);
+    const sent = await attempt(sendObject(peer, bucket, { ...info, key }, data));
+    if (!sent.ok && sent.error.code !== 'NoSuchBucket') throw sent.error;
     return true;
+  }
+
+  /**
+   * Aborts the uploads peers began in `bucket`: a deleted bucket takes the
+   * copies in flight to it with it (their senders drop them).
+   */
+  async #abortPeerUploads(bucket) {
+    for (const upload of await this.#local.listUploads(bucket)) {
+      if (this.#uploads.delete(upload.uploadId)) {
+        await this.#local.abortUpload(bucket, upload.key, upload.uploadId);
+      }
+    }
+  }
+
+  /** The uploads of clients: those peers began are replication in flight. */
+  async #clientUploads(bucket) {
+    const uploads = await this.#local.listUploads(bucket);
+    return uploads.filter((upload) => !this.#uploads.has(upload.uploadId));
   }
 
   /** Sends the local state of `bucket/key` (`key` `null`: the bucket) to `peer`. */
@@ -251,6 +290,7 @@ export class MultiPrimaryObjectStore {
       createBucket: (bucket) => local.createBucket(bucket),
       deleteBucket: async (bucket) => {
         await this.#removeTombstones(bucket);
+        await this.#abortPeerUploads(bucket);
         return local.deleteBucket(bucket);
       },
       headBucket: (bucket) => local.headBucket(bucket),
@@ -289,8 +329,8 @@ export class MultiPrimaryObjectStore {
         await local.abortUpload(bucket, key, uploadId);
         return this.#ignored(key, meta);
       },
-      abortUpload: (bucket, key, uploadId) => local.abortUpload(bucket, key, uploadId),
-      listUploads: (bucket) => local.listUploads(bucket),
+      abortUpload: (bucket, key, uploadId) => this.abortUpload(bucket, key, uploadId),
+      listUploads: (bucket) => this.listUploads(bucket),
       minPartSize: () => local.minPartSize(),
       maintain: async () => {},
     };
@@ -310,6 +350,7 @@ export class MultiPrimaryObjectStore {
   async deleteBucket(bucket) {
     await this.#local.headBucket(bucket);
     await this.#removeTombstones(bucket);
+    await this.#abortPeerUploads(bucket);
     await this.#local.deleteBucket(bucket);
     await this.#forward(bucket, null, (peer) => deleted(peer.deleteBucket(bucket)));
   }
@@ -410,11 +451,12 @@ export class MultiPrimaryObjectStore {
   }
 
   abortUpload(bucket, key, uploadId) {
+    this.#uploads.delete(uploadId);
     return this.#local.abortUpload(bucket, key, uploadId);
   }
 
   listUploads(bucket) {
-    return this.#local.listUploads(bucket);
+    return this.#clientUploads(bucket);
   }
 
   minPartSize() {

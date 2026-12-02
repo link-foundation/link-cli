@@ -204,6 +204,11 @@ public sealed partial class MultiPrimaryObjectStore : IObjectStore
                     forward.Send(_peers[index]);
                     acked++;
                 }
+                catch (S3Error error) when (error.Code == "NoSuchBucket" && forward.Key is not null && !BucketPending(index, forward.Bucket))
+                {
+                    // The peer deleted the bucket, and the entry with it (see PushEntry).
+                    acked++;
+                }
                 catch (Exception error) when (error is S3Error or IOException or InvalidOperationException)
                 {
                     Log($"peer {index + 1} missed a write to s3://{forward.Bucket}/{forward.Key}: {error.Message}");
@@ -261,14 +266,16 @@ public sealed partial class MultiPrimaryObjectStore : IObjectStore
     }
 
     /// <summary>
-    /// Sends an entry (an object or a tombstone) to <paramref name="peer"/>, cut as it was uploaded. A multipart entry
-    /// the peer ignored (its state is newer) is gone when the copy reads it back: that is an acknowledgement too.
+    /// Sends an entry (an object or a tombstone) to <paramref name="peer"/>, cut as it was uploaded, into a bucket the
+    /// peer has. A multipart entry the peer ignored (its state is newer) is gone when the copy reads it back: that is
+    /// an acknowledgement too.
     /// </summary>
     private static void SendEntry(IObjectStore peer, string bucket, ObjectInfo info, byte[] data)
     {
         try
         {
-            ReplicatedObjectStore.CopyObject(peer, bucket, info, data);
+            // Only CreateBucket (sent first) creates buckets on a peer.
+            ReplicatedObjectStore.SendObject(peer, bucket, info, data);
         }
         catch (S3Error error) when (ClinkMeta.IsNoSuchKey(error) && info.Parts.Count > 1)
         {
@@ -276,15 +283,35 @@ public sealed partial class MultiPrimaryObjectStore : IObjectStore
         }
     }
 
-    /// <summary>Sends the local entry at <paramref name="key"/> to <paramref name="peer"/>; false without one.</summary>
+    /// <summary>
+    /// Sends the local entry at <paramref name="key"/> to <paramref name="peer"/>; false without one. A bucket the
+    /// peer deleted takes the entry with it: the delete reaches this node, or anti-entropy creates the bucket there
+    /// again.
+    /// </summary>
     private bool PushEntry(IObjectStore peer, string bucket, string key)
     {
         if (ReadLocal(bucket, key) is not var (info, data))
         {
             return false;
         }
-        SendEntry(peer, bucket, info with { Key = key }, data);
+        try
+        {
+            SendEntry(peer, bucket, info with { Key = key }, data);
+        }
+        catch (S3Error error) when (error.Code == "NoSuchBucket")
+        {
+            // Dropped.
+        }
         return true;
+    }
+
+    /// <summary>Whether <paramref name="bucket"/> itself waits to be sent to peer <paramref name="index"/>.</summary>
+    private bool BucketPending(int index, string bucket)
+    {
+        lock (_pending)
+        {
+            return _pending[index].Contains(new ReplicationScope(bucket));
+        }
     }
 
     /// <summary>Sends the local state of <paramref name="scope"/> (a bucket, or a key) to <paramref name="peer"/>.</summary>

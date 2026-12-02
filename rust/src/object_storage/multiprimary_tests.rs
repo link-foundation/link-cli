@@ -441,3 +441,54 @@ fn tombstones_expire_and_go_with_their_bucket() {
     store.delete_bucket("photos").unwrap();
     assert!(store.head_bucket("photos").is_err());
 }
+
+#[test]
+fn a_late_push_does_not_bring_back_a_bucket_deleted_on_the_peer() {
+    let (_peer_dir, remote) = Remote::new();
+    let (_dir, mut store) = node("a", &remote, Synchronization::Async);
+    store.create_bucket("photos").unwrap();
+    put(&mut store, "photos", "k", b"v", ObjectMeta::default());
+    settle(&store);
+    // The peer deletes the key and the bucket before a push from a stale
+    // listing reaches it.
+    remote
+        .with(|peer| {
+            peer.delete_object("photos", "k")?;
+            peer.delete_bucket("photos")
+        })
+        .unwrap();
+    store.forward_entry("photos", "k", None, false).unwrap();
+    settle(&store);
+    assert!(remote.buckets().is_empty());
+}
+
+#[test]
+fn deleting_a_bucket_aborts_the_uploads_peers_began() {
+    let (_peer_dir, remote) = Remote::new();
+    let (_dir, mut store) = node("a", &remote, Synchronization::Async);
+    store.replicated(true);
+    store.create_bucket("photos").unwrap();
+    // A peer's push of a multipart object, in flight.
+    let id = store
+        .create_upload("photos", "big", stamped(10, "b"))
+        .unwrap();
+    store.upload_part("photos", "big", &id, 1, b"part").unwrap();
+    // Replication in flight is not a client's upload, and does not keep
+    // the bucket.
+    assert!(store.list_uploads("photos").unwrap().is_empty());
+    assert_eq!(store.local().list_uploads("photos").unwrap().len(), 1);
+    store.delete_bucket("photos").unwrap();
+    assert!(store.head_bucket("photos").is_err());
+    // Its next part is refused, so its sender drops it.
+    assert!(store.upload_part("photos", "big", &id, 2, b"part").is_err());
+
+    // A client's upload keeps the bucket.
+    store.replicated(false);
+    store.create_bucket("docs").unwrap();
+    let id = store
+        .create_upload("docs", "big", ObjectMeta::default())
+        .unwrap();
+    assert_eq!(store.list_uploads("docs").unwrap()[0].upload_id, id);
+    let error = store.delete_bucket("docs").unwrap_err();
+    assert_eq!(error.code, "BucketNotEmpty");
+}

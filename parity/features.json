@@ -1023,7 +1023,7 @@
           "csharp/Foundation.Data.Doublets.Cli.Tests/S3*Tests.cs",
           "csharp/Foundation.Data.Doublets.Cli.Tests/CliS3Tests.cs"
         ],
-        "fingerprint": "25926d14d5a5886d"
+        "fingerprint": "3926551f2152c833"
       },
       "rust": {
         "status": "implemented",
@@ -1069,7 +1069,7 @@
           "rust/src/object_storage/multiprimary_tests.rs",
           "rust/tests/cli_s3_tests.rs"
         ],
-        "fingerprint": "20c83b13f5a072b4"
+        "fingerprint": "88b74dd5ad85129a"
       },
       "javascript": {
         "status": "implemented",
@@ -1082,7 +1082,7 @@
           "js/server/test/s3-*.test.mjs",
           "js/server/test/helpers/s3-conformance.mjs"
         ],
-        "fingerprint": "e7b4cdcdb5526519"
+        "fingerprint": "c1eb02462ecd123f"
       }
     },
     {

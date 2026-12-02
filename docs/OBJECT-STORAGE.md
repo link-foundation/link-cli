@@ -235,6 +235,12 @@ clink --db a.links --serve 0.0.0.0:9000 --s3 --s3-node-id a \
 - **Buckets, versions and configurations** replicate the same way, because
   they are objects too. Multipart uploads stay on the node that started them
   until they complete; then the whole object is forwarded.
+- **Deleted buckets stay deleted.** Only a forwarded CreateBucket creates a
+  bucket on a peer. A key forwarded to a peer that has deleted its bucket is
+  dropped, so a late write cannot bring the bucket back. Uploads that peers
+  are still forwarding are not listed by ListMultipartUploads, and deleting
+  the bucket aborts them, so they never make the delete fail with
+  `BucketNotEmpty`.
 - Reads are served by the local node, so a read right after a write to another
   node may still see the old value until the write arrives.
 

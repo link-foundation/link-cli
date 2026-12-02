@@ -67,6 +67,18 @@ pub fn copy_object(
             return Err(error);
         }
     }
+    send_object(target, bucket, info, data)
+}
+
+/// [`copy_object`] into a bucket `target` already has: fails with
+/// `NoSuchBucket` without one, so a late copy cannot bring back a bucket
+/// deleted there.
+pub fn send_object(
+    target: &mut dyn ObjectStore,
+    bucket: &str,
+    info: &ObjectInfo,
+    data: &[u8],
+) -> S3Result<ObjectInfo> {
     if info.parts.len() <= 1 {
         return target.put_object(
             bucket,

@@ -325,6 +325,18 @@ impl<S: ObjectStore> MultiPrimaryObjectStore<S> {
         Ok(())
     }
 
+    /// Aborts the uploads peers began in `bucket`: a deleted bucket takes
+    /// the copies in flight to it with it (their senders drop them).
+    fn abort_peer_uploads(&mut self, bucket: &str) -> S3Result<()> {
+        for upload in self.local.list_uploads(bucket)? {
+            if self.uploads.remove(&upload.upload_id).is_some() {
+                self.local
+                    .abort_upload(bucket, &upload.key, &upload.upload_id)?;
+            }
+        }
+        Ok(())
+    }
+
     // Maintenance.
 
     /// Pushes the keys the workers found newer here, and notes overflows.
@@ -445,6 +457,7 @@ impl<S: ObjectStore> ObjectStore for MultiPrimaryObjectStore<S> {
         self.listed = None;
         self.local.head_bucket(bucket)?;
         self.remove_tombstones(bucket)?;
+        self.abort_peer_uploads(bucket)?;
         self.local.delete_bucket(bucket)?;
         if !self.replicated {
             self.enqueue(Op::DeleteBucket(bucket.to_string()), None, true);
@@ -590,8 +603,11 @@ impl<S: ObjectStore> ObjectStore for MultiPrimaryObjectStore<S> {
         self.local.abort_upload(bucket, key, upload_id)
     }
 
+    /// The uploads of clients: those peers began are replication in flight.
     fn list_uploads(&mut self, bucket: &str) -> S3Result<Vec<UploadInfo>> {
-        self.local.list_uploads(bucket)
+        let mut uploads = self.local.list_uploads(bucket)?;
+        uploads.retain(|upload| !self.uploads.contains_key(&upload.upload_id));
+        Ok(uploads)
     }
 
     fn min_part_size(&self) -> u64 {

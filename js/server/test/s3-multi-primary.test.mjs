@@ -495,3 +495,86 @@ describe('S3 multi-primary anti-entropy', () => {
     assert.deepEqual(await keys({ listObjects: listed }, 'bkt', TOMBSTONES), []);
   });
 });
+
+describe('S3 multi-primary bucket deletes', () => {
+  it('drops a late write into a bucket the peer deleted', async () => {
+    const { nodes, locals, logs } = cluster(sync(1));
+    const [a, b] = nodes;
+    await a.createBucket('bkt');
+    await a.putObject('bkt', 'k', text('v'), objectMeta());
+    // The peer deletes the key and the bucket before a write from here reaches it.
+    await locals[1].deleteObject('bkt', 'k');
+    await locals[1].deleteBucket('bkt');
+    await a.putObject('bkt', 'k', text('late'), objectMeta());
+    assert.equal(a.backlog(), 0);
+    assert.equal(await code(b.headBucket('bkt')), 'NoSuchBucket');
+    // A queued push is dropped too, and anti-entropy waits for a second miss.
+    const slow = cluster(ASYNC);
+    await slow.nodes[0].createBucket('bkt');
+    await slow.nodes[0].maintain();
+    await slow.nodes[0].putObject('bkt', 'k', text('v'), objectMeta());
+    await slow.locals[1].deleteBucket('bkt');
+    await slow.nodes[0].maintain();
+    assert.equal(slow.nodes[0].backlog(), 0);
+    assert.equal(await code(slow.nodes[1].headBucket('bkt')), 'NoSuchBucket');
+    assert.deepEqual([...logs, ...slow.logs], []);
+  });
+
+  it('keeps a write whose bucket the peer still has to get', async () => {
+    const { nodes, down } = cluster(sync(1));
+    const [a, b] = nodes;
+    down.add(1);
+    assert.equal(await code(a.createBucket('bkt')), 'SlowDown');
+    down.delete(1);
+    assert.equal(await code(a.putObject('bkt', 'k', text('v'), objectMeta())), 'SlowDown');
+    assert.equal(a.backlog(), 2);
+    await a.maintain();
+    assert.equal(a.backlog(), 0);
+    assert.equal(await body(b, 'bkt', 'k'), 'v');
+  });
+
+  it('keeps a queued write a peer failed for another reason', async () => {
+    const { nodes, faults } = cluster(ASYNC);
+    const [a, b] = nodes;
+    await a.createBucket('bkt');
+    await a.maintain();
+    await a.putObject('bkt', 'k', text('v'), objectMeta());
+    faults[1].putObject = () => Promise.reject(S3Error.internal('peer disk'));
+    await a.maintain();
+    assert.equal(a.backlog(), 1);
+    delete faults[1].putObject;
+    await a.maintain();
+    assert.equal(a.backlog(), 0);
+    assert.equal(await body(b, 'bkt', 'k'), 'v');
+  });
+
+  it('aborts the uploads peers began, which are not listed', async () => {
+    const { nodes, locals } = cluster(ASYNC);
+    const [a] = nodes;
+    const view = a.forReplicated();
+    for (const bucket of ['one', 'two']) {
+      await a.createBucket(bucket);
+      const id = await view.createUpload(bucket, 'big', stamped(10, 'b'));
+      await view.uploadPart(bucket, 'big', id, 1, text('part'));
+      assert.deepEqual(await view.listUploads(bucket), []);
+      assert.equal((await locals[0].listUploads(bucket)).length, 1);
+    }
+    // A client's delete, then a peer's.
+    await a.deleteBucket('one');
+    await view.deleteBucket('two');
+    assert.equal(await code(a.headBucket('one')), 'NoSuchBucket');
+    assert.equal(await code(a.headBucket('two')), 'NoSuchBucket');
+    // A peer's upload it aborts itself is forgotten.
+    await a.createBucket('three');
+    const id = await view.createUpload('three', 'big', stamped(10, 'b'));
+    await view.abortUpload('three', 'big', id);
+    assert.deepEqual(await locals[0].listUploads('three'), []);
+    // A client's upload keeps the bucket.
+    const own = await a.createUpload('three', 'big', objectMeta());
+    assert.deepEqual(
+      (await a.listUploads('three')).map(({ uploadId }) => uploadId),
+      [own],
+    );
+    assert.equal(await code(a.deleteBucket('three')), 'BucketNotEmpty');
+  });
+});

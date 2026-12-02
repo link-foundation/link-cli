@@ -32,8 +32,9 @@ impl Op {
 
     pub(super) fn send(&self, peer: &mut dyn ObjectStore) -> S3Result<()> {
         match self {
+            // Only `CreateBucket` (queued first) creates buckets on a peer.
             Op::Put { bucket, info, data } => {
-                replicated::copy_object(peer, bucket, info, data).map(|_| ())
+                replicated::send_object(peer, bucket, info, data).map(|_| ())
             }
             Op::CreateBucket(bucket) => match peer.create_bucket(bucket) {
                 Err(error) if !exists(&error) => Err(error),

@@ -118,8 +118,18 @@ public sealed class ReplicatedObjectStore : IObjectStore
     public static ObjectInfo CopyObject(IObjectStore target, string bucket, ObjectInfo info, ReadOnlyMemory<byte> data)
     {
         ArgumentNullException.ThrowIfNull(target);
-        ArgumentNullException.ThrowIfNull(info);
         EnsureBucket(target, bucket);
+        return SendObject(target, bucket, info, data);
+    }
+
+    /// <summary>
+    /// <see cref="CopyObject"/> into a bucket <paramref name="target"/> already has: fails with <c>NoSuchBucket</c>
+    /// without one, so a late copy cannot bring back a bucket deleted there.
+    /// </summary>
+    public static ObjectInfo SendObject(IObjectStore target, string bucket, ObjectInfo info, ReadOnlyMemory<byte> data)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentNullException.ThrowIfNull(info);
         if (info.Parts.Count <= 1)
         {
             return target.PutObject(bucket, info.Key, data, info.Meta, WriteCondition.Always);

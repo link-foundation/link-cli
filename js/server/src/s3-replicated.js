@@ -111,6 +111,15 @@ async function abortingOnFailure(target, bucket, key, upload, run) {
  */
 export async function copyObject(target, bucket, info, data) {
   await ensureBucket(target, bucket);
+  return sendObject(target, bucket, info, data);
+}
+
+/**
+ * `copyObject` into a bucket `target` already has: fails with
+ * `NoSuchBucket` without one, so a late copy cannot bring back a bucket
+ * deleted there.
+ */
+export async function sendObject(target, bucket, info, data) {
   if (info.parts.length <= 1) {
     return target.putObject(bucket, info.key, data, info.meta, WriteCondition.always());
   }

@@ -217,4 +217,91 @@ public class S3MultiPrimaryTests
         Assert.Equal("newer on b", Text(b.Local, "k"));
         Assert.DoesNotContain(MultiPrimaryObjectStore.TombstoneKey("gone"), Keys(a.Local, Bucket));
     }
+
+    [Fact]
+    public void ALateWriteIntoABucketThePeerDeletedIsDropped()
+    {
+        using var a = new Node("node-a");
+        using var b = new Node("node-b");
+        var store = a.Store(Synchronization.Sync(1), b);
+        store.CreateBucket(Bucket);
+        Complete(store);
+        Put(store, "k", "v");
+        Complete(store);
+        // The peer deletes the key and the bucket before a write from here reaches it.
+        b.Local.DeleteObject(Bucket, "k");
+        b.Local.DeleteBucket(Bucket);
+        Put(store, "k", "late");
+        Complete(store);
+        Assert.Equal(0, store.Backlog);
+        Assert.Empty(b.Local.ListBuckets());
+
+        // A queued push is dropped too.
+        using var c = new Node("node-c");
+        using var d = new Node("node-d");
+        var slow = c.Store(Synchronization.Async, d);
+        slow.CreateBucket(Bucket);
+        slow.Maintain();
+        Put(slow, "k", "v");
+        d.Local.DeleteBucket(Bucket);
+        slow.Maintain();
+        Assert.Equal(0, slow.Backlog);
+        Assert.Empty(d.Local.ListBuckets());
+    }
+
+    [Fact]
+    public void AWriteWhoseBucketThePeerStillHasToGetIsKept()
+    {
+        using var a = new Node("node-a");
+        using var b = new Node("node-b");
+        var store = a.Store(Synchronization.Sync(1), b);
+        b.Incoming.Down = true;
+        store.CreateBucket(Bucket);
+        Assert.Equal("SlowDown", Assert.Throws<S3Error>(() => Complete(store)).Code);
+        b.Incoming.Down = false;
+        Put(store, "k", "v");
+        Assert.Equal("SlowDown", Assert.Throws<S3Error>(() => Complete(store)).Code);
+        Assert.Equal(2, store.Backlog);
+        store.RetryPending();
+        Assert.Equal(0, store.Backlog);
+        Assert.Equal("v", Text(b.Local, "k"));
+    }
+
+    [Fact]
+    public void DeletingABucketAbortsTheUploadsPeersBeganWhichAreNotListed()
+    {
+        using var a = new Node("node-a");
+        var store = a.Store(Synchronization.Async);
+        foreach (var bucket in new[] { "one", "two" })
+        {
+            store.CreateBucket(bucket);
+            store.Replicated(true);
+            var id = store.CreateUpload(bucket, "big", Stamp(10, "node-b"));
+            store.UploadPart(bucket, "big", id, 1, Bytes("part"));
+            Assert.Empty(store.ListUploads(bucket));
+            store.Replicated(false);
+            Assert.Empty(store.ListUploads(bucket));
+            Assert.Single(a.Local.ListUploads(bucket));
+        }
+
+        // A client's delete, then a peer's.
+        store.DeleteBucket("one");
+        store.Replicated(true);
+        store.DeleteBucket("two");
+        store.Replicated(false);
+        Assert.Empty(a.Local.ListBuckets());
+
+        // A peer's upload it aborts itself is forgotten.
+        store.CreateBucket("three");
+        store.Replicated(true);
+        var aborted = store.CreateUpload("three", "big", Stamp(10, "node-b"));
+        store.AbortUpload("three", "big", aborted);
+        store.Replicated(false);
+        Assert.Empty(a.Local.ListUploads("three"));
+
+        // A client's upload keeps the bucket.
+        var own = store.CreateUpload("three", "big", Plain);
+        Assert.Equal([own], store.ListUploads("three").Select(upload => upload.UploadId));
+        Assert.Equal("BucketNotEmpty", Assert.Throws<S3Error>(() => store.DeleteBucket("three")).Code);
+    }
 }

@@ -287,6 +287,17 @@ object write.
 - **Buckets.** CreateBucket and DeleteBucket are applied locally and forwarded. A peer's
   `BucketAlreadyOwnedByYou` or `NoSuchBucket` counts as success. Any other failure is queued and
   retried. Before deleting a bucket, a node removes its own tombstones in it.
+- **Writes into deleted buckets.** Only a forwarded CreateBucket (queued before the keys of its
+  bucket) creates a bucket on a peer; forwarding a key never does. When a peer answers a key's
+  forward with `NoSuchBucket`, the peer has deleted the bucket and the key with it, so the
+  forward is dropped and counts as acknowledged, unless this node's CreateBucket for that bucket
+  is still queued for the peer (then the key waits behind it). A late forward or anti-entropy
+  push therefore cannot bring back a bucket deleted elsewhere.
+- **Uploads in flight.** A multipart object is forwarded as a stamped multipart upload. The
+  uploads peers began this way are replication in flight: ListMultipartUploads does not show
+  them, and DeleteBucket aborts them first, so they cannot make it fail with `BucketNotEmpty`
+  (their senders then get `NoSuchBucket` and drop them). A client's own upload still keeps its
+  bucket from being deleted.
 - **Failures.** A forward that fails is queued, per peer, in memory and retried on every tick.
   In `sync` mode, a request that gets fewer than N acknowledgements answers `503 SlowDown`
   "Only A of N peers acknowledged the write; it will be retried." The local write stays and
