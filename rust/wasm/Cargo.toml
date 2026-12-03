@@ -34,7 +34,7 @@ console_error_panic_hook = { version = "0.1.7", optional = true }
 # profiling runtime itself when collecting experimental WASM coverage.
 [target.'cfg(all(target_arch = "wasm32", wasm_bindgen_unstable_test_coverage))'.dependencies]
 # wasm-bindgen-test 0.3.80 still requires exactly this version.
-minicov = "=0.3.8" # held back: https://github.com/link-foundation/link-cli/issues/219
+minicov = "=0.3.8" # held back: https://github.com/wasm-bindgen/wasm-bindgen/issues/5496
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(wasm_bindgen_unstable_test_coverage)'] }

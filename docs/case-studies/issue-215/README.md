@@ -13,13 +13,24 @@ push audit passed in report mode and listed 27 newer entries at lines
 setup commit `6532b9f7` reproduced those 27 entries and exited with
 status 1. [Push audit on main](https://github.com/link-foundation/link-cli/actions/runs/46969363196)
 
-The fix updates `lucide-react`, Vite, and its React plugin in the web
-workbench, `boto3` in the object storage example, and `rustls` in the Rust
+The dependency refresh updates `lucide-react`, Vite, and its React plugin in
+the web workbench, `boto3` in the object storage example, and `rustls` in the Rust
 manifest. Both Cargo lockfiles also pick up the compatible `anstream`,
 `anstyle` family, `colorchoice`, and `pin-project-lite` releases. The
 updated `anstyle` crates resolve to the existing `windows-sys` 0.61.2,
-which their dependency ranges accept. The audit reports the WebAssembly
-coverage pins under the existing open blocker. [Coverage blocker](https://github.com/link-foundation/link-cli/issues/219)
+which their dependency ranges accept. Both PRs prepared the same versions,
+and PR #221 merged them into `main` first. [Dependency refresh in PR #221](https://github.com/link-foundation/link-cli/pull/221)
+
+The merge closed the local issue referenced by the two WebAssembly
+coverage pins. The published `wasm-bindgen-test` 0.3.80 still requires
+`minicov` 0.3.8, whose coverage format requires the LLVM 22 toolchain
+provided by Rust 1.98.1. The audit requires an open issue for each
+exception, so both comments now point directly to the open upstream
+issue. [Downstream issue](https://github.com/link-foundation/link-cli/issues/219) · [Upstream blocker](https://github.com/wasm-bindgen/wasm-bindgen/issues/5496)
+
+The same enforcement run also found the newly published `links-fs` 0.22.0.
+The branch updates the native Rust package and lockfile to that version.
+[links-fs release](https://github.com/link-foundation/lfs/releases/tag/v0.22.0)
 
 Run the enforcement audit from the repository root on the setup commit
 and on the updated branch. It uses live registries, so its output can

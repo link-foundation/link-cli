@@ -766,9 +766,9 @@ checksum = "4d9aae57673c1a235149777a74d152f3210ebd3e3b13346d2cdb6809e566bd3c"
 
 [[package]]
 name = "links-fs"
-version = "0.21.1"
+version = "0.22.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "56028b9390ab850f4ee587bd6e4773a5e10566e4c76894558acca0ce5ff25439"
+checksum = "7e1a3f1ca1c17f12b33b8c0a24f736f5dfdfb9afff1926d626412c29b610a1a7"
 dependencies = [
  "links-notation 0.27.1",
 ]

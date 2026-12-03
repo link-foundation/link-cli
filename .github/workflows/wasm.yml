@@ -163,7 +163,7 @@ jobs:
         # line coverage can use. This pin applies only to coverage; production
         # uses stable.
         run: |
-          rustup toolchain install 1.98.1 --profile minimal --no-self-update --target wasm32-unknown-unknown --component llvm-tools-preview # held back: https://github.com/link-foundation/link-cli/issues/219
+          rustup toolchain install 1.98.1 --profile minimal --no-self-update --target wasm32-unknown-unknown --component llvm-tools-preview # held back: https://github.com/wasm-bindgen/wasm-bindgen/issues/5496
 
       # Prefer checksum-verified binaries. If a new coverage release has yet
       # to reach the action manifest, install that exact crate from crates.io.
