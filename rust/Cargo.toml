@@ -70,7 +70,7 @@ rcgen = { version = "0.14.10", default-features = false, features = ["crypto", "
 ctrlc = { version = "3.5.3", features = ["termination"] }
 # Issue 216: HTTPS for the S3 server (`--s3-tls-cert`) and for its https://
 # replicas, peers and shards, trusting Mozilla's roots plus `--s3-tls-ca`.
-rustls = { version = "0.23.46", default-features = false, features = ["ring", "std"] }
+rustls = { version = "0.23.47", default-features = false, features = ["ring", "std"] }
 rustls-pki-types = { version = "1.16.0", features = ["std"] }
 webpki-roots = "1.0.12"
 # Selected physical pager/WAL component; absent from default/native and WASM builds.
