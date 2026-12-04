@@ -1,11 +1,11 @@
 //! TLS for the S3 server and its clients (`docs/case-studies/issue-216/features-spec.md`,
-//! section 7), with rustls over the ring provider.
+//! section 7), with rustls over the aws-lc-rs provider (post-quantum key exchange).
 
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
 use anyhow::{anyhow, Context, Result};
-use rustls::crypto::ring::default_provider;
+use rustls::crypto::aws_lc_rs::default_provider;
 use rustls::{ClientConfig, RootCertStore, ServerConfig};
 use rustls_pki_types::pem::PemObject;
 use rustls_pki_types::{CertificateDer, PrivateKeyDer};

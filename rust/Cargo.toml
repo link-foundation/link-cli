@@ -50,7 +50,7 @@ links-notation = "0.32.0"
 # Source: http://github.com/link-foundation/lino-arguments
 lino-arguments = "0.5.0"
 # Source: https://github.com/link-foundation/lfs (issue 216, feature `lfs`)
-links-fs = { version = "0.21.1", default-features = false, optional = true }
+links-fs = { version = "0.22.0", default-features = false, optional = true }
 ureq = { version = "3.5.2", features = ["json"], optional = true }
 base64 = { version = "0.23.1", optional = true }
 serde = { version = "1.0.229", features = ["derive"] }
@@ -63,14 +63,14 @@ regex-lite = "0.1.9"
 tempfile = "3.27.0"
 # Issue 216: the TLS tests make their certificates when they run, so no
 # private key is committed (the secrets scan refuses one).
-rcgen = { version = "0.14.10", default-features = false, features = ["crypto", "pem", "ring"] }
+rcgen = { version = "0.14.10", default-features = false, features = ["crypto", "pem", "aws_lc_rs"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 # Lets `clink --serve` stop cleanly on Ctrl-C and on termination signals.
 ctrlc = { version = "3.5.3", features = ["termination"] }
 # Issue 216: HTTPS for the S3 server (`--s3-tls-cert`) and for its https://
 # replicas, peers and shards, trusting Mozilla's roots plus `--s3-tls-ca`.
-rustls = { version = "0.23.47", default-features = false, features = ["ring", "std"] }
+rustls = { version = "0.23.48", default-features = false, features = ["aws_lc_rs", "std"] }
 rustls-pki-types = { version = "1.16.0", features = ["std"] }
 webpki-roots = "1.0.12"
 # Selected physical pager/WAL component; absent from default/native and WASM builds.

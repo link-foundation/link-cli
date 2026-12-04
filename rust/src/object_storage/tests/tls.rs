@@ -80,6 +80,55 @@ fn pem_parsing_reports_bad_input() {
     assert!(client_config_from_pem(Some(b"not a certificate")).is_err());
 }
 
+/// The client and server configurations agree on the post-quantum hybrid
+/// `X25519MLKEM768` key exchange, which the deprecated *ring* provider lacks.
+#[test]
+fn handshakes_use_post_quantum_key_exchange() {
+    use rustls::{ClientConnection, NamedGroup, ServerConnection};
+    use rustls_pki_types::ServerName;
+
+    let server_config =
+        server_config_from_pem(PEMS.certificate.as_bytes(), PEMS.key.as_bytes()).unwrap();
+    let client_config = client_config_from_pem(Some(PEMS.ca.as_bytes())).unwrap();
+    let name = ServerName::try_from("localhost").unwrap();
+    let mut client = ClientConnection::new(client_config, name).unwrap();
+    let mut server = ServerConnection::new(server_config).unwrap();
+    // Move the TLS records between both ends in memory until the handshake ends.
+    for _ in 0..16 {
+        if !client.is_handshaking() && !server.is_handshaking() {
+            break;
+        }
+        let mut records = Vec::new();
+        while client.wants_write() {
+            client.write_tls(&mut records).unwrap();
+        }
+        let mut reader = records.as_slice();
+        while !reader.is_empty() {
+            server.read_tls(&mut reader).unwrap();
+            server.process_new_packets().unwrap();
+        }
+        let mut records = Vec::new();
+        while server.wants_write() {
+            server.write_tls(&mut records).unwrap();
+        }
+        let mut reader = records.as_slice();
+        while !reader.is_empty() {
+            client.read_tls(&mut reader).unwrap();
+            client.process_new_packets().unwrap();
+        }
+    }
+    assert!(!client.is_handshaking() && !server.is_handshaking());
+    for group in [
+        client.negotiated_key_exchange_group(),
+        server.negotiated_key_exchange_group(),
+    ] {
+        assert_eq!(
+            group.map(|group| group.name()),
+            Some(NamedGroup::X25519MLKEM768)
+        );
+    }
+}
+
 #[test]
 fn https_serves_clients_that_trust_the_ca() {
     let secure = serve_tls(S3Server::bind("127.0.0.1:0").unwrap(), catalog_store);

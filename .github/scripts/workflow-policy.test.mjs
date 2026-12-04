@@ -54,7 +54,8 @@ const jobTimeoutExceptions = {
   'ipc.yml/interop': 45,
   'js-client.yml/conformance': 40,
   'js-server.yml/differential': 40,
-  'rust.yml/test': 45,
+  // Windows spends 19-23 minutes in the native LSM crash-cut tests (issue #215).
+  'rust.yml/test': 60,
   // Release jobs wait for registry confirmation after publishing signed artifacts.
   'csharp.yml/release': 45,
   'csharp.yml/instant-release': 45,
