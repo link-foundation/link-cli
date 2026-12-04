@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- changelog-insert-here -->
 
+## [3.6.2] - 2026-12-04
+
+Update links-fs to 0.22.0 for the LFS-backed S3 store.
+
+Update rustls to 0.23.48 and switch its crypto provider from the deprecated _ring_ to aws-lc-rs, so S3 HTTPS connections negotiate the post-quantum `X25519MLKEM768` key exchange.
+
 ## [3.6.1] - 2026-12-03
 
 Update rustls to 0.23.47 and refresh the Rust and WebAssembly lockfiles for the dependency audit.
