@@ -311,7 +311,10 @@ jobs:
   test:
     name: Test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    # On Windows the native LSM crash-cut tests alone take 19-23 minutes (under
+    # a minute on Linux), so the job takes 38-45 minutes and hit the old
+    # 45-minute limit with every step passing, on main as well (issue #215).
+    timeout-minutes: 60
     concurrency:
       group: check-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' && github.ref || github.event_name == 'push' && github.sha || github.run_id }}-test-${{ matrix.os }}
       cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' }}

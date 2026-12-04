@@ -55,6 +55,18 @@ recommends. With that provider, S3 HTTPS handshakes negotiate
 `handshakes_use_post_quantum_key_exchange`, asserts the post-quantum
 group. [rustls 0.23.48 release](https://github.com/rustls/rustls/releases/tag/v%2F0.23.48) · [Failed Rust CI](https://github.com/link-foundation/link-cli/actions/runs/47257000387)
 
+The Rust CI run for that change passed every step but still ended
+cancelled. `Test (windows-2025)` hit its 45-minute `timeout-minutes`
+limit during the last cleanup step. The `main` run on the `rust-v3.6.1`
+release commit was cancelled the same way. In the last four runs, the
+Windows lib test binary took 1163–1385 seconds, versus 27–53 seconds on
+Linux and 156–219 seconds on macOS. Most of that time goes to the 16
+native LSM crash-cut tests, which reopen a store at every file-system
+boundary. Together with the cache restore and test build, the Windows job
+takes 38–45 minutes. The branch raises the job limit to 60 minutes, and
+the workflow policy test ceiling to match, without removing any tests.
+[Cancelled Rust CI](https://github.com/link-foundation/link-cli/actions/runs/47261352134)
+
 Run the enforcement audit from the repository root on the setup commit
 and on the updated branch. It uses live registries, so its output can
 change as releases are published.
