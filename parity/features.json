@@ -1069,7 +1069,7 @@
           "rust/src/object_storage/multiprimary_tests.rs",
           "rust/tests/cli_s3_tests.rs"
         ],
-        "fingerprint": "88b74dd5ad85129a"
+        "fingerprint": "0a4de30cf9bc42c8"
       },
       "javascript": {
         "status": "implemented",
@@ -1083,7 +1083,16 @@
           "js/server/test/helpers/s3-conformance.mjs"
         ],
         "fingerprint": "c1eb02462ecd123f"
-      }
+      },
+      "parityExceptions": [
+        {
+          "fingerprints": {
+            "rust": "0a4de30cf9bc42c8"
+          },
+          "reason": "Rust-only crypto backend: rustls 0.23.48 deprecates its ring provider, so the Rust S3 TLS layer moves to aws-lc-rs and gains X25519MLKEM768 key exchange; C# (SslStream) and JavaScript (node:tls on OpenSSL 3.5) use their platform TLS stacks, which choose key exchange groups themselves, and need no change",
+          "ref": "https://github.com/link-foundation/link-cli/pull/222"
+        }
+      ]
     },
     {
       "id": "object-storage-lfs",
