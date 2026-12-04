@@ -32,6 +32,17 @@ The same enforcement run also found the newly published `links-fs` 0.22.0.
 The branch updates the native Rust package and lockfile to that version.
 [links-fs release](https://github.com/link-foundation/lfs/releases/tag/v0.22.0)
 
+The PR stayed open after its checks passed because `main` received the
+`rust-v3.6.1` release commit, and the hosted merge rejected the out-of-date
+branch. The December 3 scheduled audit on that release commit failed on
+the same entries this branch fixes: the two pins citing the closed
+issue #219 and `links-fs` 0.22.0. The failure table starts at line 1127
+of the full run log. On December 4, merging `main` and running enforcement
+locally found 13 newer entries: `cargo-llvm-cov` 0.9.3,
+`taiki-e/install-action` v2.90.13, `lucide-react` 1.87.0, `prettier`
+3.10.2, and `rustls` 0.23.48 across the workflows, manifests, and
+lockfiles. The branch updates all of them. [December 3 audit](https://github.com/link-foundation/link-cli/actions/runs/47037703087)
+
 Run the enforcement audit from the repository root on the setup commit
 and on the updated branch. It uses live registries, so its output can
 change as releases are published.
