@@ -43,6 +43,18 @@ locally found 13 newer entries: `cargo-llvm-cov` 0.9.3,
 3.10.2, and `rustls` 0.23.48 across the workflows, manifests, and
 lockfiles. The branch updates all of them. [December 3 audit](https://github.com/link-foundation/link-cli/actions/runs/47037703087)
 
+`rustls` 0.23.48 deprecates `rustls::crypto::ring::default_provider()`,
+because _ring_ does not support post-quantum key exchange. The Rust CI
+compiles with `-D warnings`, so Clippy and coverage rejected the three
+calls in `rust/src/object_storage/tls.rs`. The branch replaces the
+deprecated provider instead of allowing the warning. `rustls` and the
+test-only `rcgen` now use the aws-lc-rs provider, which rustls
+recommends. With that provider, S3 HTTPS handshakes negotiate
+`X25519MLKEM768`. The _ring_ provider in the same release negotiates
+`secp384r1` instead. A new unit test,
+`handshakes_use_post_quantum_key_exchange`, asserts the post-quantum
+group. [rustls 0.23.48 release](https://github.com/rustls/rustls/releases/tag/v%2F0.23.48) · [Failed Rust CI](https://github.com/link-foundation/link-cli/actions/runs/47257000387)
+
 Run the enforcement audit from the repository root on the setup commit
 and on the updated branch. It uses live registries, so its output can
 change as releases are published.
