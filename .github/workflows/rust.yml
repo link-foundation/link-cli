@@ -363,8 +363,8 @@ jobs:
       - name: Build test binaries
         shell: bash
         run: |
-          cargo test --manifest-path rust/Cargo.toml --no-default-features --test doublets_storage_tests --test engine_journal_tests --no-run
-          cargo test --manifest-path rust/Cargo.toml --all-features --no-run
+          cargo test --locked --manifest-path rust/Cargo.toml --no-default-features --test doublets_storage_tests --test engine_journal_tests --no-run
+          cargo test --locked --manifest-path rust/Cargo.toml --all-features --no-run
           cargo build --manifest-path rust/Cargo.toml --no-default-features --features native-pages,physical-lsm --example native_lsm
 
       # Pull request caches are scoped to their merge ref, so only main
@@ -380,14 +380,14 @@ jobs:
           key: ${{ steps.cargo-cache.outputs.cache-primary-key }}
 
       - name: Test native stores without optional providers
-        run: cargo test --manifest-path rust/Cargo.toml --no-default-features --test doublets_storage_tests --test engine_journal_tests
+        run: cargo test --locked --manifest-path rust/Cargo.toml --no-default-features --test doublets_storage_tests --test engine_journal_tests
 
       # golden_fixtures_tests writes the receipt that the next step checks,
       # so a filtered or skipped golden fixture test fails CI (issue #111).
       - name: Run tests
         env:
           GOLDEN_FIXTURES_RECEIPT: ${{ runner.temp }}/golden-rust.json
-        run: cargo test --manifest-path rust/Cargo.toml --all-features --verbose
+        run: cargo test --locked --manifest-path rust/Cargo.toml --all-features --verbose
 
       - name: Check that the Rust suite loaded every golden fixture
         shell: bash
@@ -396,7 +396,7 @@ jobs:
         run: node parity/check-parity.mjs --receipt rust "$RECEIPT"
 
       - name: Run doc tests
-        run: cargo test --manifest-path rust/Cargo.toml --doc --verbose
+        run: cargo test --locked --manifest-path rust/Cargo.toml --doc --verbose
 
       - name: Native LSM cluster consumers without SQL or a coordinator
         shell: bash
@@ -427,7 +427,7 @@ jobs:
         run: |
           rustup toolchain install stable --profile minimal --no-self-update --component llvm-tools-preview
           rustup default stable
-          cargo install cargo-llvm-cov --version 0.9.3 --locked
+          cargo install cargo-llvm-cov --version 0.9.4 --locked
 
       - name: Measure Rust test coverage
         # Branch instrumentation is experimental. Limit the unstable compiler
@@ -501,7 +501,7 @@ jobs:
           FRESH_MERGE_CHECKS: |
             cargo fmt --manifest-path rust/Cargo.toml --all -- --check
             cargo clippy --manifest-path rust/Cargo.toml --all-targets --all-features -- -D warnings
-            cargo test --manifest-path rust/Cargo.toml --all-features
+            cargo test --locked --manifest-path rust/Cargo.toml --all-features
         run: bash .github/scripts/simulate-fresh-merge.sh
 
       # Pull request caches are scoped to their merge ref, so only main
@@ -550,15 +550,26 @@ jobs:
             ${{ runner.os }}-cargo-build-
 
       - name: Build release
-        run: cargo build --manifest-path rust/Cargo.toml --release --verbose
+        run: cargo build --locked --manifest-path rust/Cargo.toml --release --verbose
 
       # Write N+100 of `clink --transactions` must not be much slower than
       # write N on a constant-size store (issue #195).
       - name: Benchmark transactional writes
         run: node .github/scripts/transactions-benchmark.mjs -- rust/target/release/clink
 
-      - name: Check package
-        run: cargo package --manifest-path rust/Cargo.toml --list --allow-dirty
+      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+        with:
+          tool: cargo-audit@0.23.0
+
+      # Both release jobs require this build. Cargo can rewrite the packaged
+      # lock and only warns about yanks, even with --locked (issue #239).
+      - name: Audit packaged Cargo.lock
+        working-directory: rust
+        run: |
+          stage=$(mktemp -d)
+          cargo package --locked --no-verify --allow-dirty --target-dir "$stage"
+          tar -xOzf "$stage"/package/link-cli-*.crate --wildcards 'link-cli-*/Cargo.lock' > "$stage/Cargo.lock"
+          cargo audit --file "$stage/Cargo.lock" --deny warnings
 
       # Pull request caches are scoped to their merge ref, so only main
       # saves; every branch restores main's cache (issue #172).
@@ -650,7 +661,7 @@ jobs:
 
       - name: Build release
         if: steps.check.outputs.should_release == 'true'
-        run: cargo build --manifest-path rust/Cargo.toml --release
+        run: cargo build --locked --manifest-path rust/Cargo.toml --release
 
       # Trusted publishing runs only once it is configured on crates.io and
       # the CRATES_IO_TRUSTED_PUBLISHING repository variable is 'true'.
@@ -748,7 +759,7 @@ jobs:
 
       - name: Build release
         if: steps.version.outputs.version_committed == 'true' || steps.version.outputs.already_released == 'true'
-        run: cargo build --manifest-path rust/Cargo.toml --release
+        run: cargo build --locked --manifest-path rust/Cargo.toml --release
 
       # Trusted publishing runs only once it is configured on crates.io and
       # the CRATES_IO_TRUSTED_PUBLISHING repository variable is 'true'.
