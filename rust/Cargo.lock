@@ -1043,9 +1043,9 @@ checksum = "384b8ab6d37215f3c5301a95a4accb5d64aa607f1fcb26a11b5303878451b4fe"
 
 [[package]]
 name = "pem"
-version = "4.0.0"
+version = "4.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d354a98a3d1251555de99e8fdd8afda05573c31b82f59063a7b0a29b5527f120"
+checksum = "2562f7914a879222f3cd7641f89ed8f7f0d9784cd17252fb6ca092e7eab03560"
 dependencies = [
  "base64",
  "serde_core",

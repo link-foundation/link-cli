@@ -332,31 +332,53 @@ impl<S: NamedTypeLinks, P: AccessPolicy> LinksSessions<S, P> {
                 return self.authenticate(session, values);
             }
         }
+        let owned = match self.store_mut().begin_request() {
+            Ok(owned) => owned,
+            Err(error) => return error_document(&format!("{error:#}")),
+        };
+        let observed = triplets_changed.len();
         let markers = self.triplets;
         let view = match &mut self.store {
             Store::Plain(store) => {
-                return match markers {
+                let start = changed.len();
+                let outcome = panic::catch_unwind(AssertUnwindSafe(|| match markers {
                     Some(markers) => execute_observed_triplets_request(
-                        &mut TripletsOverDoublets::with_markers(store, markers),
+                        &mut TripletsOverDoublets::with_markers(&mut *store, markers),
                         document,
                         triplets_changed,
                     ),
                     None => execute_observed_request(store, &self.processor, document, changed),
-                };
+                }));
+                let outcome = finish_request(store, owned, outcome);
+                if !succeeded(&outcome) {
+                    changed.truncate(start);
+                    triplets_changed.truncate(observed);
+                }
+                return outcome.unwrap_or_else(|payload| panic::resume_unwind(payload));
             }
             Store::Permitted(view) => view,
         };
+        let previous = owned.then(|| session.created.clone());
         view.set_subject(session.subject);
         view.replace_created(std::mem::take(&mut session.created));
         view.inner_mut().begin();
         let processor = &self.processor;
-        let observed = triplets_changed.len();
         let outcome = panic::catch_unwind(AssertUnwindSafe(|| match markers {
             Some(markers) => triplets_request(view, markers, document, triplets_changed),
             None => request(view, document, |view, document| {
                 execute_request(view, processor, document)
             }),
         }));
+        let outcome = finish_request(view.inner_mut().inner_mut(), owned, outcome);
+        if let Some(previous) = previous.filter(|_| !succeeded(&outcome)) {
+            // The journal handled undo. Replaying the permission log would
+            // write the inverse changes into a new transaction.
+            view.inner_mut().commit();
+            view.replace_created(HashSet::new());
+            session.created = previous;
+            triplets_changed.truncate(observed);
+            return outcome.unwrap_or_else(|payload| panic::resume_unwind(payload));
+        }
         let reply = match outcome {
             Ok(reply) if error_message(&reply).is_none() => {
                 let deleted: HashSet<u32> = view
@@ -435,6 +457,27 @@ impl<S: NamedTypeLinks, P: AccessPolicy> LinksSessions<S, P> {
             None => error_document("Forbidden: authentication failed"),
         }
     }
+}
+
+fn succeeded(outcome: &std::thread::Result<LinoDocument>) -> bool {
+    matches!(outcome, Ok(reply) if error_message(reply).is_none())
+}
+
+/// Decide the journal before publishing changes or updating session ownership.
+fn finish_request<S: NamedTypeLinks>(
+    store: &mut S,
+    owned: bool,
+    outcome: std::thread::Result<LinoDocument>,
+) -> std::thread::Result<LinoDocument> {
+    if owned {
+        if let Err(error) = store.finish_request(succeeded(&outcome)) {
+            if let Ok(reply) = &outcome {
+                let reason = error_message(reply).unwrap_or("Request commit failed");
+                return Ok(error_document(&format!("{reason}: {error:#}")));
+            }
+        }
+    }
+    outcome
 }
 
 /// Undoes the request, and forgets the links it created.

@@ -172,7 +172,7 @@
           "rust/tests/named_type_links_bridge_tests.rs",
           "rust/tests/inline_name_persistence_tests.rs"
         ],
-        "fingerprint": "58146e7c790f229f"
+        "fingerprint": "8622c318d2e2ec9c"
       },
       "javascript": {
         "status": "implemented",
@@ -207,6 +207,13 @@
           },
           "reason": "C# named stores open a text database the Rust or JavaScript CLI wrote by converting it to the united file it describes (feature database-file-interop). Rust and JavaScript open the C# binary file in their link storage instead, which feature doublets-storage records.",
           "ref": "https://github.com/link-foundation/link-cli/pull/217"
+        },
+        {
+          "fingerprints": {
+            "rust": "8622c318d2e2ec9c"
+          },
+          "reason": "The Rust NamedTypeLinks bridge exposes request transactions without changing name resolution.",
+          "ref": "https://github.com/link-foundation/link-cli/pull/241"
         }
       ]
     },
@@ -397,7 +404,7 @@
           "rust/tests/persistent_transformations*_tests.rs",
           "rust/tests/cli_triggers_tests.rs"
         ],
-        "fingerprint": "dc1bb5f80290461a"
+        "fingerprint": "d1d2244cf65d31a6"
       },
       "javascript": {
         "status": "implemented",
@@ -408,7 +415,16 @@
           "js/server/test/persistent-transformations.test.mjs"
         ],
         "fingerprint": "742cee0295885317"
-      }
+      },
+      "parityExceptions": [
+        {
+          "fingerprints": {
+            "rust": "d1d2244cf65d31a6"
+          },
+          "reason": "The Rust trigger wrapper forwards transaction ownership to the underlying store. Trigger semantics are unchanged.",
+          "ref": "https://github.com/link-foundation/link-cli/pull/241"
+        }
+      ]
     },
     {
       "id": "transactions",
@@ -447,7 +463,7 @@
           "rust/tests/transaction_*_tests.rs",
           "rust/tests/undoable_links_edges_tests.rs"
         ],
-        "fingerprint": "0d86805565889370"
+        "fingerprint": "3feeead581787319"
       },
       "javascript": {
         "status": "implemented",
@@ -476,6 +492,13 @@
           },
           "reason": "C# shares its native LinksFileLock helper between the transitions journal and the CLI store lock. Only the CLI store lock uses the new read-only shared open; journal locking and transaction behavior are unchanged.",
           "ref": "https://github.com/link-foundation/link-cli/pull/213"
+        },
+        {
+          "fingerprints": {
+            "rust": "3feeead581787319"
+          },
+          "reason": "Rust defers the server checkpoint to the request decision. C# is tracked separately in #225 and JavaScript clients do not own this journal.",
+          "ref": "https://github.com/link-foundation/link-cli/pull/241"
         }
       ]
     },
@@ -886,7 +909,7 @@
           "rust/tests/subscriptions_tests.rs",
           "rust/tests/checked_sessions_tests.rs"
         ],
-        "fingerprint": "428339f3390e5c05"
+        "fingerprint": "64545fb08134d5bb"
       },
       "javascript": {
         "status": "implemented",
@@ -914,7 +937,16 @@
           "js/server/test/differential/protocol.test.mjs"
         ],
         "fingerprint": "94b983c508476cb8"
-      }
+      },
+      "parityExceptions": [
+        {
+          "fingerprints": {
+            "rust": "64545fb08134d5bb"
+          },
+          "reason": "Rust sessions group writes before replying on the existing wire protocol. C# is tracked in #225 and clients require no wire changes.",
+          "ref": "https://github.com/link-foundation/link-cli/pull/241"
+        }
+      ]
     },
     {
       "id": "ipc-transports",

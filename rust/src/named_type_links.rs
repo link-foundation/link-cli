@@ -28,6 +28,16 @@ fn validate_ensure_address<T: QueryAddress>(id: T) -> Result<()> {
 }
 
 pub trait NamedTypeLinks<T: QueryAddress = u32> {
+    /// Open a transaction owned by this request, if supported.
+    fn begin_request(&mut self) -> Result<bool> {
+        Ok(false)
+    }
+
+    /// Finish an owned request. Read-only requests need no journal decision.
+    fn finish_request(&mut self, _success: bool) -> Result<()> {
+        Ok(())
+    }
+
     /// A checked transport may restrict numeric input and query expansion.
     fn query_limits(&self) -> Option<crate::query_options::QueryLimits> {
         None
@@ -455,6 +465,25 @@ impl NamedTypeLinks for NamedTypesDecorator {
 impl<L: crate::transactions::TransitionLogStore> NamedTypeLinks
     for crate::transactions::GenericTransactionsDecorator<u32, NamedTypesDecorator, L>
 {
+    fn begin_request(&mut self) -> Result<bool> {
+        self.begin_transaction()?;
+        self.mark_request();
+        Ok(true)
+    }
+
+    fn finish_request(&mut self, success: bool) -> Result<()> {
+        if success && self.request_has_writes() {
+            if let Err(error) = self.commit() {
+                self.rollback()
+                    .with_context(|| format!("Failed to finish request after: {error:#}"))?;
+                return Err(error.into());
+            }
+        } else {
+            self.rollback()?;
+        }
+        Ok(())
+    }
+
     fn reserve_query_allocations(
         &mut self,
         processor: &crate::QueryProcessor,
@@ -558,6 +587,25 @@ impl<L: crate::transactions::TransitionLogStore> NamedTypeLinks
 impl<B: NamedTypeLinks, L: crate::transactions::TransitionLogStore> NamedTypeLinks
     for crate::version_control::GenericVersionControlDecorator<B, L>
 {
+    fn begin_request(&mut self) -> Result<bool> {
+        self.begin_transaction()?;
+        self.transactions_mut().mark_request();
+        Ok(true)
+    }
+
+    fn finish_request(&mut self, success: bool) -> Result<()> {
+        if success && self.transactions_mut().request_has_writes() {
+            if let Err(error) = self.commit() {
+                self.rollback()
+                    .with_context(|| format!("Failed to finish request after: {error:#}"))?;
+                return Err(error);
+            }
+        } else {
+            self.rollback()?;
+        }
+        Ok(())
+    }
+
     fn reserve_query_allocations(
         &mut self,
         processor: &crate::QueryProcessor,
@@ -669,6 +717,14 @@ fn preview_recycling_query(
 /// store with its owner, as the permission policy does when it reads the
 /// types of the data through a [`TypesDecorator`](crate::types::TypesDecorator).
 impl<T: QueryAddress, L: NamedTypeLinks<T> + ?Sized> NamedTypeLinks<T> for &mut L {
+    fn begin_request(&mut self) -> Result<bool> {
+        (**self).begin_request()
+    }
+
+    fn finish_request(&mut self, success: bool) -> Result<()> {
+        (**self).finish_request(success)
+    }
+
     fn query_limits(&self) -> Option<crate::query_options::QueryLimits> {
         (**self).query_limits()
     }
