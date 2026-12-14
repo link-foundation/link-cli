@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- changelog-insert-here -->
 
+## [3.6.3] - 2026-12-14
+
+Updated the CLI and WebAssembly locks to Serde 1.0.230 and serde_json 1.0.157 so locked installs avoid the yanked Serde 1.0.229 releases.
+
 ## [3.6.2] - 2026-12-04
 
 Update links-fs to 0.22.0 for the LFS-backed S3 store.
