@@ -427,7 +427,7 @@ jobs:
         run: |
           rustup toolchain install stable --profile minimal --no-self-update --component llvm-tools-preview
           rustup default stable
-          cargo install cargo-llvm-cov --version 0.9.3 --locked
+          cargo install cargo-llvm-cov --version 0.9.4 --locked
 
       - name: Measure Rust test coverage
         # Branch instrumentation is experimental. Limit the unstable compiler
@@ -557,7 +557,7 @@ jobs:
       - name: Benchmark transactional writes
         run: node .github/scripts/transactions-benchmark.mjs -- rust/target/release/clink
 
-      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
+      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
         with:
           tool: cargo-audit@0.23.0
 
