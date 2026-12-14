@@ -53,8 +53,8 @@ lino-arguments = "0.5.0"
 links-fs = { version = "0.22.0", default-features = false, optional = true }
 ureq = { version = "3.5.2", features = ["json"], optional = true }
 base64 = { version = "0.23.1", optional = true }
-serde = { version = "1.0.229", features = ["derive"] }
-serde_json = "1.0.154"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
 sha2 = { version = "0.11.3", default-features = false }
 # `_regex` and `_iregex` of Hasura comparison expressions.
 regex-lite = "0.1.9"
