@@ -1,6 +1,6 @@
 {
   "name": "@link-foundation/link-cli-server",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Pure JavaScript link-cli server and embedded store: the clink query language, named types and unicode strings, LiNo and binary import/export, persistent transformations, transactions, version control, triplets, permissions, the clink --serve protocol server, the GraphQL endpoint and S3-compatible object storage, with the same command line and on-disk formats as the Rust clink",
   "type": "module",
   "license": "Unlicense",
@@ -46,6 +46,6 @@
     "test:differential": "node scripts/run-tests.mjs test/differential --test-concurrency=1 --test-timeout=120000"
   },
   "dependencies": {
-    "links-notation": "0.32.0"
+    "links-notation": "0.33.0"
   }
 }

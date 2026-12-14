@@ -44,17 +44,17 @@ doublets = "0.21.0"
 # ports the 0.3.6 balancing (Chen's maintenance, issue 218), so the database
 # files match the JavaScript port byte for byte; the differential tests of
 # js/server fail if a later release balances them differently.
-platform-trees = "0.3.6"
+platform-trees = "0.3.7"
 # Source: http://github.com/link-foundation/links-notation
-links-notation = "0.32.0"
+links-notation = "0.33.0"
 # Source: http://github.com/link-foundation/lino-arguments
 lino-arguments = "0.5.0"
 # Source: https://github.com/link-foundation/lfs (issue 216, feature `lfs`)
 links-fs = { version = "0.22.0", default-features = false, optional = true }
-ureq = { version = "3.5.2", features = ["json"], optional = true }
+ureq = { version = "3.6.0", features = ["json"], optional = true }
 base64 = { version = "0.23.1", optional = true }
-serde = { version = "1.0.229", features = ["derive"] }
-serde_json = "1.0.154"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
 sha2 = { version = "0.11.3", default-features = false }
 # `_regex` and `_iregex` of Hasura comparison expressions.
 regex-lite = "0.1.9"
@@ -63,19 +63,19 @@ regex-lite = "0.1.9"
 tempfile = "3.27.0"
 # Issue 216: the TLS tests make their certificates when they run, so no
 # private key is committed (the secrets scan refuses one).
-rcgen = { version = "0.14.10", default-features = false, features = ["crypto", "pem", "aws_lc_rs"] }
+rcgen = { version = "0.14.12", default-features = false, features = ["crypto", "pem", "aws_lc_rs"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 # Lets `clink --serve` stop cleanly on Ctrl-C and on termination signals.
-ctrlc = { version = "3.5.3", features = ["termination"] }
+ctrlc = { version = "3.5.4", features = ["termination"] }
 # Issue 216: HTTPS for the S3 server (`--s3-tls-cert`) and for its https://
 # replicas, peers and shards, trusting Mozilla's roots plus `--s3-tls-ca`.
-rustls = { version = "0.23.48", default-features = false, features = ["aws_lc_rs", "std"] }
+rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs", "std"] }
 rustls-pki-types = { version = "1.16.0", features = ["std"] }
 webpki-roots = "1.0.12"
 # Selected physical pager/WAL component; absent from default/native and WASM builds.
-getrandom = { version = "0.4.3", optional = true }
-rusqlite = { version = "0.43.0", default-features = false, features = ["bundled"], optional = true }
+getrandom = { version = "0.4.4", optional = true }
+rusqlite = { version = "0.44.0", default-features = false, features = ["bundled"], optional = true }
 
 [target.'cfg(unix)'.dependencies]
 # POSIX IPC transports (`protocol::ipc`): FIFOs, shared memory, signals and
