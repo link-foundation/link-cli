@@ -114,6 +114,7 @@ struct PendingTransaction<T> {
     id: u128,
     transitions: Vec<JournalRecord<T>>,
     auto_commit: bool,
+    request: bool,
     rollback_only: bool,
     commit_attempted: bool,
     started_ms: i64,
@@ -297,6 +298,19 @@ where
         self.rolled_back.contains(&id)
     }
 
+    pub(crate) fn mark_request(&mut self) {
+        self.current
+            .as_mut()
+            .expect("just opened transaction")
+            .request = true;
+    }
+
+    pub(crate) fn request_has_writes(&self) -> bool {
+        self.current
+            .as_ref()
+            .is_some_and(|tx| !tx.transitions.is_empty() || tx.image.is_some())
+    }
+
     pub(crate) fn has_open_transaction(&self) -> bool {
         self.current.is_some() || self.version_replay || self.recovery_pending
     }
@@ -352,7 +366,11 @@ where
         {
             return self.commit_current();
         }
-        if self.defer_checkpoint && self.current.is_some() {
+        if self
+            .current
+            .as_ref()
+            .is_some_and(|tx| self.defer_checkpoint || tx.request)
+        {
             return Ok(());
         }
         self.inner.flush()?;
@@ -674,6 +692,7 @@ where
                 id: self.allocate_transaction_id(),
                 transitions: Vec::new(),
                 auto_commit: true,
+                request: false,
                 rollback_only: false,
                 commit_attempted: false,
                 started_ms: now_unix_ms(),
@@ -735,6 +754,7 @@ where
             id,
             transitions: Vec::new(),
             auto_commit: false,
+            request: false,
             rollback_only: false,
             commit_attempted: false,
             started_ms,
@@ -779,7 +799,10 @@ where
             Some(p) => p,
             None => return Ok(()),
         };
-        if self.defer_checkpoint && pending.transitions.is_empty() && pending.image.is_none() {
+        if (self.defer_checkpoint || pending.request)
+            && pending.transitions.is_empty()
+            && pending.image.is_none()
+        {
             self.current = None;
             return Ok(());
         }

@@ -568,6 +568,14 @@ impl<L: NamedTypeLinks> PersistentTransformationDecorator<L> {
 }
 
 impl<L: NamedTypeLinks> NamedTypeLinks for PersistentTransformationDecorator<L> {
+    fn begin_request(&mut self) -> Result<bool> {
+        self.links.begin_request()
+    }
+
+    fn finish_request(&mut self, success: bool) -> Result<()> {
+        self.links.finish_request(success)
+    }
+
     fn try_create(&mut self, source: u32, target: u32) -> Result<u32> {
         let index = self.links.try_create(source, target)?;
         self.apply_triggers_after_operation()?;
