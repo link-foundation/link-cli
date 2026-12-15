@@ -42,6 +42,25 @@ public sealed partial class LinksServer
         where T : struct, IBinaryInteger<T>, IUnsignedNumber<T>, IMinMaxValue<T>
         => ExecuteRequestCore(links, document, autoCreateMissingReferences, null);
 
+    // Called under the store lock. Query and triplet execution can return an error
+    // document instead of throwing. Dispose rolls back before that reply escapes.
+    internal static IReadOnlyList<LinoLink> ExecuteBatch<T>(INamedTypesLinks<T> links,
+        Func<bool, IReadOnlyList<LinoLink>> run) where T : IUnsignedNumber<T>
+    {
+        try
+        {
+            using var transaction = links.BeginRequestTransaction();
+            var reply = run(transaction is not null);
+            if (transaction is not null && ErrorMessage(reply) is null && transaction.Transitions.Count != 0)
+                transaction.Commit();
+            return reply;
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            return ErrorDocument(error.Message);
+        }
+    }
+
     private static IReadOnlyList<LinoLink> ExecuteRequestCore<T>(INamedTypesLinks<T> links,
         IReadOnlyList<LinoLink> document, bool autoCreateMissingReferences, Action<string>? trace,
         List<(Link<T> Before, Link<T> After)>? changed = null)

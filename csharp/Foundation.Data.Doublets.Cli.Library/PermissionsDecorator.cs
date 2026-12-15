@@ -73,7 +73,11 @@ namespace Foundation.Data.Doublets.Cli
         }
 
         private readonly Func<TLinkAddress> _subject;
-        private readonly HashSet<TLinkAddress> _created = new();
+        private HashSet<TLinkAddress> _created = new();
+
+        internal HashSet<TLinkAddress> CaptureOwnership() => new(_created);
+
+        internal void RestoreOwnership(HashSet<TLinkAddress> snapshot) => _created = snapshot;
 
         /// <param name="links">The store below.</param>
         /// <param name="policy">Who may read and write what.</param>

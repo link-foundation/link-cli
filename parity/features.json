@@ -158,7 +158,7 @@
           "csharp/Foundation.Data.Doublets.Cli.Tests/NamedLinksDecoratorTests.cs",
           "csharp/Foundation.Data.Doublets.Cli.Tests/NamedTypesDecoratorTests.cs"
         ],
-        "fingerprint": "51b60c964c29fc31"
+        "fingerprint": "069864e90b55b987"
       },
       "rust": {
         "status": "implemented",
@@ -214,6 +214,13 @@
           },
           "reason": "The Rust NamedTypeLinks bridge exposes request transactions without changing name resolution.",
           "ref": "https://github.com/link-foundation/link-cli/pull/241"
+        },
+        {
+          "fingerprints": {
+            "csharp": "069864e90b55b987"
+          },
+          "reason": "The C# named store interface exposes its transaction owner internally. Name lookup and the wire format remain unchanged.",
+          "ref": "https://github.com/link-foundation/link-cli/pull/243"
         }
       ]
     },
@@ -393,7 +400,7 @@
         "tests": [
           "csharp/Foundation.Data.Doublets.Cli.Tests/PersistentTransformationDecoratorTests.cs"
         ],
-        "fingerprint": "c07e50a706629cc9"
+        "fingerprint": "3ecda3e1ca313233"
       },
       "rust": {
         "status": "implemented",
@@ -423,6 +430,13 @@
           },
           "reason": "The Rust trigger wrapper forwards transaction ownership to the underlying store. Trigger semantics are unchanged.",
           "ref": "https://github.com/link-foundation/link-cli/pull/241"
+        },
+        {
+          "fingerprints": {
+            "csharp": "3ecda3e1ca313233"
+          },
+          "reason": "The C# trigger decorator forwards request transactions as Rust already does in #241. Trigger syntax is unchanged.",
+          "ref": "https://github.com/link-foundation/link-cli/pull/243"
         }
       ]
     },
@@ -450,7 +464,7 @@
           "csharp/Foundation.Data.Doublets.Cli.Tests/LinksFileLockTests.cs",
           "csharp/Foundation.Data.Doublets.Cli.Tests/ChunkArchiveOwnershipTests.cs"
         ],
-        "fingerprint": "ce3db9d23eaab74a"
+        "fingerprint": "0922bcbc0081f5c2"
       },
       "rust": {
         "status": "implemented",
@@ -499,6 +513,13 @@
           },
           "reason": "Rust defers the server checkpoint to the request decision. C# is tracked separately in #225 and JavaScript clients do not own this journal.",
           "ref": "https://github.com/link-foundation/link-cli/pull/241"
+        },
+        {
+          "fingerprints": {
+            "csharp": "0922bcbc0081f5c2"
+          },
+          "reason": "C# now releases empty requests without recording rollback markers, matching Rust #241. This is specific to the C# journal.",
+          "ref": "https://github.com/link-foundation/link-cli/pull/243"
         }
       ]
     },
@@ -513,7 +534,7 @@
         "tests": [
           "csharp/Foundation.Data.Doublets.Cli.Tests/Version*.cs"
         ],
-        "fingerprint": "b4df1c17fcc0fea2"
+        "fingerprint": "aab869f8713ebc11"
       },
       "rust": {
         "status": "implemented",
@@ -542,6 +563,13 @@
           },
           "reason": "Rust-only generic plumbing: GenericVersionControlDecorator gains a log type parameter L (FileVersionControlDecorator alias) so clink can use FileTransitionLog; C# and JS version control already take any transactions decorator regardless of its journal",
           "ref": "https://github.com/link-foundation/link-cli/issues/195"
+        },
+        {
+          "fingerprints": {
+            "csharp": "aab869f8713ebc11"
+          },
+          "reason": "C# sessions open the existing version-control transaction when that decorator owns the store. Branch operations are unchanged.",
+          "ref": "https://github.com/link-foundation/link-cli/pull/243"
         }
       ]
     },
@@ -602,7 +630,7 @@
           "csharp/Foundation.Data.Doublets.Cli.Tests/Permissions*.cs",
           "csharp/Foundation.Data.Doublets.Cli.Tests/CliPermissionsTests.cs"
         ],
-        "fingerprint": "4d0b383355a9c293"
+        "fingerprint": "c602772f0813f63d"
       },
       "rust": {
         "status": "implemented",
@@ -626,7 +654,16 @@
           "js/server/test/differential/permissions.test.mjs"
         ],
         "fingerprint": "e538d5a086af5688"
-      }
+      },
+      "parityExceptions": [
+        {
+          "fingerprints": {
+            "csharp": "c602772f0813f63d"
+          },
+          "reason": "Native rollback restores C# session ownership without replaying permission undo writes, matching Rust #241. Permission rules are unchanged.",
+          "ref": "https://github.com/link-foundation/link-cli/pull/243"
+        }
+      ]
     },
     {
       "id": "union-links",
@@ -884,7 +921,7 @@
           "csharp/Foundation.Data.Doublets.Cli.Tests/Protocol/*.cs",
           "csharp/Foundation.Data.Doublets.Cli.Tests/ProtocolEdgeTests.cs"
         ],
-        "fingerprint": "90febc461ce47ed1"
+        "fingerprint": "870e488f64e89592"
       },
       "rust": {
         "status": "implemented",
@@ -945,6 +982,13 @@
           },
           "reason": "Rust sessions group writes before replying on the existing wire protocol. C# is tracked in #225 and clients require no wire changes.",
           "ref": "https://github.com/link-foundation/link-cli/pull/241"
+        },
+        {
+          "fingerprints": {
+            "csharp": "870e488f64e89592"
+          },
+          "reason": "C# now batches wire mutations like Rust #241. This corrects the C# endpoint in #225 without changing the protocol or clients.",
+          "ref": "https://github.com/link-foundation/link-cli/pull/243"
         }
       ]
     },
@@ -1166,7 +1210,7 @@
           "csharp/Foundation.Data.Doublets.Cli.Tests/Cli*.cs",
           "csharp/Foundation.Data.Doublets.Cli.Tests/Diagnostic*.cs"
         ],
-        "fingerprint": "3fd887099a8767c5"
+        "fingerprint": "3c5ba725cca11ca1"
       },
       "rust": {
         "status": "implemented",
@@ -1212,6 +1256,13 @@
           },
           "reason": "C# import option parsing moved to the existing CLI I/O helper. The flags, defaults, parsing, and execution behavior are identical.",
           "ref": "https://github.com/link-foundation/link-cli/pull/208"
+        },
+        {
+          "fingerprints": {
+            "csharp": "3c5ba725cca11ca1"
+          },
+          "reason": "The C# server selects the same durable undo image as its command batches. Rust #241 already groups requests and JavaScript does not use this mapped store.",
+          "ref": "https://github.com/link-foundation/link-cli/pull/243"
         }
       ]
     },

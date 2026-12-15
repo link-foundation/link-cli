@@ -16,6 +16,10 @@ namespace Foundation.Data.Doublets.Cli
     public interface INamedTypesLinks<TLinkAddress> : ILinks<TLinkAddress>, INamedTypes<TLinkAddress>
         where TLinkAddress : IUnsignedNumber<TLinkAddress>
     {
+        /// <summary>Open a wire request on the outermost transaction owner, if present.</summary>
+        internal virtual ITransaction<TLinkAddress>? BeginRequestTransaction()
+            => (this as ITransactionsLinks<TLinkAddress>)?.BeginTransaction();
+
         /// <summary>Whether assigning a name removes its previous owner.</summary>
         bool ReassignsNames => true;
 

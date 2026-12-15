@@ -39,6 +39,8 @@ public class PersistentTransformationDecorator : LinksDecoratorBase<uint>, IName
     private bool _applyingTriggers;
     private bool _suppressTriggers;
 
+    ITransaction<uint>? INamedTypesLinks<uint>.BeginRequestTransaction() => _namedLinks.BeginRequestTransaction();
+
     public bool AutoCreateMissingReferences { get; set; }
 
     public PersistentTransformationDecorator(

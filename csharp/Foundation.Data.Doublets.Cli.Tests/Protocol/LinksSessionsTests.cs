@@ -97,12 +97,17 @@ public sealed class LinksSessionsTests
         });
     }
 
-    [Fact]
-    public void UndoesAFailedRequestAndReportsItsOwnError()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void UndoesAFailedRequestAndReportsItsOwnError(bool transactional)
     {
         PermissionsDecoratorTests.WithWorld(w =>
         {
-            using var alice = Serve(w).Open(w.V["alice"]);
+            using var log = new TemporaryStore();
+            using var transactions = transactional ? new TransactionsDecorator(w.Links, log.Links) : null;
+            var sessions = transactions is null ? Serve(w) : new LinksSessions(transactions, new LinksServerOptions { Permissions = w.Policy });
+            using var alice = sessions.Open(w.V["alice"]);
             var note = S(w.T["Note"]);
             var n = S(Next(w));
             alice.Request("(create: (0 0))");
