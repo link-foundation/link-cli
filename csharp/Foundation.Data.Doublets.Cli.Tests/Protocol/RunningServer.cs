@@ -26,7 +26,12 @@ internal sealed class RunningServer : IDisposable
     {
     }
 
-    private RunningServer(LinksServer server, bool tcp)
+    public RunningServer(INamedTypesLinks<uint> store)
+        : this(LinksServer.Bind("127.0.0.1", 0), true, store)
+    {
+    }
+
+    private RunningServer(LinksServer server, bool tcp, INamedTypesLinks<uint>? store = null)
     {
         _server = server;
         _tcp = tcp;
@@ -34,8 +39,8 @@ internal sealed class RunningServer : IDisposable
         {
             try
             {
-                using var links = new NamedTypesDecorator<uint>(_databaseFilename);
-                _server.Serve(links);
+                using var links = store is null ? new NamedTypesDecorator<uint>(_databaseFilename) : null;
+                _server.Serve(store ?? links!);
             }
             catch (Exception error)
             {

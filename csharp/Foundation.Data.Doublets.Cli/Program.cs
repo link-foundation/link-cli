@@ -511,8 +511,10 @@ rootCommand.SetAction(
         : null;
       var batchWrites = serveEndpoints.Length == 0 && grantToken is null && revokeToken is null
         && (inputPath is not null || binaryInputPath is not null || !string.IsNullOrWhiteSpace(queryOptionValue) || !string.IsNullOrWhiteSpace(queryArgumentValue));
+      var serverWrites = serveEndpoints.Length > 0 && !graphql.Enabled(parseResult) && !s3.Requested(parseResult);
+      var useWriteAheadImage = batchWrites || serverWrites || migrations is not null;
       using var transactionsLinks = transitionsStore is not null
-        ? new TransactionsDecorator(baseLinks, transitionsStore, batchWrites || migrations is not null ? RowUndoPolicy.WriteAheadImage : RowUndoPolicy.Observed, retentionPolicy, commitMode, trace)
+        ? new TransactionsDecorator(baseLinks, transitionsStore, useWriteAheadImage ? RowUndoPolicy.WriteAheadImage : RowUndoPolicy.Observed, retentionPolicy, commitMode, trace)
         : null;
       if (transactionsLinks is not null) decoratedLinks = transactionsLinks;
 
@@ -546,7 +548,7 @@ rootCommand.SetAction(
         : null;
       if (persistentTransformationsEnabled)
       {
-          var triggerLinks = (INamedTypesLinks<uint>?)separateTriggersStore ?? (batchWrites ? decoratedLinks : baseLinks);
+          var triggerLinks = (INamedTypesLinks<uint>?)separateTriggersStore ?? (batchWrites || serverWrites ? decoratedLinks : baseLinks);
           persistentLinks = new PersistentTransformationDecorator(decoratedLinks, triggerLinks, trace)
           {
               AutoCreateMissingReferences = autoCreateMissingReferences
@@ -790,6 +792,8 @@ rootCommand.SetAction(
           });
           using var stopSignals = new StopSignals(server.Shutdown);
           CliServe.PrintBanner(server.Endpoints);
+          // The durable undo image protects each request until its commit decision is flushed.
+          if (transitionsStore is not null) transitionsStore.SyncOnAppend = false;
           server.Serve(decoratedLinks);
           return 0;
       }

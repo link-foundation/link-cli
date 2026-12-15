@@ -68,9 +68,8 @@ public partial class TransactionsDecorator<TLinkAddress> where TLinkAddress : IU
                 return;
             }
             if (transaction.IsRolledBack) return;
-            // An image-backed transaction with no image never reached a write.
-            if (BatchCheckpoints && RowUndoPolicy == RowUndoPolicy.WriteAheadImage
-                && transaction.Image is null && transaction.Records.Count == 0)
+            // A read-only request has no undo work and needs no journal decision.
+            if (!transaction.IsRollbackOnly && transaction.Image is null && transaction.Records.Count == 0)
             {
                 transaction.MarkRolledBack();
                 if (_current == transaction) _current = null;

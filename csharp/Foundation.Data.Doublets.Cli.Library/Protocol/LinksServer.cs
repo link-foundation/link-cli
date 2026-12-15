@@ -605,7 +605,8 @@ public sealed partial class LinksServer : IDisposable
             {
                 return ErrorDocument("server is shutting down");
             }
-            var reply = ExecuteRequestCore(links, document, _options.AutoCreateMissingReferences, _options.Trace ? Trace : null);
+            var reply = ExecuteBatch(links, _ =>
+                ExecuteRequestCore(links, document, _options.AutoCreateMissingReferences, _options.Trace ? Trace : null));
             if (_options.Trace) Trace($"reply: {LinoFormat.FormatDocument(reply)}");
             return reply;
         }

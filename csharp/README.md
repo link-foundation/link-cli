@@ -190,6 +190,11 @@ clink --connect 127.0.0.1:7777 '() ((1 1))'                  # text protocol
 clink --connect 127.0.0.1:7777 --protocol binary --arity 1.. # binary protocol, list all links
 ```
 
+With `--serve --commit-mode sync`, each mutating LiNo request commits all its
+links and names together before the server replies. A query error rolls back
+the request. Read-only queries leave the journal unchanged. The same boundary
+applies to text and binary clients.
+
 With `--triplets`, the server reads every request as triplets instead, as
 described in [docs/TRIPLETS.md](../docs/TRIPLETS.md#protocol).
 

@@ -151,6 +151,8 @@ public partial class VersionControlDecorator : LinksDecoratorBase<uint>, IVersio
         lock (_lock) return _tags.TryGetValue(name, out sequence);
     }
 
+    ITransaction<uint> INamedTypesLinks<uint>.BeginRequestTransaction() => BeginTransaction();
+
     public virtual ITransaction<uint> BeginTransaction()
     {
         lock (_lock)

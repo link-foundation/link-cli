@@ -175,26 +175,47 @@ public sealed class LinksSession : IDisposable
             {
                 return Authenticate(token);
             }
-            if (View is null)
+            var store = _host.Undoable;
+            var observed = changed?.Count ?? 0;
+            var observedTriplets = tripletsChanged?.Count ?? 0;
+            var transactional = false;
+            HashSet<uint>? ownership = null;
+            IReadOnlyList<LinoLink> Run(bool native)
             {
-                return _host.Triplets is { } triplets
-                    ? TripletsOperation.ExecuteRequest(triplets, document, tripletsChanged)
-                    : LinksServer.ExecuteRequest(_host.Links, document, _host.Options.AutoCreateMissingReferences, changed);
+                transactional = native;
+                if (View is null)
+                {
+                    return _host.Triplets is { } triplets
+                        ? TripletsOperation.ExecuteRequest(triplets, document, tripletsChanged)
+                        : LinksServer.ExecuteRequest(_host.Links, document, _host.Options.AutoCreateMissingReferences, changed);
+                }
+                if (native) ownership = View.CaptureOwnership();
+                store!.Begin();
+                return View is TripletsPermissionsDecorator<uint> view
+                    ? TripletsRequest(view, document, tripletsChanged)
+                    : Request(View, document, () => LinksServer.ExecuteRequest(View, document, _host.Options.AutoCreateMissingReferences));
             }
-            var store = _host.Undoable!;
-            store.Begin();
-            var observed = tripletsChanged?.Count ?? 0;
+
             void Undone()
             {
-                tripletsChanged?.RemoveRange(observed, tripletsChanged.Count - observed);
-                Undo(store);
+                if (ownership is not null)
+                {
+                    // Native rollback owns the rows and names. Discard the permission
+                    // log without replaying inverse writes as new transactions.
+                    View!.RestoreOwnership(ownership);
+                    store!.Commit();
+                }
+                else if (store?.Recording == true) Undo(store);
+                // Plain stores can retain partial writes on failure.
+                if (store is null && !transactional) return;
+                changed?.RemoveRange(observed, changed.Count - observed);
+                tripletsChanged?.RemoveRange(observedTriplets, tripletsChanged.Count - observedTriplets);
             }
+
             IReadOnlyList<LinoLink> reply;
             try
             {
-                reply = View is TripletsPermissionsDecorator<uint> view
-                    ? TripletsRequest(view, document, tripletsChanged)
-                    : Request(View, document, () => LinksServer.ExecuteRequest(View, document, _host.Options.AutoCreateMissingReferences));
+                reply = LinksServer.ExecuteBatch(_host.Links, Run);
             }
             catch
             {
@@ -206,6 +227,7 @@ public sealed class LinksSession : IDisposable
                 Undone();
                 return reply;
             }
+            if (store is null) return reply;
             var deleted = store.Log.Changes
                 .Where(change => change.Before is not null && change.After is null)
                 .Select(change => change.Before!.Value.Index)
