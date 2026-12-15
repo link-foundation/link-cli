@@ -50,15 +50,20 @@ public sealed partial class LinksServer
         try
         {
             using var transaction = links.BeginRequestTransaction();
-            var reply = run(transaction is not null);
-            if (transaction is not null && ErrorMessage(reply) is null && transaction.Transitions.Count != 0)
-                transaction.Commit();
-            return reply;
+            if (transaction is not null)
+            {
+                var reply = run(true);
+                if (ErrorMessage(reply) is null && transaction.Transitions.Count != 0)
+                    transaction.Commit();
+                return reply;
+            }
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
             return ErrorDocument(error.Message);
         }
+        // Preserve the exception contract of stores without native transactions.
+        return run(false);
     }
 
     private static IReadOnlyList<LinoLink> ExecuteRequestCore<T>(INamedTypesLinks<T> links,

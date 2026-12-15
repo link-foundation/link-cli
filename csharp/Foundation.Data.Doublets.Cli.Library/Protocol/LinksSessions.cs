@@ -180,7 +180,7 @@ public sealed class LinksSession : IDisposable
             var observedTriplets = tripletsChanged?.Count ?? 0;
             var transactional = false;
             HashSet<uint>? ownership = null;
-            var reply = LinksServer.ExecuteBatch(_host.Links, native =>
+            IReadOnlyList<LinoLink> Run(bool native)
             {
                 transactional = native;
                 if (View is null)
@@ -194,8 +194,9 @@ public sealed class LinksSession : IDisposable
                 return View is TripletsPermissionsDecorator<uint> view
                     ? TripletsRequest(view, document, tripletsChanged)
                     : Request(View, document, () => LinksServer.ExecuteRequest(View, document, _host.Options.AutoCreateMissingReferences));
-            });
-            if (LinksServer.ErrorMessage(reply) is not null)
+            }
+
+            void Undone()
             {
                 if (ownership is not null)
                 {
@@ -205,13 +206,25 @@ public sealed class LinksSession : IDisposable
                     store!.Commit();
                 }
                 else if (store?.Recording == true) Undo(store);
-                else if (store is null && !transactional)
-                {
-                    // Plain stores can retain partial writes on failure.
-                    return reply;
-                }
+                // Plain stores can retain partial writes on failure.
+                if (store is null && !transactional) return;
                 changed?.RemoveRange(observed, changed.Count - observed);
                 tripletsChanged?.RemoveRange(observedTriplets, tripletsChanged.Count - observedTriplets);
+            }
+
+            IReadOnlyList<LinoLink> reply;
+            try
+            {
+                reply = LinksServer.ExecuteBatch(_host.Links, Run);
+            }
+            catch
+            {
+                Undone();
+                throw;
+            }
+            if (LinksServer.ErrorMessage(reply) is not null)
+            {
+                Undone();
                 return reply;
             }
             if (store is null) return reply;

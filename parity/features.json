@@ -921,7 +921,7 @@
           "csharp/Foundation.Data.Doublets.Cli.Tests/Protocol/*.cs",
           "csharp/Foundation.Data.Doublets.Cli.Tests/ProtocolEdgeTests.cs"
         ],
-        "fingerprint": "870e488f64e89592"
+        "fingerprint": "0a3a2b0517a4075d"
       },
       "rust": {
         "status": "implemented",
@@ -988,6 +988,13 @@
             "csharp": "870e488f64e89592"
           },
           "reason": "C# now batches wire mutations like Rust #241. This corrects the C# endpoint in #225 without changing the protocol or clients.",
+          "ref": "https://github.com/link-foundation/link-cli/pull/243"
+        },
+        {
+          "fingerprints": {
+            "csharp": "0a3a2b0517a4075d"
+          },
+          "reason": "C# now groups wire mutations like Rust #241 while preserving the original exception behavior of nontransactional C# views. No client or wire changes are needed.",
           "ref": "https://github.com/link-foundation/link-cli/pull/243"
         }
       ]
