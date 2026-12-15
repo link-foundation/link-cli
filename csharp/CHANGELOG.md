@@ -5,6 +5,10 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.6.2] - 2026-12-15
+
+Commit compound LiNo requests as one transaction before replying on transaction-enabled servers. Failed requests roll back links and names together.
+
 ## [5.6.1] - 2026-12-14
 
 Updated links-notation to 0.33.0 and System.CommandLine to 3.0.1.
