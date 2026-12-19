@@ -1320,7 +1320,7 @@
           "rust/tests/cli_*_tests.rs",
           "rust/tests/diagnostic_*.rs"
         ],
-        "fingerprint": "0d8ad9593ad59241"
+        "fingerprint": "080bd0f1d8ae9860"
       },
       "javascript": {
         "status": "implemented",
@@ -1341,7 +1341,7 @@
           "js/server/test/env-files.test.mjs",
           "js/server/test/differential/cli.test.mjs"
         ],
-        "fingerprint": "6c9b908bbcd8c74b"
+        "fingerprint": "2c52c85bf791b379"
       },
       "parityExceptions": [
         {
@@ -1371,6 +1371,14 @@
             "javascript": "6c9b908bbcd8c74b"
           },
           "reason": "Rust only moves help methods into cli/help.rs. JavaScript binds diagnostic output to process streams for Bun and Deno. C# already uses the process streams.",
+          "ref": "https://github.com/link-foundation/link-cli/pull/249"
+        },
+        {
+          "fingerprints": {
+            "rust": "080bd0f1d8ae9860",
+            "javascript": "2c52c85bf791b379"
+          },
+          "reason": "Disable the Rust-only lino-arguments startup constructor to preserve the embedding process environment. CLI file loading and precedence stay the same. JavaScript already loads these files explicitly and C# has no such constructor.",
           "ref": "https://github.com/link-foundation/link-cli/pull/249"
         }
       ]

@@ -174,6 +174,11 @@ The binary links notation codec itself (`LinksPacket`, `encode_document`,
 
 ## Use as a library
 
+Use `Cli::parse_from` to parse supplied arguments without loading files from
+the working directory. Like the CLI, `Cli::parse` loads `.lenv` and then
+`.env` without overwriting existing variables. Call it before starting
+threads because those changes affect the whole process.
+
 Share one staged engine and give each thread a session. Use
 `Engine::fork_and_merge` for one-shot independent edits.
 [Sharing and recovery](../docs/RESILIENCE.md)

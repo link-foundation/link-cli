@@ -228,6 +228,9 @@ impl Cli {
             || self.list_tags
     }
 
+    /// Load `.lenv` and `.env` and parse the process arguments at startup.
+    /// Call before starting threads, as loading files sets process variables.
+    /// Use [`Self::parse_from`] to parse arguments without changing the environment.
     pub fn parse() -> Result<CliCommand> {
         lino_arguments::init();
         Self::parse_from(env::args_os())

@@ -240,6 +240,24 @@ The [next registry check](https://github.com/link-foundation/link-cli/actions/ru
 found `taiki-e/install-action` v2.91.5, published after the local audit.
 The Rust, security and WASM workflows now pin its commit.
 
+The [next dependency failure](https://github.com/link-foundation/link-cli/actions/runs/50515528587/job/155869232194)
+reported `lino-arguments` 0.6.0. Its [new option](https://github.com/link-foundation/lino-arguments/pull/53)
+lets the Rust library opt out of loading the host's working-directory files
+before `main`. With 0.5.0 a child launched in a directory with a synthetic
+`.lenv` setting saw it before parsing any arguments. The
+[startup test](../../../rust/tests/cli_environment_tests.rs) now checks that
+the host environment stays intact through `Cli::parse_from` and that
+`Cli::parse` still loads both files before the CLI starts worker threads.
+Inherited values take precedence over `.lenv`, then `.env`.
+
+The lockfile review also exposed an audit gap. The `windows-sys` table
+spans a multiline feature array. Reading one line at a time skipped the
+direct requirement, and a lockfile refresh alone could not move it across
+incompatible version ranges. The audit now joins those lines. Both lockfiles
+use 0.101.0 for the direct dependency. Transitive users with older requirements
+keep their compatible versions. [Verification](../../../dev/log/issues/248/pulls/249/follow-up.txt)
+compares all five tracked Cargo manifests against a second parser.
+
 The exact-all-updates requirement
 remains **blocked** for WASM coverage. The latest published
 `wasm-bindgen-test` 0.3.80 pins `minicov =0.3.8`.

@@ -174,7 +174,7 @@ Key files:
 - `rust/src/main.rs`: native `clink` entry point.
 - `rust/src/cli_transaction.rs` parses commit and retention options and
   groups local imports and queries into a transaction.
-- `rust/src/cli.rs`: argument parser and help text.
+- `rust/src/cli.rs` parses arguments. `rust/src/cli/help.rs` contains the help text.
 - `rust/src/lib.rs`: the public surface of the `link_cli` crate.
 - `rust/src/error.rs`: `LinkError`.
 - `rust/src/link.rs`, `rust/src/lino_link.rs`, `rust/src/parser.rs`: the
@@ -256,11 +256,12 @@ Key files:
   `rust/tests/permissions_integration_tests.rs`.
 - `rust/src/undoable_links.rs`: `UndoableLinksDecorator` and `LinksUndoLog`.
 
-Main Rust dependencies:
+The [Rust manifest](../rust/Cargo.toml) lists the versions of these dependencies.
 
-- `doublets = "0.19.0"` for links storage foundations.
-- `links-notation = "0.30.0"` for LiNo parsing and binary links notation.
-- `lino-arguments = "0.5.0"` for argument initialization compatibility.
+- `doublets` for links storage foundations.
+- `links-notation` for LiNo parsing and binary links notation.
+- `lino-arguments` for loading `.lenv` and `.env` in `Cli::parse`. Disabling
+  its default features keeps the startup constructor out of the library.
 - `anyhow` and `thiserror` for error handling.
 
 The Rust CLI supports the same options as the C# one: query, storage,

@@ -206,3 +206,37 @@ Three concurrent writers, three distinct commits, all names visible to each port
 All three ports kept the tag and released their locks with failed trace output.
 npm --prefix js/server run test:coverage
 1997 passed. 100% measured lines, functions and branches.
+
+Dependency recheck on f33e3bb5
+https://github.com/link-foundation/link-cli/actions/runs/50515528587/job/155869232194
+Lines 24–25 of gh run view 50515528587 --log-failed report lino-arguments
+0.5.0 behind 0.6.0. Lines 48–49 report the dependent status failure.
+
+cargo test -j1 --locked --manifest-path rust/Cargo.toml --all-features --test cli_environment_tests --test cli_argument_contract_tests --test cli_arguments_tests --test dependency_basis_tests -- --test-threads=1
+Before the change the child failed at cli_environment_tests.rs:11.
+The synthetic value was Some("lenv") before main could parse arguments.
+With 0.6.0 and default features disabled the child passed, along with
+24 argument and dependency tests. Neither lockfile includes ctor.
+node --test js/server/test/env-files.test.mjs
+29 passed
+
+node --test .github/scripts/check-latest-dependencies.test.mjs
+Before the parser fix the multiline array test returned only "last".
+It missed both windows-sys and the entry with its version after the array.
+All 31 tests now pass. Compared names and version requirements from
+parseCargoManifest against Python tomllib for every dependency table
+including target, dev and build tables in the five tracked Cargo.toml
+files. All 37 versioned declarations matched.
+A small cargo check for x86_64-pc-windows-gnu compiled all 24 import
+groups and qualified Windows calls as imports with the project's features
+and windows-sys 0.101.0. The full Windows tests run in CI.
+
+CHECK_DEPENDENCIES_MODE=enforce node .github/scripts/check-latest-dependencies.mjs
+Checked 267 declared versions and the Cargo.lock and package-lock.json files.
+
+2 dependencies are held back by open issues:
+
+| File | Dependency | Used | Latest | Held back by |
+|---|---|---|---|---|
+| .github/workflows/wasm.yml | Rust | 1.98.1 | 1.100.1 | https://github.com/wasm-bindgen/wasm-bindgen/issues/5496 |
+| rust/wasm/Cargo.toml | minicov | =0.3.8 | 0.3.9 | https://github.com/wasm-bindgen/wasm-bindgen/issues/5496 |
