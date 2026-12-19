@@ -1357,7 +1357,7 @@
           "csharp/Foundation.Data.Doublets.Cli.Tests/StoreLockTests.cs",
           "csharp/Foundation.Data.Doublets.Cli.Tests/CliStoreLockTests.cs"
         ],
-        "fingerprint": "7137fcbf799e9b1e"
+        "fingerprint": "6bca1f2e8e90f755"
       },
       "rust": {
         "status": "implemented",
@@ -1398,6 +1398,13 @@
             "csharp": "7137fcbf799e9b1e"
           },
           "reason": "All three CLIs now lock the resolved paths. Rust and JavaScript reacquire in main.rs and main.js, while C# uses its separate CliStoreLocks helper.",
+          "ref": "https://github.com/link-foundation/link-cli/pull/249"
+        },
+        {
+          "fingerprints": {
+            "csharp": "6bca1f2e8e90f755"
+          },
+          "reason": "All ports recheck side stores after waiting. Only the C# acquisition helper uses a callback to upgrade a reader. Rust and JavaScript check directly in main.",
           "ref": "https://github.com/link-foundation/link-cli/pull/249"
         }
       ]

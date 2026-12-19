@@ -125,3 +125,16 @@ Passed!  - Failed:     0, Passed:    74, Skipped:     0, Total:    74, Duration:
 ℹ skipped 0
 ℹ all files                        | 100.00 |   100.00 |  100.00 |
 Three concurrent writers, three distinct commits, all names visible to each port.
+
+C# lock upgrade, run 50470714429 on 05d6d7b9, line numbers in individual job logs
+job-155732798212.log
+2194:2026-12-19T09:35:02.4952520Z [xUnit.net 00:00:32.87]     Foundation.Data.Doublets.Cli.Tests.CliMigrationsTests.ReaderUpgradesToAnExclusiveLockWhenMigrationsAppear [FAIL]
+2197:2026-12-19T09:35:02.4954753Z [xUnit.net 00:00:32.88]       Not found: "shared readers"
+job-155732798117.log
+5920:2026-12-19T09:35:57.4372776Z [xUnit.net 00:01:12.99]     Foundation.Data.Doublets.Cli.Tests.CliMigrationsTests.ReaderUpgradesToAnExclusiveLockWhenMigrationsAppear [FAIL]
+5923:2026-12-19T09:35:57.4390990Z [xUnit.net 00:01:12.99]       Not found: "shared readers"
+Local reproduction and verification with CliMigrationsTests and CliStoreLockTests
+  Failed Foundation.Data.Doublets.Cli.Tests.CliMigrationsTests.ReaderUpgradesToAnExclusiveLockWhenMigrationsAppear [37 ms]
+Not found: "shared readers"
+Failed!  - Failed:     1, Passed:     0, Skipped:     0, Total:     1, Duration: 47 ms - Foundation.Data.Doublets.Cli.Tests.dll (net10.0)
+Passed!  - Failed:     0, Passed:    21, Skipped:     0, Total:    21, Duration: 10 s - Foundation.Data.Doublets.Cli.Tests.dll (net10.0)

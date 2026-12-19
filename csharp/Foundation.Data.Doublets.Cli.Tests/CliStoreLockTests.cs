@@ -1,3 +1,5 @@
+using System.CommandLine;
+
 namespace Foundation.Data.Doublets.Cli.Tests;
 
 /// <summary>
@@ -14,6 +16,25 @@ public sealed class CliStoreLockTests : IDisposable
     public void Dispose() => Directory.Delete(_directory, recursive: true);
 
     private string Db => Path.Combine(_directory, "s.links");
+
+    [Fact]
+    public void UpgradeLocksSideStoresDiscoveredDuringTheWait()
+    {
+        var command = new RootCommand();
+        var locks = new CliStoreLocks();
+        locks.AddTo(command);
+        var parsed = command.Parse(["--lock-timeout", "0"]);
+        var side = Path.Combine(_directory, "a.links");
+        var refreshes = 0;
+        using var held = locks.Acquire(parsed, [Db], readOnly: true, trace: false, out var exitCode,
+            () => true, () => ++refreshes == 1 ? [Db] : [Db, side]);
+        Assert.Null(exitCode);
+        Assert.NotNull(held);
+        foreach (var path in new[] { Db, side })
+        {
+            Assert.Throws<StoreLockedException>(() => StoreLock.Acquire([path], LockMode.Shared, new StoreLockOptions { TimeoutMs = 0 }));
+        }
+    }
 
     [Theory]
     [InlineData(null)]

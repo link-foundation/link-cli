@@ -107,7 +107,9 @@ public sealed class CliStoreLocks
                 {
                     // Reacquire from scratch if the previous writer enabled
                     // migrations or triggers while we waited.
-                    var recovery = needsRecovery?.Invoke() == true;
+                    // Exclusive holders already permit recovery. Still refresh
+                    // the paths in case the upgrade itself had to wait.
+                    var recovery = (readOnly || options.Kind == StoreLockKind.None) && needsRecovery?.Invoke() == true;
                     if (recovery && options.Kind == StoreLockKind.None)
                     {
                         held.Dispose();
@@ -116,7 +118,7 @@ public sealed class CliStoreLocks
                         return null;
                     }
                     var expanded = refresh is null ? ordered : StoreLock.LockOrder(ordered.Concat(refresh()));
-                    if (expanded.Count == ordered.Count && (!recovery || !readOnly)) return held;
+                    if (expanded.Count == ordered.Count && !recovery) return held;
                     ordered = expanded;
                     readOnly = false;
                 }

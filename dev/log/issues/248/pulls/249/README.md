@@ -48,4 +48,5 @@ cargo test -j1 --manifest-path rust/Cargo.toml --all-features \
   --test transactions_journal_compaction_tests --test file_log_corruption_tests \
   --test diagnostic_output_tests --test cli_store_lock_tests -- --test-threads=1
 dotnet test csharp --filter 'FullyQualifiedName~CliStoreLockTests|FullyQualifiedName~TransactionsJournalCompactionTests|FullyQualifiedName~DiagnosticOutputTests' -m:1
+dotnet test csharp --filter 'FullyQualifiedName~CliStoreLockTests|FullyQualifiedName~CliMigrationsTests' -m:1
 ```
