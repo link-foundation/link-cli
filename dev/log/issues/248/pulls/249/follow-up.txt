@@ -94,3 +94,14 @@ node --test test/{error-report,link-reference-validator,main-protocol}.test.mjs
 After binding, all three passed. Repeating the branch and tag probe with
 both streams sent to /dev/full on Node, Bun and Deno returned status 0.
 Each immediate --list-tags --lock-timeout 0 returned the ready tag at 0.
+
+Windows journal fixture on fa820abe
+https://github.com/link-foundation/link-cli/actions/runs/50498552183/job/155821248327
+
+Failed-job log lines 2723–2724 and 2738–2739 show an extra carriage return
+after every entry. File.WriteAllLines chose CRLF while the test helper split
+on LF alone. Forcing both endings reproduced one failure and one pass on
+Linux. The production reader understands both formats. Test both explicitly
+and compare the bytes before and after the interrupted import cleanup.
+
+dotnet test csharp -m:1 --filter 'FullyQualifiedName~TransactionsJournalCompactionTests'

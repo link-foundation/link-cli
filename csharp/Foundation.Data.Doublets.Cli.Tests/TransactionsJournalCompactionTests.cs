@@ -412,21 +412,27 @@ public sealed class TransactionsJournalCompactionTests : IDisposable
         Assert.Equal(entries, Lines(explicitPath));
     }
 
-    [Fact]
-    public void ALegacyStoreLeftByACrashIsRemovedOnlyOnceFullyImported()
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    public void ALegacyStoreLeftByACrashIsRemovedOnlyOnceFullyImported(string ending)
     {
         var db = At("db.links");
         var legacy = TransitionsJournal.MakeLegacyTransitionsFilename(db);
         var target = TransitionsJournal.MakeTransitionsLogFilename(db);
         string[] entries = ["__transactions:sequence:1", "__transactions:applied:1", "__transactions:sequence:2"];
         LegacyJournal(legacy, entries[..2]);
-        File.WriteAllLines(target, entries[..1]);
+        File.WriteAllText(target, entries[0] + ending);
         Assert.False(TransitionsJournal.ImportLinksJournal(legacy, target, trace: true));
         Assert.True(File.Exists(legacy));
-        File.WriteAllLines(target, entries);
-        TransitionsJournal.Open(db, null).Dispose();
+        var complete = string.Join(ending, entries) + ending;
+        File.WriteAllText(target, complete);
+        using (var journal = TransitionsJournal.Open(db, null))
+        {
+            Assert.Equal(entries, journal.ReadLogEntries());
+        }
         Assert.False(File.Exists(legacy));
-        Assert.Equal(entries, Lines(target));
+        Assert.Equal(System.Text.Encoding.UTF8.GetBytes(complete), File.ReadAllBytes(target));
     }
 
     [Fact]
