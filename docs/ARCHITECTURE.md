@@ -40,6 +40,8 @@ Key files:
 
 - `csharp/Foundation.Data.Doublets.Cli/Program.cs`: command-line surface and
   command orchestration.
+- `csharp/Foundation.Data.Doublets.Cli/CliVersionControl.cs` handles checkout,
+  branch selection, tags and listing before the query pipeline.
 - `csharp/Foundation.Data.Doublets.Cli/CliPermissions.cs`: the parts of
   `clink` behind `--permissions`, `--subject` and the token options.
 
@@ -170,6 +172,8 @@ browser runtime.
 Key files:
 
 - `rust/src/main.rs`: native `clink` entry point.
+- `rust/src/cli_transaction.rs` parses commit and retention options and
+  groups local imports and queries into a transaction.
 - `rust/src/cli.rs`: argument parser and help text.
 - `rust/src/lib.rs`: the public surface of the `link_cli` crate.
 - `rust/src/error.rs`: `LinkError`.
@@ -358,11 +362,11 @@ the primary filename.
 |--------------|-------|---------|
 | `<name>.links` | C#, Rust and JavaScript | Primary numeric links database: a binary `UnitedMemoryLinks<uint>` store (C#) or text rows (Rust and JavaScript); every `clink` opens both, see [DATABASE-FILES.md](DATABASE-FILES.md). |
 | `<name>.names.links` | C#, Rust and JavaScript | Mapping between string names and numeric link references, in the same format as its data file. |
-| `<name>.triggers.links` | C# | Persistent trigger definitions when triggers are not embedded. |
-| `<name>.transitions.log` | C#, Rust and JS | Optional append-only transitions journal (created when `--transactions` is requested; retention bounds it). |
-| `<name>.transitions.links` | C#, Rust and JS | Links-backed transitions journal of older versions; imported into `<name>.transitions.log` on first open and then removed. |
-| `<name>.versioncontrol.links` | C# and Rust | Optional version-control branches/tags store (created when `--vc` is requested). |
-| `<name>.links.lock` | C#, Rust and JavaScript | Advisory lock sidecar. Every `clink` run locks it under `--lock flock` (the default), and library callers may lock it too. |
+| `<name>.triggers.links` | C#, Rust and JavaScript | Persistent trigger definitions when triggers are not embedded. |
+| `<name>.transitions.log` | C#, Rust and JavaScript | Optional append-only transitions journal (created when `--transactions` is requested; retention bounds it). |
+| `<name>.transitions.links` | C#, Rust and JavaScript | Legacy journal. Import validates entries before publishing a text journal and removing the legacy files. |
+| `<name>.versioncontrol.links` | C#, Rust and JavaScript | Optional version-control branches/tags store (created when `--vc` is requested). |
+| `<name>.links.lock` | C#, Rust and JavaScript | Advisory lock sidecar. Local `clink` runs lock it under `--lock flock`, and library callers may lock it too. |
 | `<name>.links.lock.owner` | C#, Rust and JavaScript | Owner record of the exclusive `flock` holder, while one is held. |
 | `<name>.links.lock.d/` | C#, Rust and JavaScript | The `--lock pid` lock directory with its `owner` record, while one is held. |
 | `<name>.links.<pid>.<random>.saving` | Rust and JavaScript | The temporary file a save writes before renaming it onto the database. |
@@ -372,7 +376,7 @@ default triggers file is `network.triggers.links`.
 
 ## Query Pipeline
 
-The high-level pipeline is the same across C# and Rust:
+Rust, C# and JavaScript share the same high-level pipeline.
 
 1. Parse the LiNo input into local link-pattern structures.
 2. Split the top-level expression into restriction and substitution sides.
@@ -515,35 +519,34 @@ share modes on Windows.
 
 ### Store Locking
 
-The `clink` command line takes these locks for every run (issue #194), so
-concurrent invocations on one store never lose a write. A run computes the
-stores it opens (the database and each side store: transitions log,
-version-control store, triggers store, token and permission stores), sorts
-them by path so that every process locks them in the same order, and locks
-them before opening any. It holds the locks until the stores are saved and
-closed: exclusively when it writes, shared when it only reads. A run on a
-database that does not exist yet locks exclusively even when it only reads,
-since opening the store creates its files (C# initializes them in place, and
-readers doing that at once crashed each other). For a plain export from an
+Local CLI owners coordinate by default (issues #194 and #248). Use the
+[same lock family and paths](RESILIENCE.md) for all cooperating writers.
+Each run sorts the database, journal, version, trigger, token and permission
+stores it needs by path. A conventional journal also reserves the legacy
+journal path. After waiting, the CLI checks for newly enabled stores. If the
+set grows, it releases the locks and acquires the expanded set in order.
+It holds these locks through save and close. Writers, recovery and first
+opens that may initialize files take exclusive locks, including a reader
+opening an incomplete token store. For a plain export from an
 existing data and names store, Rust and JavaScript skip the save and C# opens
 private copy-on-write mappings. Exports can therefore share an existing
 `flock` sidecar on a read-only mount while writing to a separate directory.
 
-- **`flock`** (default) locks `<store>.lock` with `FileLock` /
+- **`flock`** (default where supported) locks `<store>.lock` with `FileLock` /
   `LinksFileLock` (`LockFileEx` on Windows). Shared holders open an existing
   sidecar with read access. The exclusive holder writes its owner record to
   `<store>.lock.owner` (staged under a unique name and
   renamed into place) and removes it on release; on Windows the lock keeps
   other processes from reading `<store>.lock` itself. A shared acquirer
   removes a record left by a crashed writer.
-- **`pid`** builds a directory under a unique name with its `owner` record
-  inside and renames it to `<store>.lock.d`. A rename onto an existing
+- **`pid`** (default on Node.js without FFI) builds a directory under a
+  unique name with its `owner` record inside and renames it to `<store>.lock.d`. A rename onto an existing
   directory fails, so exactly one process publishes the lock, and a published
   lock always has its record. A waiter breaks the lock when the record names
   a process on this host and in this PID namespace that is gone, or whose PID
   now has another start time: it renames the directory to a tombstone, checks
   the token it read, and removes it.
-- **`none`** takes nothing.
+- **`none`** leaves serialization to the caller. Migrations require a lock.
 
 The owner record is the same in all three implementations: `key=value` lines
 `pid`, `host`, `pid_namespace`, `start_time`, `acquired_at_ms`, `token` and
@@ -559,9 +562,8 @@ written in place. See [case-studies/issue-194](case-studies/issue-194/README.md)
 
 ## Optional Version-Control Layer
 
-The `VersionControlDecorator` (C#) and `version_control::VersionControlDecorator`
-(Rust) sit *above* the transactions decorator and add three operations
-over the recorded transitions log:
+The version-control decorator in C#, Rust and JavaScript sits *above*
+the transactions decorator. It operates on the recorded transitions log.
 
 - **Branching** — `Branch(name, forkSeq?)` creates a new branch that
   points at an existing sequence number; `SwitchBranch(name)` rewinds or

@@ -354,7 +354,7 @@ pub(super) fn compaction_path(path: &Path) -> PathBuf {
 
 /// Makes a created or renamed directory entry durable (no-op off Unix,
 /// where directories cannot be opened for syncing).
-fn sync_parent_directory(path: &Path) -> Result<(), LinkError> {
+pub(super) fn sync_parent_directory(path: &Path) -> Result<(), LinkError> {
     #[cfg(unix)]
     File::open(
         path.parent()

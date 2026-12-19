@@ -13,15 +13,6 @@ import { errorChain, errorText, ioErrorText, isSystemError } from './error-repor
 import { LinkError, StorageError } from './errors.js';
 import { NULL_LINK } from './link.js';
 
-/** A broken diagnostic sink must not interrupt storage or change its result. */
-export function writeDiagnostic(stderr, text) {
-  try {
-    stderr.write(text);
-  } catch {
-    // The operation may already be durable.
-  }
-}
-
 /** `storage_error`: an `anyhow` error as `LinkError::StorageError("{error:#}")`. */
 export const storageError = (error) =>
   new StorageError(errorChain(error).map(errorText).join(': '));

@@ -34,8 +34,12 @@ transaction decision. Separate requests can interleave.
   of filenames for it, including names, locks, temporary files and journals.
   Keep data and names separate from the journal. Avoid file symlinks,
   hard-link aliases, different mount paths and renaming an open store.
-- Conventional and explicit journals, version metadata and trigger stores
-  participate in the same lock order. `--lock-status` accepts the same flags
+- Conventional and explicit journals, version metadata, trigger stores and
+  separate token and permission stores participate in the same lock order.
+  A read that may initialize token files needs exclusive access. With a
+  conventional journal the CLI reserves both `work.transitions.log` and
+  the old `work.transitions.links` path before checking for an import.
+  `--lock-status` accepts the same flags
   as a write and prints each holder. On contention inspect the owner first.
   Leave live locks alone. Once the wait expires, a lock acquisition failure
   is safe to retry. Check the journal before retrying an ambiguous write.
@@ -62,7 +66,8 @@ transaction decision. Separate requests can interleave.
    working copy. This command can repair files. Diagnostics go to stderr.
 2. An incomplete final line or a sequence of trailing zero-damaged records
    is removed and synced on open. Trace reports the path and byte count.
-   Diagnostic output failure cannot undo the repair.
+   The lock, repair and version operations tolerate a broken trace stream.
+   Check requested output separately before relying on an export.
    Recovery uses recorded decisions to replay committed work or undo
    unfinished changes. A second healthy open should report no tail repair.
 3. An interior NUL, invalid UTF-8 or contradicting decisions require
@@ -70,7 +75,13 @@ transaction decision. Separate requests can interleave.
    path and compare exports. Never drop a damaged line to force a successful
    open. The CLI transition stream lacks the staged engine's revision
    checksums. No tail scanner can identify every possible complete bad write.
-4. For a **staged engine journal** follow [check, recover and repair](ENGINE-RECOVERY.md).
+4. If legacy import fails, check that `work.transitions.links` and
+   `work.transitions.names.links` came from the same backup. An explicit
+   `--transactions-file` must point to a dedicated journal. Conversion
+   replaces a recognized legacy journal in place. If both old and new
+   journals survive a crash, automatic cleanup requires every old entry to
+   be present in the new file. Preserve both if they disagree.
+5. For a **staged engine journal** follow [check, recover and repair](ENGINE-RECOVERY.md).
    Inspect the valid prefix of each copy. An ahead replica can restore a
    missing suffix. Conflicting histories require reconciliation. Keep the
    damaged backup and verify the recovered revision before resuming.

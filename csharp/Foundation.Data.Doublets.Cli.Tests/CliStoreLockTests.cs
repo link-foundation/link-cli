@@ -138,6 +138,24 @@ public sealed class CliStoreLockTests : IDisposable
     }
 
     [Fact]
+    public async Task ReadersRequireExclusiveAccessToInitializeATokenStore()
+    {
+        var tokens = Path.Combine(_directory, "tokens.links");
+        Clink.AssertSucceeded(await Clink.RunAsync("--db", Db, "() ((1 1))"));
+        string[] args = ["--db", Db, "--lock-timeout", "0", "--tokens", tokens, "--after"];
+        using (StoreLock.Acquire([tokens], LockMode.Shared, new StoreLockOptions { TimeoutMs = 0 }))
+        {
+            var first = await Clink.RunAsync(args);
+            Assert.Equal(1, first.ExitCode);
+            Assert.Contains("shared readers", first.Stderr, StringComparison.Ordinal);
+        }
+        Clink.AssertSucceeded(await Clink.RunAsync(args));
+        Clink.AssertSucceeded(await Clink.RunAsync("--db", tokens, "() ((1 1))"));
+        using var reader = StoreLock.Acquire([tokens], LockMode.Shared, new StoreLockOptions { TimeoutMs = 0 });
+        Clink.AssertSucceeded(await Clink.RunAsync(args));
+    }
+
+    [Fact]
     public async Task LockStatusReportsEveryStoreWithoutCreatingAny()
     {
         var log = Path.Combine(_directory, "log.links");
@@ -171,6 +189,7 @@ public sealed class CliStoreLockTests : IDisposable
 
     [Theory]
     [InlineData("--transactions", "s.transitions.log")]
+    [InlineData("--transactions", "s.transitions.links")]
     [InlineData("--vc", "s.versioncontrol.links")]
     [InlineData("--triggers", "s.triggers.links")]
     public async Task LocksConventionalSideStoresBeforeOpeningTheDatabase(string flag, string file)

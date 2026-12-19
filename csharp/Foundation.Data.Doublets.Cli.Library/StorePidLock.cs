@@ -121,7 +121,7 @@ public sealed class StorePidLock : IDisposable
             holder = ReadOwner(directory);
             var reason = StaleReason(directory, holder);
             if (reason is null) return null;
-            if (trace) Console.Error.WriteLine($"[TRACE] Breaking stale lock {directory}: {reason}");
+            if (trace) DiagnosticOutput.WriteErrorLine($"[TRACE] Breaking stale lock {directory}: {reason}");
             BreakStale(directory, holder, trace);
         }
         if (lastError is not null) throw new IOException($"Cannot create the lock {directory}: {lastError.Message}", lastError);
@@ -192,7 +192,7 @@ public sealed class StorePidLock : IDisposable
                 const int accessDenied = unchecked((int)0x80070005);
                 const int sharingViolation = unchecked((int)0x80070020);
                 const int lockViolation = unchecked((int)0x80070021);
-                if (trace) Console.Error.WriteLine($"[TRACE] PID-lock cleanup: 0x{error.HResult:X8} {error.Message}");
+                if (trace) DiagnosticOutput.WriteErrorLine($"[TRACE] PID-lock cleanup: 0x{error.HResult:X8} {error.Message}");
                 if (!retry || !OperatingSystem.IsWindows() || delay > 40 ||
                     error.HResult is not (accessDenied or sharingViolation or lockViolation))
                     return false;

@@ -51,5 +51,8 @@ CLINK_CSHARP="dotnet csharp/Foundation.Data.Doublets.Cli/bin/Release/net10.0/cli
 This starts one writer per implementation on a shared temporary database.
 Every writer uses synchronous transactions and the default OS lock. Every
 implementation must then recover all three names. The journal must contain
-exactly three distinct decisions. The `binary-compat` job runs this check
-after the sequential matrix. See [sharing and recovery](../../docs/RESILIENCE.md).
+exactly three distinct decisions. On Linux the example also redirects both
+trace streams to `/dev/full` during branch creation. Each CLI must still
+save the tag and release its locks for an immediate read. The `binary-compat`
+job runs these checks after the sequential matrix.
+See [sharing and recovery](../../docs/RESILIENCE.md).

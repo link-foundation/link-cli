@@ -279,6 +279,49 @@ fn custom_journal_cleanup_cannot_remove_the_database_or_its_names() {
 }
 
 #[test]
+fn legacy_import_preserves_unrelated_and_malformed_stores() {
+    for entries in [
+        &["project"][..],
+        &["__transactions:unknown"],
+        &["__transactions:sequence:0"],
+        &["__transactions:sequence:1", "bad\nline"],
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("db.links");
+        let path = make_legacy_transitions_filename(&db);
+        let names = dir.path().join("db.transitions.names.links");
+        legacy_journal(&path, entries);
+        let before = (fs::read(&path).unwrap(), fs::read(&names).unwrap());
+        for explicit in [Some(path.as_path()), None] {
+            assert!(open_transitions_journal(&db, explicit, false).is_err());
+            assert_eq!(
+                (fs::read(&path).unwrap(), fs::read(&names).unwrap()),
+                before
+            );
+            assert!(!make_transitions_log_filename(&db).exists());
+        }
+    }
+}
+
+#[test]
+fn missing_legacy_names_cannot_make_an_import_look_complete() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("db.links");
+    let path = make_legacy_transitions_filename(&db);
+    let target = make_transitions_log_filename(&db);
+    fs::write(&path, "(1 1 1)\n").unwrap();
+    fs::write(&target, "__transactions:sequence:1\n").unwrap();
+    assert!(open_transitions_journal(&db, None, false).is_err());
+    assert_eq!(fs::read(&path).unwrap(), b"(1 1 1)\n");
+    let names = dir.path().join("db.transitions.names.links");
+    assert!(!names.exists());
+    fs::write(&names, "").unwrap();
+    assert!(open_transitions_journal(&db, None, false).is_err());
+    assert_eq!(fs::read(&path).unwrap(), b"(1 1 1)\n");
+    assert_eq!(fs::read(&target).unwrap(), b"__transactions:sequence:1\n");
+}
+
+#[test]
 fn an_explicit_links_backed_journal_is_converted_in_place() {
     let dir = tempfile::tempdir().unwrap();
     let db = dir.path().join("db.links");
@@ -299,14 +342,19 @@ fn a_legacy_store_left_by_a_crash_is_removed_only_once_fully_imported() {
     let db = dir.path().join("db.links");
     let legacy = make_legacy_transitions_filename(&db);
     let target = make_transitions_log_filename(&db);
-    legacy_journal(&legacy, &["a", "b"]);
-    fs::write(&target, "a\n").unwrap();
+    let entries = [
+        "__transactions:sequence:1",
+        "__transactions:applied:1",
+        "__transactions:sequence:2",
+    ];
+    legacy_journal(&legacy, &entries[..2]);
+    fs::write(&target, format!("{}\n", entries[0])).unwrap();
     assert!(!import_links_journal(&legacy, &target, true).unwrap());
     assert!(legacy.exists());
-    fs::write(&target, "a\nb\nc\n").unwrap();
+    fs::write(&target, format!("{}\n", entries.join("\n"))).unwrap();
     drop(open_transitions_journal(&db, None, false).unwrap());
     assert!(!legacy.exists());
-    assert_eq!(lines(&target), ["a", "b", "c"]);
+    assert_eq!(lines(&target), entries);
 }
 
 #[test]

@@ -1,8 +1,28 @@
 //! One transaction for the local CLI write pipeline.
 
-use anyhow::Result;
+use anyhow::{anyhow, bail, Result};
 use link_cli::cli::Cli;
-use link_cli::{FileTransactionsDecorator, FileVersionControlDecorator, LockMode, NamedTypeLinks};
+use link_cli::{
+    CommitMode, FileTransactionsDecorator, FileVersionControlDecorator, LockMode,
+    LogRetentionPolicy, NamedTypeLinks,
+};
+
+pub(super) fn parse_commit_mode(raw: Option<&str>) -> Result<CommitMode> {
+    match raw.map(|s| s.trim()).filter(|s| !s.is_empty()) {
+        None => Ok(CommitMode::Sync),
+        Some(value) if value.eq_ignore_ascii_case("sync") => Ok(CommitMode::Sync),
+        Some(value) if value.eq_ignore_ascii_case("async") => Ok(CommitMode::Async),
+        Some(other) => bail!("Invalid --commit-mode value '{other}'. Use 'sync' or 'async'."),
+    }
+}
+
+pub(super) fn parse_retention(raw: Option<&str>) -> Result<LogRetentionPolicy> {
+    match raw.map(|s| s.trim()).filter(|s| !s.is_empty()) {
+        None => Ok(LogRetentionPolicy::Infinite),
+        Some(value) => LogRetentionPolicy::parse(value)
+            .map_err(|e| anyhow!("Invalid --retention value '{value}': {e}")),
+    }
+}
 
 pub(super) fn finish<S: CliTransaction>(cli: &Cli, storage: &mut S) -> Result<()> {
     let query = cli.query.as_deref().or(cli.query_arg.as_deref());

@@ -19,7 +19,19 @@ public partial class TransactionsDecorator<TLinkAddress> where TLinkAddress : IU
 
     // Build temporary indexes before touching live history, rows or markers.
     // Compare parsed values so idempotent retries keep legacy lexical forms.
-    private RecoveryJournal ReadRecoveryJournal()
+    private RecoveryJournal ReadRecoveryJournal() => ParseJournal(_logStore.ReadLogEntries());
+
+    internal static void ValidateImport(IReadOnlyList<string> entries)
+    {
+        var journal = ParseJournal(entries);
+        // Replay ignores unknown names. Require evidence of an actual journal
+        // before conversion or cleanup can remove a links store.
+        if (!entries[0].StartsWith("__transactions:", StringComparison.Ordinal)
+            || (journal.Sequence == 0 && journal.LastDecision is null && journal.Images.Count == 0))
+            throw new InvalidDataException("unrecognized legacy journal");
+    }
+
+    private static RecoveryJournal ParseJournal(IReadOnlyList<string> entries)
     {
         var transitions = new Dictionary<long, JournalRecord<TLinkAddress>>();
         var committed = new HashSet<Guid>();
@@ -29,7 +41,6 @@ public partial class TransactionsDecorator<TLinkAddress> where TLinkAddress : IU
         Dictionary<Guid, TransactionUndoImage<TLinkAddress>>? imageOwners = null;
         long sequence = 0, appliedSequence = 0;
         string? lastDecision = null;
-        var entries = _logStore.ReadLogEntries();
         foreach (var name in entries)
         {
             if (string.IsNullOrEmpty(name)) continue;

@@ -402,6 +402,44 @@ describe('journal file', () => {
     assert.equal(linesOf(makeTransitionsLogFilename(db)).length, 2);
   });
 
+  it('never replaces an unrelated or invalid legacy store during recovery', () => {
+    for (const entries of [
+      ['project'],
+      ['__transactions:unknown'],
+      ['__transactions:sequence:0'],
+      ['__transactions:sequence:1', 'bad\nline'],
+    ]) {
+      const dir = scratchDirectory();
+      const db = join(dir, 'db.links');
+      const path = makeLegacyTransitionsFilename(db);
+      const names = join(dir, 'db.transitions.names.links');
+      legacyJournal(path, entries);
+      const original = [readFileSync(path), readFileSync(names)];
+      for (const explicit of [path, null]) {
+        assert.throws(() => openTransitionsJournal(db, explicit).close(), InvalidFormatError);
+        assert.deepEqual([readFileSync(path), readFileSync(names)], original);
+        assert.equal(existsSync(makeTransitionsLogFilename(db)), false);
+      }
+    }
+  });
+
+  it('does not convert an unnamed store or remove it beside an existing journal', () => {
+    const dir = scratchDirectory();
+    const db = join(dir, 'db.links');
+    const path = makeLegacyTransitionsFilename(db);
+    const target = makeTransitionsLogFilename(db);
+    writeFileSync(path, '(1 1 1)\n');
+    writeFileSync(target, '__transactions:sequence:1\n');
+    assert.throws(() => openTransitionsJournal(db, null).close(), InvalidFormatError);
+    assert.equal(readFileSync(path, 'utf8'), '(1 1 1)\n');
+    const names = join(dir, 'db.transitions.names.links');
+    assert.equal(existsSync(names), false);
+    writeFileSync(names, '');
+    assert.throws(() => openTransitionsJournal(db, null).close(), InvalidFormatError);
+    assert.equal(readFileSync(path, 'utf8'), '(1 1 1)\n');
+    assert.equal(readFileSync(target, 'utf8'), '__transactions:sequence:1\n');
+  });
+
   it('converts an explicit links-backed journal in place', () => {
     const directory = scratchDirectory();
     const explicit = join(directory, 'custom.links');
@@ -420,17 +458,22 @@ describe('journal file', () => {
     const db = join(directory, 'db.links');
     const legacy = makeLegacyTransitionsFilename(db);
     const target = makeTransitionsLogFilename(db);
-    legacyJournal(legacy, ['a', 'b']);
-    writeFileSync(target, 'a\n');
+    const entries = [
+      '__transactions:sequence:1',
+      '__transactions:applied:1',
+      '__transactions:sequence:2',
+    ];
+    legacyJournal(legacy, entries.slice(0, 2));
+    writeFileSync(target, entries[0] + '\n');
     const stderr = capture();
     assert.equal(importLinksJournal(legacy, target, { trace: true, stderr }), false);
     assert.match(stderr.text, /Kept legacy journal .*: .* already exists\./);
     assert.equal(importLinksJournal(legacy, target), false);
     assert.equal(existsSync(legacy), true);
-    writeFileSync(target, 'a\nb\nc\n');
+    writeFileSync(target, entries.join('\n') + '\n');
     openTransitionsJournal(db, null).close();
     assert.equal(existsSync(legacy), false);
-    assert.deepEqual(linesOf(target), ['a', 'b', 'c']);
+    assert.deepEqual(linesOf(target), entries);
   });
 
   it('reports a journal it cannot read', { skip: NO_POSIX_PERMISSIONS }, () => {

@@ -200,7 +200,7 @@ public sealed class FileTransitionLog : ITransitionLogStore, IDisposable
     /// Makes a created or renamed directory entry durable (a no-op on
     /// Windows, where directories cannot be opened for syncing).
     /// </summary>
-    private static void SyncParentDirectory(string path)
+    internal static void SyncParentDirectory(string path)
     {
         if (OperatingSystem.IsWindows()) return;
         var parent = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(path));

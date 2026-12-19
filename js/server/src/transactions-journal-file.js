@@ -13,6 +13,7 @@
 // files are removed, so a crash leaves either the legacy store or a complete
 // journal. An explicit `--transactions-file` that still holds a links store
 // is converted in place the same way.
+import { writeDiagnosticLine } from './error-report.js';
 import { closeSync, existsSync, fsyncSync, readSync, renameSync, writeFileSync } from 'node:fs';
 
 import { InvalidFormatError } from './errors.js';
@@ -20,7 +21,8 @@ import { lockOrder } from './store-lock.js';
 import { makeNamesDatabaseFilename, NamedTypesDecorator } from './named-types.js';
 import { openFileSync } from './open-file.js';
 import { compactionPath, FileTransitionLog, removeFile } from './transactions-log.js';
-import { io, NamedTransitionLog, writeDiagnostic } from './transactions-storage.js';
+import { parseJournal } from './transactions-recovery.js';
+import { io, NamedTransitionLog, syncParentDirectory } from './transactions-storage.js';
 import { makeLegacyTransitionsFilename, makeTransitionsLogFilename } from './transactions-types.js';
 
 /** Every journal entry starts with this, so a journal file does too. */
@@ -61,8 +63,23 @@ export function importLinksJournal(
   { trace = false, stderr = process.stderr } = {},
 ) {
   const names = makeNamesDatabaseFilename(legacy);
+  // Opening a missing names store would create it and make every entry
+  // appear to be present in any target, even an empty one.
+  if (!existsSync(names)) throw new InvalidFormatError('missing legacy journal names store');
   const store = NamedTypesDecorator.open(legacy, { namesDatabasePath: names });
   const entries = new NamedTransitionLog(store.withIndexedLookups()).readLogEntries();
+  if (entries.length === 0 || entries.some((entry) => !entry || /[\n\r\0]/.test(entry))) {
+    throw new InvalidFormatError('invalid legacy journal entries');
+  }
+  // Replay ignores unknown names. Require evidence of an actual journal
+  // before conversion or cleanup can remove a links store.
+  const { sequence, lastDecision, images } = parseJournal(entries);
+  if (
+    !entries[0].startsWith('__transactions:') ||
+    (sequence === 0n && lastDecision === null && images.length === 0)
+  ) {
+    throw new InvalidFormatError('unrecognized legacy journal');
+  }
   const inPlace = legacy === target;
   if (!inPlace && existsSync(target)) {
     const existing = FileTransitionLog.open(target);
@@ -76,9 +93,9 @@ export function importLinksJournal(
       removeIfExists(legacy);
       removeIfExists(names);
     } else if (trace) {
-      writeDiagnostic(
+      writeDiagnosticLine(
         stderr,
-        `[Transactions] Kept legacy journal ${legacy}: ${target} already exists.\n`,
+        `[Transactions] Kept legacy journal ${legacy}: ${target} already exists.`,
       );
     }
     return false;
@@ -94,13 +111,14 @@ export function importLinksJournal(
     }
     renameSync(temporary, target);
   });
+  syncParentDirectory(target);
   if (!inPlace) removeIfExists(legacy);
   removeIfExists(names);
   FileTransitionLog.open(target).close(); // syncs the directory entries
   if (trace) {
-    writeDiagnostic(
+    writeDiagnosticLine(
       stderr,
-      `[Transactions] Imported ${entries.length} entries from legacy journal ${legacy} into ${target}.\n`,
+      `[Transactions] Imported ${entries.length} entries from legacy journal ${legacy} into ${target}.`,
     );
   }
   return true;
@@ -137,9 +155,9 @@ export function openTransitionsJournal(database, explicit, options = {}) {
   const journal = FileTransitionLog.open(path);
   const { trace = false, stderr = process.stderr } = options;
   if (trace && journal.repairedBytes !== 0) {
-    writeDiagnostic(
+    writeDiagnosticLine(
       stderr,
-      `[Transactions] Repaired ${path}: discarded ${journal.repairedBytes} torn bytes.\n`,
+      `[Transactions] Repaired ${path}: discarded ${journal.repairedBytes} torn bytes.`,
     );
   }
   return journal;

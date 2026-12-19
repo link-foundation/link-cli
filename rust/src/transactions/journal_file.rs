@@ -127,12 +127,39 @@ pub fn is_links_journal(path: &Path) -> Result<bool, LinkError> {
 /// store is removed only if each of its entries is already in `target`.
 pub fn import_links_journal(legacy: &Path, target: &Path, trace: bool) -> Result<bool, LinkError> {
     let names = NamedTypesDecorator::make_names_database_filename(legacy);
+    // Never initialize a missing sidecar and mistake an empty entry list
+    // for proof that an existing target contains the entire journal.
+    if !names.try_exists()? {
+        return Err(LinkError::InvalidFormat(
+            "missing legacy journal names store".into(),
+        ));
+    }
     let entries = {
         let mut store = NamedTypesDecorator::with_names_database_path(legacy, &names, false)
             .map_err(|error| LinkError::StorageError(format!("{error:#}")))?
             .with_indexed_lookups();
         store.read_log_entries()?
     };
+    if entries.is_empty()
+        || entries
+            .iter()
+            .any(|entry| entry.is_empty() || entry.contains(['\n', '\r', '\0']))
+    {
+        return Err(LinkError::InvalidFormat(
+            "invalid legacy journal entries".into(),
+        ));
+    }
+    // Replay ignores unknown names. Require evidence of an actual journal
+    // before conversion or cleanup can remove a links store.
+    let journal = super::journal_validation::RecoveryJournal::<u32>::parse(entries.iter())?;
+    if !entries[0].as_bytes().starts_with(ENTRY_PREFIX)
+        || (journal.sequence == 0 && journal.last_decision.is_none() && journal.images.is_empty())
+    {
+        return Err(LinkError::InvalidFormat(
+            "unrecognized legacy journal".into(),
+        ));
+    }
+    drop(journal);
     let in_place = legacy == target;
     if !in_place && target.exists() {
         let mut existing = FileTransitionLog::open(target)?;
@@ -162,6 +189,7 @@ pub fn import_links_journal(legacy: &Path, target: &Path, trace: bool) -> Result
         file.sync_all()?;
     }
     std::fs::rename(&temporary, target)?;
+    super::log::sync_parent_directory(target)?;
     if !in_place {
         remove_legacy(legacy, &names)?;
     } else {

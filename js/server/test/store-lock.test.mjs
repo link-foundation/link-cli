@@ -459,6 +459,26 @@ describe('--lock pid', () => {
   });
 });
 
+for (const kind of ['pid', 'flock']) {
+  it(`releases ${kind} locks when trace output fails`, async () => {
+    setLockBackend(fakeFlock());
+    const db = join(scratchDirectory(), 's.links');
+    const stderr = {
+      write() {
+        throw new Error('injected diagnostic failure');
+      },
+    };
+    const held = await StoreLock.acquire(
+      [db],
+      LockMode.Exclusive,
+      options(kind, '0', { trace: true, stderr }),
+    );
+    held.release();
+    const next = await StoreLock.acquire([db], LockMode.Exclusive, options(kind, '0'));
+    next.release();
+  });
+}
+
 describe('StoreLock with --lock flock', () => {
   it('holds a store exclusively, naming its owner to waiters', async () => {
     setLockBackend(fakeFlock());

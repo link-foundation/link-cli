@@ -6,6 +6,9 @@
 mod cli_migrations;
 mod cli_s3;
 mod cli_transaction;
+mod diagnostics;
+
+use cli_transaction::{parse_commit_mode, parse_retention};
 
 use anyhow::{anyhow, bail, Result};
 use link_cli::cli::{Cli, CliCommand};
@@ -17,9 +20,10 @@ use link_cli::protocol::{
 };
 use link_cli::store_lock::{self, StoreLock, StoreLockKind, StoreLockOptions};
 use link_cli::{
-    make_transitions_log_filename, make_triggers_database_filename, open_transitions_journal,
-    CommitMode, FileTransactionsDecorator, FileTransitionLog, FileVersionControlDecorator,
-    LinkError, LinksTokenTable, LockMode, LogRetentionPolicy, NamedTypeLinks, NamedTypesDecorator,
+    make_legacy_transitions_filename, make_transitions_log_filename,
+    make_triggers_database_filename, open_transitions_journal, CommitMode,
+    FileTransactionsDecorator, FileTransitionLog, FileVersionControlDecorator, LinkError,
+    LinksTokenTable, LockMode, LogRetentionPolicy, NamedTypeLinks, NamedTypesDecorator,
     PermissionPolicy, PermissionsDecorator, PersistentTransformationDecorator,
     PersistentTransformationKind, QueryProcessor, TriggerStore, UndoableLinksDecorator,
 };
@@ -111,12 +115,13 @@ fn locked_stores(cli: &Cli) -> Vec<PathBuf> {
     let mut stores = vec![PathBuf::from(&cli.db)];
     let migrations = cli_migrations::enabled(cli);
     if cli.transactions_requested() || migrations {
-        stores.push(
-            cli.transactions_file
-                .as_ref()
-                .map(PathBuf::from)
-                .unwrap_or_else(|| make_transitions_log_filename(&cli.db)),
-        );
+        if let Some(path) = &cli.transactions_file {
+            stores.push(PathBuf::from(path));
+        } else {
+            // Reserve the legacy source before checking whether it needs conversion.
+            stores.push(make_transitions_log_filename(&cli.db));
+            stores.push(make_legacy_transitions_filename(&cli.db));
+        }
     }
     let vc = || FileVersionControlDecorator::make_version_control_database_filename(&cli.db);
     if cli.vc_requested() || (migrations && vc().exists()) {
@@ -156,6 +161,9 @@ fn lock_mode(cli: &Cli) -> LockMode {
         && !cli.transactions_requested()
         && !cli_migrations::enabled(cli)
         && named_store_exists(Path::new(&cli.db))
+        && cli.tokens.as_deref().map(str::trim).is_none_or(|source| {
+            source.is_empty() || source == "self" || named_store_exists(Path::new(source))
+        })
         && (cli.embed_triggers
             || !persistent_transformations_enabled(cli)
             || named_store_exists(&triggers_path(cli)));
@@ -168,23 +176,6 @@ fn lock_mode(cli: &Cli) -> LockMode {
 
 fn named_store_exists(path: &Path) -> bool {
     path.exists() && NamedTypesDecorator::make_names_database_filename(path).exists()
-}
-
-fn parse_commit_mode(raw: Option<&str>) -> Result<CommitMode> {
-    match raw.map(|s| s.trim()).filter(|s| !s.is_empty()) {
-        None => Ok(CommitMode::Sync),
-        Some(value) if value.eq_ignore_ascii_case("sync") => Ok(CommitMode::Sync),
-        Some(value) if value.eq_ignore_ascii_case("async") => Ok(CommitMode::Async),
-        Some(other) => bail!("Invalid --commit-mode value '{other}'. Use 'sync' or 'async'."),
-    }
-}
-
-fn parse_retention(raw: Option<&str>) -> Result<LogRetentionPolicy> {
-    match raw.map(|s| s.trim()).filter(|s| !s.is_empty()) {
-        None => Ok(LogRetentionPolicy::Infinite),
-        Some(value) => LogRetentionPolicy::parse(value)
-            .map_err(|e| anyhow!("Invalid --retention value '{value}': {e}")),
-    }
 }
 
 fn open_named_storage(path: impl AsRef<std::path::Path>, cli: &Cli) -> Result<NamedTypesDecorator> {
@@ -533,7 +524,7 @@ fn run_with_vc(
             .ok_or_else(|| anyhow!("Unknown checkout point '{checkout_point}'."))?;
         vc.checkout(seq)?;
         if cli.trace {
-            println!("Checked out seq {seq} on branch '{}'.", vc.current_branch());
+            diagnostics::stdout!("Checked out seq {seq} on branch '{}'.", vc.current_branch());
         }
     }
 
@@ -543,12 +534,12 @@ fn run_with_vc(
         if !exists {
             vc.branch(branch_name, cli.branch_from)?;
             if cli.trace {
-                println!("Created branch '{branch_name}'.");
+                diagnostics::stdout!("Created branch '{branch_name}'.");
             }
         }
         vc.switch_branch(branch_name)?;
         if cli.trace {
-            println!("Switched to branch '{branch_name}'.");
+            diagnostics::stdout!("Switched to branch '{branch_name}'.");
         }
     }
 
@@ -569,7 +560,7 @@ fn run_with_vc(
         vc.tag(&name, seq)?;
         if cli.trace {
             let resolved = seq.unwrap_or_else(|| vc.current_sequence());
-            println!("Tagged '{name}' at seq {resolved}.");
+            diagnostics::stdout!("Tagged '{name}' at seq {resolved}.");
         }
     }
 
@@ -880,7 +871,7 @@ fn run_relay(cli: &Cli, target: &str) -> Result<()> {
     ctrlc::set_handler(move || close())?;
     print_banner(&listener.endpoints())?;
     if cli.trace {
-        eprintln!("clink: forwarding to {target}");
+        diagnostics::stderr!("clink: forwarding to {target}");
     }
     ipc::relay(&mut *listener, &target)?;
     Ok(())

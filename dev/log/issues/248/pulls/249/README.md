@@ -1,7 +1,7 @@
 # Evidence for [issue 248](https://github.com/link-foundation/link-cli/issues/248) and [PR 249](https://github.com/link-foundation/link-cli/pull/249)
 
 Collected on 2026-12-19 against main `309adcd9`, the first PR implementation
-`c5845a51` and follow-up checks after review of `05d6d7b9`.
+`c5845a51` and follow-up checks after review of `05d6d7b9` and `c867384e`.
 See the [case study](../../../../../../docs/case-studies/issue-248/README.md)
 for interpretation, external references and the requirement inventory.
 
@@ -15,6 +15,8 @@ for interpretation, external references and the requirement inventory.
   `node .github/scripts/check-latest-dependencies.mjs`. [Cargo output](minicov.txt)
   is from generating a lockfile with only the coverage pin changed to
   `=0.3.9` in a scratch copy pointing back to the same sources.
+- [Review follow-up](follow-up.txt) includes the seven further failing tests,
+  the three-port diagnostic failure reproduction and the fresh registry check.
 - [Validation](validation.txt) contains selected lines from the five initial
   failed-job logs, failing probes, focused tests and coverage summaries.
   Line numbers in the first section are relative to `gh run view --log-failed`.

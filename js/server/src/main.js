@@ -12,7 +12,7 @@ import { existsSync } from 'node:fs';
 
 import { Cli } from './cli.js';
 import { loadEnvironmentFiles } from './env-files.js';
-import { reportError } from './error-report.js';
+import { reportError, writeDiagnosticLine } from './error-report.js';
 import { setTrace } from './ipc.js';
 import { importLinoFile } from './lino-database-input.js';
 import { runGraphqlServer } from './main-graphql.js';
@@ -37,7 +37,11 @@ import {
   runWithVc,
 } from './main-transactions.js';
 import { makeNamesDatabaseFilename, NamedTypesDecorator } from './named-types.js';
-import { makeTransitionsLogFilename, openTransitionsJournal } from './transactions-journal-file.js';
+import {
+  makeLegacyTransitionsFilename,
+  makeTransitionsLogFilename,
+  openTransitionsJournal,
+} from './transactions-journal-file.js';
 import { PermissionPolicy } from './permissions.js';
 import { exportStoreFile, importStoreFile } from './protocol-store-file.js';
 import { QueryProcessor } from './query-processor.js';
@@ -98,7 +102,7 @@ export function runQueryPipelineWith(cli, storage, triggerStage, io = {}) {
   let changes = [];
   if (query != null && query !== '') {
     const processor = new QueryProcessor(cli.trace, {
-      stderr: (message) => err.write(`${message}\n`),
+      stderr: (message) => writeDiagnosticLine(err, message),
     }).withAutoCreateMissingReferences(cli.autoCreateMissingReferences);
     changes = processor.processQuery(storage, query);
   }
@@ -179,6 +183,8 @@ export function lockedStores(cli) {
   const migrations = migrationsEnabled(cli);
   if (cli.transactionsRequested() || migrations) {
     stores.push(cli.transactionsFile ?? makeTransitionsLogFilename(cli.db));
+    // Reserve the legacy source before checking whether it needs conversion.
+    if (cli.transactionsFile == null) stores.push(makeLegacyTransitionsFilename(cli.db));
   }
   if (cli.vcRequested() || (migrations && existsSync(makeVersionControlDatabaseFilename(cli.db)))) {
     stores.push(cli.vcFile ?? makeVersionControlDatabaseFilename(cli.db));
@@ -200,6 +206,7 @@ export function lockedStores(cli) {
  */
 export function lockMode(cli) {
   const query = cli.query ?? cli.queryArg;
+  const tokens = nonEmpty(cli.tokens);
   const readOnly =
     (query == null || query === '') &&
     cli.linoInput == null &&
@@ -213,6 +220,7 @@ export function lockMode(cli) {
     !cli.transactionsRequested() &&
     !migrationsEnabled(cli) &&
     namedStoreExists(cli.db) &&
+    (tokens == null || tokens === 'self' || namedStoreExists(tokens)) &&
     (cli.embedTriggers ||
       !persistentTransformationsEnabled(cli) ||
       namedStoreExists(triggersPath(cli)));

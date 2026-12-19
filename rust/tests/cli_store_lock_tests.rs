@@ -147,6 +147,34 @@ fn a_held_flock_times_out_naming_its_owner_and_no_lock_bypasses_it() {
 }
 
 #[test]
+fn readers_require_exclusive_access_to_initialize_a_token_store() {
+    let dir = tempdir().unwrap();
+    let db = dir.path().join("s.links");
+    let tokens = dir.path().join("tokens.links");
+    success(clink(&db, &["() ((1 1))"]));
+    let reader = FileLock::acquire(lock_file_path(&tokens), LockMode::Shared).unwrap();
+    let read = || {
+        clink(
+            &db,
+            &[
+                "--lock-timeout",
+                "0",
+                "--tokens",
+                tokens.to_str().unwrap(),
+                "--after",
+            ],
+        )
+    };
+    failure(read(), "shared readers");
+    drop(reader);
+    success(read());
+    // Opening an empty Rust store can leave it in memory until its first write.
+    success(clink(&tokens, &["() ((1 1))"]));
+    let _reader = FileLock::acquire(lock_file_path(&tokens), LockMode::Shared).unwrap();
+    success(read());
+}
+
+#[test]
 fn readers_share_the_store_and_writers_wait_for_them() {
     let dir = tempdir().unwrap();
     let db = dir.path().join("s.links");
@@ -373,6 +401,7 @@ fn options_parse_and_stores_lock_in_one_order() {
 fn locks_conventional_side_stores_before_opening_the_database() {
     for (flag, file) in [
         ("--transactions", "s.transitions.log"),
+        ("--transactions", "s.transitions.links"),
         ("--vc", "s.versioncontrol.links"),
         ("--triggers", "s.triggers.links"),
     ] {

@@ -104,8 +104,17 @@
           "js/server/test/parser.test.mjs",
           "js/server/test/notation.test.mjs"
         ],
-        "fingerprint": "f6dbe93629066a8d"
-      }
+        "fingerprint": "f5e502c2385507bc"
+      },
+      "parityExceptions": [
+        {
+          "fingerprints": {
+            "javascript": "f5e502c2385507bc"
+          },
+          "reason": "Only the JavaScript reference validator needed to route default traces through the safe diagnostic writer. Rust and C# already isolate query diagnostics from storage errors.",
+          "ref": "https://github.com/link-foundation/link-cli/pull/249"
+        }
+      ]
     },
     {
       "id": "change-reports",
@@ -184,7 +193,7 @@
           "js/server/test/named-types.test.mjs",
           "js/server/test/named-type-links.test.mjs"
         ],
-        "fingerprint": "eaca02aa7898412f"
+        "fingerprint": "bd2174f0f2065345"
       },
       "parityExceptions": [
         {
@@ -221,6 +230,13 @@
           },
           "reason": "The C# named store interface exposes its transaction owner internally. Name lookup and the wire format remain unchanged.",
           "ref": "https://github.com/link-foundation/link-cli/pull/243"
+        },
+        {
+          "fingerprints": {
+            "javascript": "bd2174f0f2065345"
+          },
+          "reason": "Only JavaScript named lookups still wrote traces directly. Rust and C# already use best-effort diagnostic helpers.",
+          "ref": "https://github.com/link-foundation/link-cli/pull/249"
         }
       ]
     },
@@ -421,7 +437,7 @@
         "tests": [
           "js/server/test/persistent-transformations.test.mjs"
         ],
-        "fingerprint": "71be36b4a6a7eddb"
+        "fingerprint": "da04ff433788260d"
       },
       "parityExceptions": [
         {
@@ -443,6 +459,13 @@
             "javascript": "71be36b4a6a7eddb"
           },
           "reason": "Pass the request scope through the JavaScript trigger wrapper as the Rust and C# wrappers already do.",
+          "ref": "https://github.com/link-foundation/link-cli/pull/249"
+        },
+        {
+          "fingerprints": {
+            "javascript": "da04ff433788260d"
+          },
+          "reason": "The JavaScript trigger decorator now isolates trace failures as the Rust and C# trigger decorators already do.",
           "ref": "https://github.com/link-foundation/link-cli/pull/249"
         }
       ]
@@ -471,7 +494,7 @@
           "csharp/Foundation.Data.Doublets.Cli.Tests/LinksFileLockTests.cs",
           "csharp/Foundation.Data.Doublets.Cli.Tests/ChunkArchiveOwnershipTests.cs"
         ],
-        "fingerprint": "48af76a35d9f620c"
+        "fingerprint": "b1cac21039a0fb00"
       },
       "rust": {
         "status": "implemented",
@@ -484,7 +507,7 @@
           "rust/tests/transaction_*_tests.rs",
           "rust/tests/undoable_links_edges_tests.rs"
         ],
-        "fingerprint": "276f63ccbd07a269"
+        "fingerprint": "8b01e4bf4bbd1369"
       },
       "javascript": {
         "status": "implemented",
@@ -498,7 +521,7 @@
           "js/server/test/undoable-links.test.mjs",
           "js/server/test/differential/transactions.test.mjs"
         ],
-        "fingerprint": "d67dd0f1b92c52df"
+        "fingerprint": "5429e6ff479b6236"
       },
       "parityExceptions": [
         {
@@ -562,7 +585,7 @@
         "tests": [
           "js/server/test/version-control*.test.mjs"
         ],
-        "fingerprint": "e722ce73ddf6df2e"
+        "fingerprint": "599243a5d58ae386"
       },
       "parityExceptions": [
         {
@@ -591,6 +614,13 @@
             "javascript": "e722ce73ddf6df2e"
           },
           "reason": "Match the existing Rust and C# request boundary and best-effort diagnostic writers in the JavaScript version decorator.",
+          "ref": "https://github.com/link-foundation/link-cli/pull/249"
+        },
+        {
+          "fingerprints": {
+            "javascript": "599243a5d58ae386"
+          },
+          "reason": "Branch and tag CLI diagnostics changed in all three ports. Only JavaScript needed the decorator to use a writer that also handles asynchronous process stream errors.",
           "ref": "https://github.com/link-foundation/link-cli/pull/249"
         }
       ]
@@ -858,7 +888,7 @@
           "js/server/test/unit-store*.test.mjs",
           "js/server/test/differential/doublets-storage.test.mjs"
         ],
-        "fingerprint": "f119a04b18b24c42"
+        "fingerprint": "5b703f6d3ea146dd"
       },
       "parityExceptions": [
         {
@@ -890,6 +920,13 @@
           },
           "reason": "Rust and JavaScript link storage now open the C# UnitedMemoryLinks file (feature database-file-interop), and the JavaScript unit store follows the platform-trees 0.3.6 balancing (issue 218). C# already uses that file format and the Platform.Data.Doublets trees, and reads the text rows in its named stores (feature names).",
           "ref": "https://github.com/link-foundation/link-cli/pull/217"
+        },
+        {
+          "fingerprints": {
+            "javascript": "5b703f6d3ea146dd"
+          },
+          "reason": "The JavaScript file store now handles failed trace writes. Rust already uses best-effort diagnostics and C# already protects tracing in the named store over its mapped backend.",
+          "ref": "https://github.com/link-foundation/link-cli/pull/249"
         }
       ]
     },
@@ -1238,6 +1275,7 @@
         "status": "implemented",
         "sources": [
           "csharp/Foundation.Data.Doublets.Cli/Program.cs",
+          "csharp/Foundation.Data.Doublets.Cli/CliVersionControl.cs",
           "csharp/Foundation.Data.Doublets.Cli/CliIo.cs",
           "csharp/Foundation.Data.Doublets.Cli/CliServe.cs",
           "csharp/Foundation.Data.Doublets.Cli/StopSignals.cs",
@@ -1247,7 +1285,7 @@
           "csharp/Foundation.Data.Doublets.Cli.Tests/Cli*.cs",
           "csharp/Foundation.Data.Doublets.Cli.Tests/Diagnostic*.cs"
         ],
-        "fingerprint": "ae16bbf149a5fb5c"
+        "fingerprint": "7029a74291712d4f"
       },
       "rust": {
         "status": "implemented",
@@ -1263,7 +1301,7 @@
           "rust/tests/cli_*_tests.rs",
           "rust/tests/diagnostic_*.rs"
         ],
-        "fingerprint": "3bf9ce2d6520dcd4"
+        "fingerprint": "00c9097d4d8140c4"
       },
       "javascript": {
         "status": "implemented",
@@ -1284,7 +1322,7 @@
           "js/server/test/env-files.test.mjs",
           "js/server/test/differential/cli.test.mjs"
         ],
-        "fingerprint": "0c83a592a1ee3bee"
+        "fingerprint": "74e3d733efb893c4"
       },
       "parityExceptions": [
         {
@@ -1357,7 +1395,7 @@
           "csharp/Foundation.Data.Doublets.Cli.Tests/StoreLockTests.cs",
           "csharp/Foundation.Data.Doublets.Cli.Tests/CliStoreLockTests.cs"
         ],
-        "fingerprint": "6bca1f2e8e90f755"
+        "fingerprint": "0aa3a95888e0a0f9"
       },
       "rust": {
         "status": "implemented",
@@ -1382,7 +1420,7 @@
           "js/server/test/store-lock.test.mjs",
           "js/server/test/main-store-lock.test.mjs"
         ],
-        "fingerprint": "12ff40b848e6e3ae"
+        "fingerprint": "6fdd1b454719731a"
       },
       "parityExceptions": [
         {
@@ -1405,6 +1443,14 @@
             "csharp": "6bca1f2e8e90f755"
           },
           "reason": "All ports recheck side stores after waiting. Only the C# acquisition helper uses a callback to upgrade a reader. Rust and JavaScript check directly in main.",
+          "ref": "https://github.com/link-foundation/link-cli/pull/249"
+        },
+        {
+          "fingerprints": {
+            "csharp": "0aa3a95888e0a0f9",
+            "javascript": "6fdd1b454719731a"
+          },
+          "reason": "Rust already uses fallible writes for lock diagnostics. Its new legacy and token store locking is in main.rs. JavaScript and C# also needed changes in the lock implementations to handle failed diagnostics.",
           "ref": "https://github.com/link-foundation/link-cli/pull/249"
         }
       ]

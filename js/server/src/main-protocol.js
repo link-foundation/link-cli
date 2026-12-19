@@ -5,6 +5,7 @@
 //
 // `io` is `{ stdout, stderr, signals }`: the streams default to the process
 // ones and `signals` (anything with `on` and `off`) to `process`.
+import { writeDiagnosticLine } from './error-report.js';
 import { ArityRange } from './protocol-binary-packet.js';
 import { BinaryLinoOptions } from './protocol-binary.js';
 import { LinkError } from './errors.js';
@@ -134,7 +135,8 @@ export async function runRelay(cli, target, io = {}) {
   const release = onStopSignals(io.signals ?? process, () => listener.close());
   try {
     printBanner(listener.endpoints(), io);
-    if (cli.trace) (io.stderr ?? process.stderr).write(`clink: forwarding to ${endpoint}\n`);
+    if (cli.trace)
+      writeDiagnosticLine(io.stderr ?? process.stderr, `clink: forwarding to ${endpoint}`);
     await relay(listener, endpoint);
   } finally {
     release();

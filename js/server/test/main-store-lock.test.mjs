@@ -123,6 +123,39 @@ test('shares the lock among read-only runs of an existing store only', () => {
   assert.equal(lockMode(parsed('--db', db, '--out', 'x.lino')), LockMode.Shared);
 });
 
+test('readers take an exclusive lock to initialize a separate token store', () => {
+  const dir = scratchDirectory();
+  const db = join(dir, 's.links');
+  const tokens = join(dir, 'tokens.links');
+  writeFileSync(db, '');
+  writeFileSync(join(dir, 's.names.links'), '');
+  const mode = (source) => lockMode(parsed('--db', db, '--tokens', source, '--after'));
+  assert.equal(mode('self'), LockMode.Shared);
+  assert.equal(mode(tokens), LockMode.Exclusive);
+  writeFileSync(tokens, '');
+  assert.equal(mode(tokens), LockMode.Exclusive);
+  writeFileSync(join(dir, 'tokens.names.links'), '');
+  assert.equal(mode(tokens), LockMode.Shared);
+});
+
+test('a failed trace stream cannot abort a synchronous write or strand the store', async () => {
+  const dir = scratchDirectory();
+  const db = join(dir, 's.links');
+  const args = ['--db', db, '--lock', 'pid', '--lock-timeout', '0', '--transactions'];
+  const stderr = {
+    write() {
+      throw new Error('injected diagnostic failure');
+    },
+  };
+  assert.equal(
+    await main([...args, '--trace', '() ((draft: draft draft))'], { stderr, cwd: dir, env: {} }),
+    0,
+  );
+  const reopened = await clink([...args, '--after'], dir);
+  assert.equal(reopened.status, 0, reopened.err);
+  assert.match(reopened.out, /draft: draft draft/);
+});
+
 test('rechecks that the names file exists under the shared lock', async (t) => {
   const dir = scratchDirectory();
   const db = join(dir, 's.links');
@@ -297,6 +330,7 @@ for (const [name, lockArgs, unavailable] of KINDS) {
 test('locks conventional side stores before opening the database', async () => {
   for (const [flag, file] of [
     ['--transactions', 's.transitions.log'],
+    ['--transactions', 's.transitions.links'],
     ['--vc', 's.versioncontrol.links'],
     ['--triggers', 's.triggers.links'],
   ]) {

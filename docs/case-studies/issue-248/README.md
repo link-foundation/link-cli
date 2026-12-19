@@ -71,6 +71,42 @@ needs a separate history or backup. The tests below distinguish these cases.
    three unterminated bytes and reopen twice with `--trace`. Only the first
    open should report a repair. Keep a copy before opening damaged media.
 
+## Follow-up verification
+
+The [review request](https://github.com/link-foundation/link-cli/pull/249#issuecomment-7868299452)
+asked for another pass over the entire inventory below. Rechecking the
+opening sequence, import paths and failure handling on `c867384e` exposed
+three gaps. The [reproduction results](../../../dev/log/issues/248/pulls/249/follow-up.txt)
+cover the following cases.
+
+- Before discovering a conventional legacy journal, reserve its path
+  alongside the text journal. An owner of the old store could otherwise
+  write during conversion. Also take an exclusive lock when a separate
+  token store needs initialization. Rust may leave it in memory until a
+  write, so the shared-reader test explicitly saves a complete store.
+- An arbitrary links file could pass the old format check. Opening a missing
+  names sidecar produced zero entries. Checking whether every entry was
+  already present then succeeded for *any* target and removed the source.
+  Require a names sidecar, recognizable transaction history and valid
+  entries before cleanup or conversion. Validate with the same parser as
+  recovery. C# reads a private view so validation itself cannot convert a
+  text store. Sync the published directory entry before unlinking the old
+  files on platforms with directory sync. The interrupted-import tests use
+  actual transaction markers and still check both partial and complete copies.
+- Trace writes after lock acquisition could throw before the caller received
+  a release handle. Version commands could also fail after changing state.
+  Use best-effort writes for optional messages. Node can report a stream
+  error after `write` returns, so process diagnostics use the console.
+  The Linux [mixed writer check](../../../examples/binary-compat/mixed-writers.mjs)
+  directs both streams to `/dev/full`, then requires each CLI to reopen the
+  store immediately and read the saved tag. Normal result output still
+  uses the requested stream directly.
+
+The dependency audit again found only the two coverage constraints below.
+The [standalone resolver check](../issue-219/README.md#reproduce-the-cargo-conflict)
+also failed on the latest released runner. A local fork would leave the
+released-runner requirement of issue 219 unmet.
+
 ## Requirements, design choices and checks
 
 | Request | Alternatives and implementation plan applied in this PR | Evidence and limits |
@@ -89,7 +125,7 @@ needs a separate history or backup. The tests below distinguish these cases.
 
 ## Ownership and distributed review
 
-The production source inventory covered 255 Rust core and CLI files, four
+The initial production source inventory covered 255 Rust core and CLI files, four
 WASM files, 214 C# library and 22 CLI files, 65 JS client and 141 server
 files and the three workbench JS/JSX files. We looked for shared mutable
 state, unsafe boundaries, file writers, publication order and recovery.

@@ -10,6 +10,19 @@
 // platform error number, `No such file or directory (os error 2)`.
 import { constants } from 'node:os';
 
+/** Optional diagnostics must never change a storage result. */
+export function writeDiagnosticLine(stream, line) {
+  try {
+    // The console handles asynchronous process stream errors too. A direct
+    // write to a broken pipe can emit an unhandled error after it returns.
+    if (stream === process.stderr) console.error(line);
+    else if (stream === process.stdout) console.log(line);
+    else stream.write(`${line}\n`);
+  } catch {
+    // An injected sink may fail synchronously.
+  }
+}
+
 // `strerror` of the GNU C library for the errors file and socket calls meet.
 const STRERROR = {
   E2BIG: 'Argument list too long',

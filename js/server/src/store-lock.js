@@ -34,6 +34,7 @@
 //
 // `pid_namespace` and `start_time` are only known on Linux; elsewhere they
 // are empty and the owner is judged by host and process id alone.
+import { writeDiagnosticLine } from './error-report.js';
 import {
   closeSync,
   existsSync,
@@ -453,7 +454,8 @@ export function retryPidCleanup(cleanup, trace, platform) {
   return retryWindowsFileOperation(
     cleanup,
     (error) => {
-      trace?.write(`[TRACE] PID-lock cleanup: ${error.code} ${error.message}\n`);
+      if (trace)
+        writeDiagnosticLine(trace, `[TRACE] PID-lock cleanup: ${error.code} ${error.message}`);
     },
     platform,
   );
@@ -489,7 +491,7 @@ export function tryAcquirePid(dir, trace = false, stderr = process.stderr, renam
     const holder = readOwner(dir);
     const reason = staleReason(dir, holder);
     if (reason === null) return { held: holder };
-    if (trace) stderr.write(`[TRACE] Breaking stale lock ${dir}: ${reason}\n`);
+    if (trace) writeDiagnosticLine(stderr, `[TRACE] Breaking stale lock ${dir}: ${reason}`);
     breakStale(dir, holder, rename, cleanupTrace);
   }
   if (lastError !== null) throw lastError;
@@ -610,13 +612,15 @@ async function acquireFlock(store, mode, deadline, options) {
         // No exclusive holder exists, so a record is a crashed one's.
         removeFile(owner);
       }
-      if (options.trace) options.stderr.write(`[TRACE] Acquired ${kind} lock ${path}\n`);
+      if (options.trace)
+        writeDiagnosticLine(options.stderr, `[TRACE] Acquired ${kind} lock ${path}`);
       return new FlockGuard(lock, owner);
     }
     if (options.trace && !reported) {
       reported = true;
-      options.stderr.write(
-        `[TRACE] Waiting for ${kind} lock ${path}: held by ${flockHolder(store)}\n`,
+      writeDiagnosticLine(
+        options.stderr,
+        `[TRACE] Waiting for ${kind} lock ${path}: held by ${flockHolder(store)}`,
       );
     }
     if (!(await backoff.wait())) throw lockedError(path, kind, flockHolder(store), options);
@@ -635,13 +639,13 @@ async function acquirePid(store, deadline, options) {
       throw ioError(error);
     }
     if (attempt.acquired !== undefined) {
-      if (options.trace) options.stderr.write(`[TRACE] Acquired pid lock ${dir}\n`);
+      if (options.trace) writeDiagnosticLine(options.stderr, `[TRACE] Acquired pid lock ${dir}`);
       return attempt.acquired;
     }
     const holder = describePidHolder(dir, attempt.held);
     if (options.trace && !reported) {
       reported = true;
-      options.stderr.write(`[TRACE] Waiting for pid lock ${dir}: held by ${holder}\n`);
+      writeDiagnosticLine(options.stderr, `[TRACE] Waiting for pid lock ${dir}: held by ${holder}`);
     }
     if (!(await backoff.wait())) throw lockedError(dir, 'pid', holder, options);
   }
@@ -667,7 +671,7 @@ export class StoreLock {
       if (unavailable !== undefined) {
         kind = StoreLockKind.Pid;
         if (settings.trace) {
-          settings.stderr.write(`[TRACE] Locking with --lock pid: ${unavailable}\n`);
+          writeDiagnosticLine(settings.stderr, `[TRACE] Locking with --lock pid: ${unavailable}`);
         }
       }
     }

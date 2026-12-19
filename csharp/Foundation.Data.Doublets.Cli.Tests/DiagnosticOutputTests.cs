@@ -39,6 +39,54 @@ public partial class DiagnosticOutputTests
         finally { Directory.Delete(directory, recursive: true); }
     }
 
+    [Theory]
+    [InlineData(StoreLockKind.Pid)]
+    [InlineData(StoreLockKind.Flock)]
+    public void DiagnosticFailureDoesNotStrandALock(StoreLockKind kind)
+    {
+        WithStores((_, _, directory) =>
+        {
+            var path = Path.Combine(directory, "shared.links");
+            var options = new StoreLockOptions { Kind = kind, TimeoutMs = 0, Trace = true };
+            var previous = Console.Error;
+            using var unavailable = new UnavailableWriter();
+            try
+            {
+                Console.SetError(unavailable);
+                using var held = StoreLock.Acquire([path], LockMode.Exclusive, options);
+                Assert.Throws<StoreLockedException>(() => StoreLock.Acquire([path], LockMode.Exclusive, options));
+                if (kind == StoreLockKind.Pid)
+                    Assert.False(StorePidLock.TryCleanup(() => throw new IOException("injected cleanup failure"), trace: true, retry: false));
+            }
+            finally { Console.SetError(previous); }
+            using var next = StoreLock.Acquire([path], LockMode.Exclusive, options);
+        });
+    }
+
+    [Fact]
+    public void UnavailableTraceDoesNotHideBranchSwitchFailure()
+    {
+        WithStores((data, log, directory) =>
+        {
+            using var tx = new TransactionsDecorator(data, log);
+            using var branches = new NamedTypesDecorator<uint>(Path.Combine(directory, "branches"));
+            using var vc = new VersionControlDecorator(tx, branches);
+            vc.Branch("feature");
+            using var transaction = tx.BeginTransaction();
+            var previous = Console.Error;
+            using var errors = new StringWriter(System.Globalization.CultureInfo.InvariantCulture);
+            try
+            {
+                Console.SetError(errors);
+                var status = WithoutConsole(() => CliVersionControl.Run(vc, null, "feature", null, "skipped", false, false, trace: true));
+                Assert.Equal(1, status);
+            }
+            finally { Console.SetError(previous); }
+            Assert.Contains("Error switching to branch 'feature': SwitchBranch is not allowed", errors.ToString(), StringComparison.Ordinal);
+            Assert.False(vc.TryGetTag("skipped", out _));
+        });
+    }
+
     [Fact]
     public void DiagnosticFailurePreservesJournalRepair()
     {

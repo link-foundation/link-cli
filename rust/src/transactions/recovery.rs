@@ -261,7 +261,7 @@ where
     }
 
     fn recover_journal(&mut self) -> Result<(), LinkError> {
-        let journal = RecoveryJournal::<T>::parse(self.log_store.read_log_entries()?)?;
+        let journal = RecoveryJournal::<T>::parse(self.log_store.read_log_entries()?.into_iter())?;
         // Parsing already validates every payload. Probe optional adapter
         // capability once, avoiding a full sidecar scan per retained record.
         if let Some(record) = journal.log.iter().find(|record| !record.names.is_empty()) {

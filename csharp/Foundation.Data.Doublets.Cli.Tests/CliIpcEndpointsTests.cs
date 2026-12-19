@@ -37,6 +37,16 @@ public sealed class CliIpcEndpointsTests : IDisposable
         Assert.Contains(expected, result.Stderr, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task RelayReportsBothTraceAndConnectionFailureOutsideTheProtocolStream()
+    {
+        // stdio accepts a single connection, but cannot be a forwarding target.
+        var result = await Clink.RunAsync("--serve", "stdio", "--forward", "stdio", "--trace");
+        Assert.Empty(result.Stdout);
+        Assert.Contains("clink: forwarding to stdio", result.Stderr, StringComparison.Ordinal);
+        Assert.Contains("clink: cannot forward to stdio", result.Stderr, StringComparison.Ordinal);
+    }
+
     [Fact(Timeout = 120000)]
     public async Task OneServerListensOnEveryServeEndpointAndARelayStacksAnotherOnTop()
     {

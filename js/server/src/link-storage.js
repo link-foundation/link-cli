@@ -26,7 +26,7 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
-import { ioErrorText } from './error-report.js';
+import { ioErrorText, writeDiagnosticLine } from './error-report.js';
 import { LinkError, LockError, NotFoundError } from './errors.js';
 import { IndexedLinks } from './indexed-links.js';
 import { link, parseU32 } from './link.js';
@@ -201,7 +201,7 @@ export class LinkStorage extends NamedTypeLinks {
   }
 
   traceLine(text) {
-    if (this.trace) this.stderr.write(`[TRACE] ${text}\n`);
+    if (this.trace) writeDiagnosticLine(this.stderr, `[TRACE] ${text}`);
   }
 
   /** The exact recycling state, without file I/O, for a query preview. */

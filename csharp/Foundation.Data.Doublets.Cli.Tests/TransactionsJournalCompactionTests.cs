@@ -361,6 +361,42 @@ public sealed class TransactionsJournalCompactionTests : IDisposable
         Assert.Equal(before, File.ReadAllBytes(names));
     }
 
+    [Theory]
+    [InlineData("project", "unrelated")]
+    [InlineData("__transactions:unknown", "unrelated")]
+    [InlineData("__transactions:sequence:0", "invalid")]
+    [InlineData("__transactions:sequence:1", "bad\nline")]
+    public void LegacyImportPreservesUnrelatedAndMalformedStores(string first, string second)
+    {
+        var db = At("db.links");
+        var path = TransitionsJournal.MakeLegacyTransitionsFilename(db);
+        var names = At("db.transitions.names.links");
+        LegacyJournal(path, first, second);
+        var data = File.ReadAllBytes(path);
+        var sidecar = File.ReadAllBytes(names);
+        foreach (var explicitPath in new string?[] { path, null })
+        {
+            Assert.Throws<InvalidDataException>(() => TransitionsJournal.Open(db, explicitPath));
+            Assert.Equal(data, File.ReadAllBytes(path));
+            Assert.Equal(sidecar, File.ReadAllBytes(names));
+            Assert.False(File.Exists(TransitionsJournal.MakeTransitionsLogFilename(db)));
+        }
+    }
+
+    [Fact]
+    public void MissingLegacyNamesCannotMakeAnImportLookComplete()
+    {
+        var db = At("db.links");
+        var path = TransitionsJournal.MakeLegacyTransitionsFilename(db);
+        var target = TransitionsJournal.MakeTransitionsLogFilename(db);
+        File.WriteAllText(path, "(1 1 1)\n");
+        File.WriteAllText(target, "__transactions:sequence:1\n");
+        Assert.Throws<InvalidDataException>(() => TransitionsJournal.Open(db, null));
+        Assert.Equal("(1 1 1)\n", File.ReadAllText(path));
+        Assert.False(File.Exists(At("db.transitions.names.links")));
+        Assert.Equal("__transactions:sequence:1\n", File.ReadAllText(target));
+    }
+
     [Fact]
     public void AnExplicitLinksBackedJournalIsConvertedInPlace()
     {
@@ -382,14 +418,15 @@ public sealed class TransactionsJournalCompactionTests : IDisposable
         var db = At("db.links");
         var legacy = TransitionsJournal.MakeLegacyTransitionsFilename(db);
         var target = TransitionsJournal.MakeTransitionsLogFilename(db);
-        LegacyJournal(legacy, "a", "b");
-        File.WriteAllText(target, "a\n");
+        string[] entries = ["__transactions:sequence:1", "__transactions:applied:1", "__transactions:sequence:2"];
+        LegacyJournal(legacy, entries[..2]);
+        File.WriteAllLines(target, entries[..1]);
         Assert.False(TransitionsJournal.ImportLinksJournal(legacy, target, trace: true));
         Assert.True(File.Exists(legacy));
-        File.WriteAllText(target, "a\nb\nc\n");
+        File.WriteAllLines(target, entries);
         TransitionsJournal.Open(db, null).Dispose();
         Assert.False(File.Exists(legacy));
-        Assert.Equal(["a", "b", "c"], Lines(target));
+        Assert.Equal(entries, Lines(target));
     }
 
     [Fact]

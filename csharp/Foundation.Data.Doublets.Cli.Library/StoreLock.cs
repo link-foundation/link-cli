@@ -263,7 +263,7 @@ public sealed class StoreLock : IDisposable
                         // No exclusive holder exists, so a record is a crashed one's.
                         TryDeleteFile(owner);
                     }
-                    if (options.Trace) Console.Error.WriteLine($"[TRACE] Acquired {kind} lock {path}");
+                    if (options.Trace) DiagnosticOutput.WriteErrorLine($"[TRACE] Acquired {kind} lock {path}");
                     var guard = new FlockGuard(fileLock, owner);
                     fileLock = null;
                     return guard;
@@ -276,7 +276,7 @@ public sealed class StoreLock : IDisposable
             if (options.Trace && !reported)
             {
                 reported = true;
-                Console.Error.WriteLine($"[TRACE] Waiting for {kind} lock {path}: held by {FlockHolder(store)}");
+                DiagnosticOutput.WriteErrorLine($"[TRACE] Waiting for {kind} lock {path}: held by {FlockHolder(store)}");
             }
             if (!backoff.Wait()) throw LockedError(path, kind, FlockHolder(store), options);
         }
@@ -317,14 +317,14 @@ public sealed class StoreLock : IDisposable
             var acquired = StorePidLock.TryAcquire(directory, options.Trace, out var owner);
             if (acquired is not null)
             {
-                if (options.Trace) Console.Error.WriteLine($"[TRACE] Acquired pid lock {directory}");
+                if (options.Trace) DiagnosticOutput.WriteErrorLine($"[TRACE] Acquired pid lock {directory}");
                 return acquired;
             }
             var holder = DescribePidHolder(directory, owner);
             if (options.Trace && !reported)
             {
                 reported = true;
-                Console.Error.WriteLine($"[TRACE] Waiting for pid lock {directory}: held by {holder}");
+                DiagnosticOutput.WriteErrorLine($"[TRACE] Waiting for pid lock {directory}: held by {holder}");
             }
             if (!backoff.Wait()) throw LockedError(directory, "pid", holder, options);
         }

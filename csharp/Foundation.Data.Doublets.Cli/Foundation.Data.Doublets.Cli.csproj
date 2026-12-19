@@ -29,6 +29,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Foundation.Data.Doublets.Cli.Tests" />
     <ProjectReference Include="..\Foundation.Data.Doublets.Cli.Library\Foundation.Data.Doublets.Cli.Library.csproj" />
   </ItemGroup>
 

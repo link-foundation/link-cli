@@ -2,8 +2,8 @@
 // Run one Rust, one JavaScript and one C# writer against a disposable store.
 // Use the same command variables as matrix.mjs. Requires Node.js 26+.
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFile, execFileSync } from 'node:child_process';
+import { closeSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -48,6 +48,26 @@ try {
   assert.equal(decisions.length, writers.length);
   assert.equal(new Set(decisions).size, writers.length);
   console.log('Three concurrent writers, three distinct commits, all names visible to each port.');
+
+  // A real failed write can surface asynchronously in Node. Discard only
+  // optional diagnostics. Reopen to check the branch operation took effect.
+  if (process.platform === 'linux') {
+    const full = openSync('/dev/full', 'w');
+    try {
+      for (const writer of writers) {
+        const [command, ...prefix] = programs[writer].trim().split(/\s+/);
+        const args = [...prefix, '--db', join(work, `trace-${writer}.links`)];
+        execFileSync(command, [...args, '--branch', 'draft', '--tag', 'ready', '--trace'], {
+          stdio: ['ignore', full, full],
+        });
+        const tags = await run(command, [...args, '--list-tags', '--lock-timeout', '0']);
+        assert.match(tags.stdout, /^ready\t0$/m, writer);
+      }
+    } finally {
+      closeSync(full);
+    }
+    console.log('All three ports kept the tag and released their locks with failed trace output.');
+  }
 } finally {
   rmSync(work, { recursive: true, force: true });
 }

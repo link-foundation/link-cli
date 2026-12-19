@@ -107,10 +107,16 @@ public static class TransitionsJournal
     {
         var names = NamedTypesDecorator<uint>.MakeNamesDatabaseFilename(legacy);
         IReadOnlyList<string> entries;
-        using (var store = new NamedTypesDecorator<uint>(legacy, trace))
+        // Open a private view so a failed import never initializes a missing
+        // names store or converts the input to a different file format.
+        if (!File.Exists(names)) throw new InvalidDataException("missing legacy journal names store");
+        using (var store = NamedTypesDecorator<uint>.OpenReadOnly(legacy, trace))
         {
             entries = new NamedTypesTransitionLog<uint>(store, flush: null).ReadLogEntries();
         }
+        if (entries.Count == 0 || entries.Any(entry => string.IsNullOrEmpty(entry) || entry.AsSpan().IndexOfAny('\n', '\r', '\0') >= 0))
+            throw new InvalidDataException("invalid legacy journal entries");
+        TransactionsDecorator<uint>.ValidateImport(entries);
         var inPlace = string.Equals(Path.GetFullPath(legacy), Path.GetFullPath(target), StringComparison.Ordinal);
         if (!inPlace && File.Exists(target))
         {
@@ -139,6 +145,7 @@ public static class TransitionsJournal
             file.Flush(flushToDisk: true);
         }
         File.Move(temporary, target, overwrite: true);
+        FileTransitionLog.SyncParentDirectory(target);
         if (!inPlace) File.Delete(legacy);
         File.Delete(names);
         FileTransitionLog.Open(target).Dispose(); // syncs the directory entries
