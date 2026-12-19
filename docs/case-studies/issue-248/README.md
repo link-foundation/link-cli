@@ -244,6 +244,8 @@ The exact-all-updates requirement
 remains **blocked** for WASM coverage. The latest published
 `wasm-bindgen-test` 0.3.80 pins `minicov =0.3.8`.
 [Cargo rejects 0.3.9](../../../dev/log/issues/248/pulls/249/minicov.txt).
+The [last runner that accepts 0.3.9](../issue-219/README.md) requires
+downgrading the bindings from 0.2.130 to 0.2.127.
 The two runtimes target different LLVM profile layouts. The existing
 [upstream report](https://github.com/wasm-bindgen/wasm-bindgen/issues/5496)
 covers both. Keep the matching Rust 1.98.1 compiler for coverage only.

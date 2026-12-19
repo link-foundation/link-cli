@@ -13,8 +13,9 @@ for interpretation, external references and the requirement inventory.
 - [Before](dependencies-before.txt) and [after](dependencies-after.txt)
   show the registry audit with `CHECK_DEPENDENCIES_MODE=enforce` and
   `node .github/scripts/check-latest-dependencies.mjs`. [Cargo output](minicov.txt)
-  is from generating a lockfile with only the coverage pin changed to
-  `=0.3.9` in a scratch copy pointing back to the same sources.
+  shows a lockfile attempt with only the coverage pin changed to
+  `=0.3.9` in a scratch copy pointing back to the same sources, followed
+  by [isolated checks with the older runner](../../../../../../docs/case-studies/issue-219/README.md).
 - [Review follow-up](follow-up.txt) includes the seven further failing tests,
   the three-port diagnostic failure reproduction and the fresh registry check.
 - [Validation](validation.txt) contains selected lines from the five initial

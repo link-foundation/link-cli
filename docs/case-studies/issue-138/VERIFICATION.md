@@ -298,11 +298,14 @@ The report also includes linked core code, which remains substantially below
 WebAssembly workflow now preserves the complete JSON report independently of
 the normal stable-toolchain build and its Node/Bun/Deno integration tests.
 
-The coverage runtime has a version constraint: `wasm-bindgen-test` 0.3.79 pins
-`minicov` 0.3.8, which uses LLVM 22's profile layout. LLVM 23 instrumentation
-reproduced a WASM runtime memory access error when capturing coverage. Only the
-coverage script pins Rust 1.98.0 / LLVM 22, and the cdylib links minicov only under
-the experimental coverage cfg. Normal production builds continue using stable.
+The original run used Rust 1.98.0 and `wasm-bindgen-test` 0.3.79, which pinned
+`minicov` 0.3.8 for LLVM 22's profile layout. LLVM 23 instrumentation
+reproduced a WASM runtime memory access error when capturing coverage.
+The [coverage script](../../../experiments/issue-138/wasm-coverage.sh) and
+[workflow](../../../.github/workflows/wasm.yml) now use Rust 1.98.1 for
+coverage. [The 0.3.80 runner retains the same pin](../issue-219/README.md).
+The cdylib links `minicov` only under the experimental coverage cfg.
+Production builds continue using stable.
 See the [wasm-bindgen coverage guide](https://wasm-bindgen.github.io/wasm-bindgen/wasm-bindgen-test/coverage.html)
 and [the pinned test runtime manifest](https://docs.rs/crate/wasm-bindgen-test/0.3.79/source/Cargo.toml.orig).
 
