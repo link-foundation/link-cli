@@ -67,8 +67,14 @@ export function importLinksJournal(
   // appear to be present in any target, even an empty one.
   if (!existsSync(names)) throw new InvalidFormatError('missing legacy journal names store');
   const store = NamedTypesDecorator.open(legacy, { namesDatabasePath: names });
-  const entries = new NamedTransitionLog(store.withIndexedLookups()).readLogEntries();
-  if (entries.length === 0 || entries.some((entry) => !entry || /[\n\r\0]/.test(entry))) {
+  const { entries, rowCount } = new NamedTransitionLog(
+    store.withIndexedLookups(),
+  ).readNamedEntries();
+  if (
+    entries.length === 0 ||
+    entries.length !== rowCount ||
+    entries.some((entry) => !entry || /[\n\r\0]/.test(entry))
+  ) {
     throw new InvalidFormatError('invalid legacy journal entries');
   }
   // Replay ignores unknown names. Require evidence of an actual journal

@@ -80,6 +80,23 @@ fn storage_error(error: anyhow::Error) -> LinkError {
     LinkError::StorageError(format!("{error:#}"))
 }
 
+// Ordinary log reads skip unnamed links. Import also needs the number of
+// source rows to verify it has a name for every one before deleting the store.
+pub(super) fn read_named_entries(
+    store: &mut NamedTypesDecorator,
+) -> Result<(Vec<String>, usize), LinkError> {
+    let mut addresses: Vec<u32> = store.all().into_iter().map(|link| link.index).collect();
+    addresses.sort_unstable();
+    let row_count = addresses.len();
+    let mut entries = Vec::with_capacity(row_count);
+    for address in addresses {
+        if let Some(name) = NamedTypes::get_name(store, address).map_err(storage_error)? {
+            entries.push(name);
+        }
+    }
+    Ok((entries, row_count))
+}
+
 impl TransitionLogStore for NamedTypesDecorator {
     fn supports_durable_flush(&self) -> bool {
         !self.links().database_path().as_os_str().is_empty()
@@ -93,15 +110,7 @@ impl TransitionLogStore for NamedTypesDecorator {
     }
 
     fn read_log_entries(&mut self) -> Result<Vec<String>, LinkError> {
-        let mut addresses: Vec<u32> = self.all().into_iter().map(|link| link.index).collect();
-        addresses.sort_unstable();
-        let mut entries = Vec::with_capacity(addresses.len());
-        for address in addresses {
-            if let Some(name) = NamedTypes::get_name(self, address).map_err(storage_error)? {
-                entries.push(name);
-            }
-        }
-        Ok(entries)
+        read_named_entries(self).map(|(entries, _)| entries)
     }
 
     fn flush_log(&mut self) -> Result<(), LinkError> {

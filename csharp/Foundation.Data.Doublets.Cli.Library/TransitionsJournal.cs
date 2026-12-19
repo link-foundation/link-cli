@@ -1,4 +1,6 @@
 using System.Text;
+using Platform.Data;
+using Platform.Data.Doublets;
 
 namespace Foundation.Data.Doublets.Cli;
 
@@ -113,8 +115,13 @@ public static class TransitionsJournal
         using (var store = NamedTypesDecorator<uint>.OpenReadOnly(legacy, trace))
         {
             entries = new NamedTypesTransitionLog<uint>(store, flush: null).ReadLogEntries();
+            // The general reader skips unnamed rows. Import deletes its source,
+            // so it needs a nonempty name for every legacy row.
+            var any = store.Constants.Any;
+            if (entries.Count == 0 || entries.Count != store.Count(any, any, any))
+                throw new InvalidDataException("missing legacy journal entries");
         }
-        if (entries.Count == 0 || entries.Any(entry => string.IsNullOrEmpty(entry) || entry.AsSpan().IndexOfAny('\n', '\r', '\0') >= 0))
+        if (entries.Any(entry => entry.AsSpan().IndexOfAny('\n', '\r', '\0') >= 0))
             throw new InvalidDataException("invalid legacy journal entries");
         TransactionsDecorator<uint>.ValidateImport(entries);
         var inPlace = string.Equals(Path.GetFullPath(legacy), Path.GetFullPath(target), StringComparison.Ordinal);

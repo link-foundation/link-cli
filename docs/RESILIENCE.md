@@ -76,7 +76,9 @@ transaction decision. Separate requests can interleave.
    open. The CLI transition stream lacks the staged engine's revision
    checksums. No tail scanner can identify every possible complete bad write.
 4. If legacy import fails, check that `work.transitions.links` and
-   `work.transitions.names.links` came from the same backup. An explicit
+   `work.transitions.names.links` came from the same backup. Import stops
+   if even one row lacks its journal entry. Keep both files and restore a
+   matching pair before attempting conversion again. An explicit
    `--transactions-file` must point to a dedicated journal. Conversion
    replaces a recognized legacy journal in place. If both old and new
    journals survive a crash, automatic cleanup requires every old entry to

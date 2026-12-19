@@ -134,13 +134,14 @@ pub fn import_links_journal(legacy: &Path, target: &Path, trace: bool) -> Result
             "missing legacy journal names store".into(),
         ));
     }
-    let entries = {
+    let (entries, row_count) = {
         let mut store = NamedTypesDecorator::with_names_database_path(legacy, &names, false)
             .map_err(|error| LinkError::StorageError(format!("{error:#}")))?
             .with_indexed_lookups();
-        store.read_log_entries()?
+        super::log::read_named_entries(&mut store)?
     };
     if entries.is_empty()
+        || entries.len() != row_count
         || entries
             .iter()
             .any(|entry| entry.is_empty() || entry.contains(['\n', '\r', '\0']))

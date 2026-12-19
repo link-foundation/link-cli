@@ -322,6 +322,28 @@ fn missing_legacy_names_cannot_make_an_import_look_complete() {
 }
 
 #[test]
+fn legacy_journal_is_preserved_when_even_one_row_lost_its_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("db.links");
+    let path = make_legacy_transitions_filename(&db);
+    let names = dir.path().join("db.transitions.names.links");
+    let target = make_transitions_log_filename(&db);
+    {
+        let mut store = NamedTypesDecorator::new(&path, false).unwrap();
+        store.append_log_entry("__transactions:sequence:1").unwrap();
+        store.create(0, 0);
+        store.flush_log().unwrap();
+    }
+    fs::write(&target, "__transactions:sequence:1\n").unwrap();
+    let snapshot = || [&path, &names, &target].map(|file| fs::read(file).unwrap());
+    let before = snapshot();
+    for explicit in [None, Some(path.as_path())] {
+        assert!(open_transitions_journal(&db, explicit, false).is_err());
+        assert_eq!(snapshot(), before);
+    }
+}
+
+#[test]
 fn an_explicit_links_backed_journal_is_converted_in_place() {
     let dir = tempfile::tempdir().unwrap();
     let db = dir.path().join("db.links");

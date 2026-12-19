@@ -397,6 +397,37 @@ public sealed class TransactionsJournalCompactionTests : IDisposable
         Assert.Equal("__transactions:sequence:1\n", File.ReadAllText(target));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void LegacyJournalIsPreservedWhenARowLostItsName(bool keepFirst)
+    {
+        var db = At("db.links");
+        var path = TransitionsJournal.MakeLegacyTransitionsFilename(db);
+        var names = At("db.transitions.names.links");
+        var target = TransitionsJournal.MakeTransitionsLogFilename(db);
+        using (var store = new NamedTypesDecorator<uint>(path))
+        {
+            if (keepFirst)
+            {
+                var first = store.CreateAndUpdate(store.Constants.Null, store.Constants.Null);
+                store.SetName(first, "__transactions:sequence:1");
+            }
+            store.CreateAndUpdate(store.Constants.Null, store.Constants.Null);
+            store.Flush();
+        }
+        File.WriteAllText(target, "__transactions:sequence:1\n");
+        var data = File.ReadAllBytes(path);
+        var sidecar = File.ReadAllBytes(names);
+        foreach (var explicitPath in new string?[] { null, path })
+        {
+            Assert.Throws<InvalidDataException>(() => TransitionsJournal.Open(db, explicitPath));
+            Assert.Equal(data, File.ReadAllBytes(path));
+            Assert.Equal(sidecar, File.ReadAllBytes(names));
+            Assert.Equal("__transactions:sequence:1\n", File.ReadAllText(target));
+        }
+    }
+
     [Fact]
     public void AnExplicitLinksBackedJournalIsConvertedInPlace()
     {

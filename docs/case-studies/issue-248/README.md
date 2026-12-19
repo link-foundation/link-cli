@@ -123,6 +123,15 @@ on `fa820abe` exposed assumptions in the tests.
   Keep the [partition scenarios](../../ENGINE-CLUSTERS.md#reproduce-verification)
   on the original clock and never retry a mutation to mask a failed election.
 
+[Patch coverage](https://github.com/link-foundation/link-cli/pull/249#issuecomment-7865416123)
+pointed to the C# empty-name check. Each general log reader skips unnamed
+links. With one valid sequence marker and a second unnamed row, all three
+importers accepted a target containing just the marker and removed the
+source. Import now accounts for **every** row before checking the target.
+[Regression results](../../../dev/log/issues/248/pulls/249/follow-up.txt)
+cover both conversion in place and cleanup beside an existing journal.
+Ordinary reads keep their existing behavior.
+
 The dependency audit again found only the two coverage constraints below.
 The [standalone resolver check](../issue-219/README.md#reproduce-the-cargo-conflict)
 also failed on the latest released runner. A local fork would leave the

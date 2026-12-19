@@ -137,3 +137,25 @@ PASS paused n1 majority read and write
 PASS resumed n1 read majority value
 PASS killed n2 surviving majority served current value
 PASS no majority refused fresh read
+
+Partially named legacy journals
+https://github.com/link-foundation/link-cli/pull/249#issuecomment-7865416123
+
+The report on fa820abe showed 99.31507% patch coverage with a partial
+line in TransitionsJournal.cs. Coverlet showed two paths at line 117
+without hits. The reader had already skipped empty names before validation.
+
+Create two rows. Name only the first "__transactions:sequence:1" and write
+that same marker to the target. All three ports accepted this incomplete
+import on dd06f2c6. The tests failed with a missing expected exception
+at transactions-compaction.test.mjs:456, TransactionsJournalCompactionTests.cs:424
+and transactions_journal_compaction_tests.rs:341. Compare the number of
+entries with the number of source rows before either conversion path.
+The tests now verify refusal and byte preservation for all three files.
+
+node --test js/server/test/transactions-compaction.test.mjs
+24 passed
+dotnet test csharp -m:1 --filter 'FullyQualifiedName~TransactionsJournalCompactionTests' --collect:"XPlat Code Coverage;Format=json,cobertura"
+35 passed. Coverlet recorded all four paths at line 121 and both at 124.
+cargo test -j1 --locked --manifest-path rust/Cargo.toml --all-features --test transactions_journal_compaction_tests -- --test-threads=1
+16 passed

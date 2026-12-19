@@ -440,6 +440,27 @@ describe('journal file', () => {
     assert.equal(readFileSync(target, 'utf8'), '__transactions:sequence:1\n');
   });
 
+  it('preserves a legacy journal when even one row lost its name', () => {
+    const dir = scratchDirectory();
+    const db = join(dir, 'db.links');
+    const path = makeLegacyTransitionsFilename(db);
+    const names = join(dir, 'db.transitions.names.links');
+    const target = makeTransitionsLogFilename(db);
+    const store = NamedTypesDecorator.open(path);
+    new NamedTransitionLog(store).appendLogEntry('__transactions:sequence:1');
+    store.create(0, 0);
+    store.save();
+    writeFileSync(target, '__transactions:sequence:1\n');
+    const before = [path, names, target].map((file) => readFileSync(file));
+    for (const explicit of [null, path]) {
+      assert.throws(() => openTransitionsJournal(db, explicit).close(), InvalidFormatError);
+      assert.deepEqual(
+        [path, names, target].map((file) => readFileSync(file)),
+        before,
+      );
+    }
+  });
+
   it('converts an explicit links-backed journal in place', () => {
     const directory = scratchDirectory();
     const explicit = join(directory, 'custom.links');
