@@ -364,7 +364,7 @@ the primary filename.
 | `<name>.names.links` | C#, Rust and JavaScript | Mapping between string names and numeric link references, in the same format as its data file. |
 | `<name>.triggers.links` | C#, Rust and JavaScript | Persistent trigger definitions when triggers are not embedded. |
 | `<name>.transitions.log` | C#, Rust and JavaScript | Optional append-only transitions journal (created when `--transactions` is requested; retention bounds it). |
-| `<name>.transitions.links` | C#, Rust and JavaScript | Legacy journal. Import validates entries before publishing a text journal and removing the legacy files. |
+| `<name>.transitions.links` | C#, Rust and JavaScript | Legacy journal. Import validates entries before publication. After a crash the text journal must pass validation and start with the original entries in order before cleanup. |
 | `<name>.versioncontrol.links` | C#, Rust and JavaScript | Optional version-control branches/tags store (created when `--vc` is requested). |
 | `<name>.links.lock` | C#, Rust and JavaScript | Advisory lock sidecar. Local `clink` runs lock it under `--lock flock`, and library callers may lock it too. |
 | `<name>.links.lock.owner` | C#, Rust and JavaScript | Owner record of the exclusive `flock` holder, while one is held. |

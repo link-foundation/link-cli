@@ -81,8 +81,10 @@ transaction decision. Separate requests can interleave.
    matching pair before attempting conversion again. An explicit
    `--transactions-file` must point to a dedicated journal. Conversion
    replaces a recognized legacy journal in place. If both old and new
-   journals survive a crash, automatic cleanup requires every old entry to
-   be present in the new file. Preserve both if they disagree.
+   journals survive a crash, cleanup requires a valid text journal that
+   starts with every old entry in order. Later valid entries are allowed.
+   Trace reports any tail repair during this check. Preserve both files
+   if they disagree and verify the history before resuming writes.
 5. For a **staged engine journal** follow [check, recover and repair](ENGINE-RECOVERY.md).
    Inspect the valid prefix of each copy. An ahead replica can restore a
    missing suffix. Conflicting histories require reconciliation. Keep the

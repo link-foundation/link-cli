@@ -80,20 +80,24 @@ pub fn open_transitions_journal(
                 }
             }
             if legacy {
-                import_links_journal(path, path, trace)?;
+                return import_and_open(path, path, trace).map(|(journal, _)| journal);
             }
             path.to_path_buf()
         }
         None => {
             let path = make_transitions_log_filename(database);
             let legacy = make_legacy_transitions_filename(database);
-            if legacy.exists() {
-                import_links_journal(&legacy, &path, trace)?;
+            if legacy.try_exists()? {
+                return import_and_open(&legacy, &path, trace).map(|(journal, _)| journal);
             }
             path
         }
     };
-    let journal = FileTransitionLog::open(&path)?;
+    open_text_journal(&path, trace)
+}
+
+fn open_text_journal(path: &Path, trace: bool) -> Result<FileTransitionLog, LinkError> {
+    let journal = FileTransitionLog::open(path)?;
     if trace && journal.repaired_bytes() != 0 {
         crate::diagnostics::stderr!(
             "[Transactions] Repaired {}: discarded {} torn bytes.",
@@ -124,8 +128,18 @@ pub fn is_links_journal(path: &Path) -> Result<bool, LinkError> {
 /// anything was imported.
 ///
 /// When `target` already exists (a crash after publishing it), the legacy
-/// store is removed only if each of its entries is already in `target`.
+/// store is removed only if a valid `target` starts with all its entries.
 pub fn import_links_journal(legacy: &Path, target: &Path, trace: bool) -> Result<bool, LinkError> {
+    import_and_open(legacy, target, trace).map(|(_, imported)| imported)
+}
+
+// Keep the first open handle. Reopening after cleanup would hide a repair
+// made while checking an interrupted import.
+fn import_and_open(
+    legacy: &Path,
+    target: &Path,
+    trace: bool,
+) -> Result<(FileTransitionLog, bool), LinkError> {
     let names = NamedTypesDecorator::make_names_database_filename(legacy);
     // Never initialize a missing sidecar and mistake an empty entry list
     // for proof that an existing target contains the entire journal.
@@ -162,11 +176,11 @@ pub fn import_links_journal(legacy: &Path, target: &Path, trace: bool) -> Result
     }
     drop(journal);
     let in_place = legacy == target;
-    if !in_place && target.exists() {
-        let mut existing = FileTransitionLog::open(target)?;
-        let present: std::collections::HashSet<String> =
-            existing.read_log_entries()?.into_iter().collect();
-        if entries.iter().all(|entry| present.contains(entry)) {
+    if !in_place && target.try_exists()? {
+        let mut existing = open_text_journal(target, trace)?;
+        let current = existing.read_log_entries()?;
+        if current.starts_with(&entries) {
+            super::journal_validation::RecoveryJournal::<u32>::parse(current.into_iter())?;
             remove_legacy(legacy, &names)?;
         } else if trace {
             crate::diagnostics::stderr!(
@@ -175,7 +189,7 @@ pub fn import_links_journal(legacy: &Path, target: &Path, trace: bool) -> Result
                 target.display()
             );
         }
-        return Ok(false);
+        return Ok((existing, false));
     }
     let temporary = import_path(target);
     {
@@ -196,7 +210,7 @@ pub fn import_links_journal(legacy: &Path, target: &Path, trace: bool) -> Result
     } else {
         remove_if_exists(&names)?;
     }
-    FileTransitionLog::open(target)?; // syncs the directory entries
+    let journal = open_text_journal(target, trace)?; // syncs the directory entries
     if trace {
         crate::diagnostics::stderr!(
             "[Transactions] Imported {} entries from legacy journal {} into {}.",
@@ -205,7 +219,7 @@ pub fn import_links_journal(legacy: &Path, target: &Path, trace: bool) -> Result
             target.display()
         );
     }
-    Ok(true)
+    Ok((journal, true))
 }
 
 fn import_path(target: &Path) -> PathBuf {

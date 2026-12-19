@@ -467,6 +467,46 @@ public sealed class TransactionsJournalCompactionTests : IDisposable
     }
 
     [Fact]
+    public void ResumingAnInterruptedImportKeepsTheFirstRepairCount()
+    {
+        var db = At("db.links");
+        var legacy = TransitionsJournal.MakeLegacyTransitionsFilename(db);
+        var target = TransitionsJournal.MakeTransitionsLogFilename(db);
+        const string entry = "__transactions:sequence:1";
+        LegacyJournal(legacy, entry);
+        File.WriteAllText(target, entry + "\nbad");
+        foreach (var expected in new long[] { 3, 0 })
+        {
+            using var log = TransitionsJournal.Open(db, null, trace: true);
+            Assert.Equal(expected, log.RepairedBytes);
+            Assert.Equal([entry], log.ReadLogEntries());
+        }
+        Assert.False(File.Exists(legacy));
+    }
+
+    [Fact]
+    public void InvalidOrReorderedTargetKeepsTheOriginalJournal()
+    {
+        var db = At("db.links");
+        var legacy = TransitionsJournal.MakeLegacyTransitionsFilename(db);
+        var names = At("db.transitions.names.links");
+        var target = TransitionsJournal.MakeTransitionsLogFilename(db);
+        string[] entries = ["__transactions:sequence:1", "__transactions:applied:1"];
+        LegacyJournal(legacy, entries);
+        var data = File.ReadAllBytes(legacy);
+        var sidecar = File.ReadAllBytes(names);
+        File.WriteAllText(target, string.Join("\n", entries) + "\n__transactions:sequence:0\n");
+        Assert.Throws<InvalidDataException>(() => TransitionsJournal.Open(db, null));
+        Assert.Equal(data, File.ReadAllBytes(legacy));
+        Assert.Equal(sidecar, File.ReadAllBytes(names));
+        Array.Reverse(entries);
+        File.WriteAllLines(target, entries);
+        Assert.False(TransitionsJournal.ImportLinksJournal(legacy, target));
+        Assert.Equal(data, File.ReadAllBytes(legacy));
+        Assert.Equal(sidecar, File.ReadAllBytes(names));
+    }
+
+    [Fact]
     public async Task ClinkKeepsItsJournalInABoundedTextFile()
     {
         var db = At("data.links");

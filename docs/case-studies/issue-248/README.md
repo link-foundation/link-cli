@@ -132,6 +132,16 @@ source. Import now accounts for **every** row before checking the target.
 cover both conversion in place and cleanup beside an existing journal.
 Ordinary reads keep their existing behavior.
 
+When both journals survived an interrupted import, cleanup opened the
+text file, checked set membership and closed the handle. A second open
+reported zero repaired bytes even if the first open had discarded a torn
+tail. A copy with an invalid sequence marker after the original records
+could also pass the membership check. The three implementations now
+return the first handle and its repair count. They compare the imported
+prefix in order, then run recovery validation on the full text history
+before deleting either source file. This allows valid later appends and
+preserves the original if entries were reordered or recovery fails.
+
 The dependency audit again found only the two coverage constraints below.
 The [standalone resolver check](../issue-219/README.md#reproduce-the-cargo-conflict)
 also failed on the latest released runner. A local fork would leave the

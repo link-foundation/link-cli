@@ -380,6 +380,44 @@ fn a_legacy_store_left_by_a_crash_is_removed_only_once_fully_imported() {
 }
 
 #[test]
+fn resuming_an_interrupted_import_keeps_the_first_repair_count() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("db.links");
+    let legacy = make_legacy_transitions_filename(&db);
+    let target = make_transitions_log_filename(&db);
+    let entry = "__transactions:sequence:1";
+    legacy_journal(&legacy, &[entry]);
+    fs::write(&target, format!("{entry}\nbad")).unwrap();
+    for expected in [3, 0] {
+        let mut log = open_transitions_journal(&db, None, true).unwrap();
+        assert_eq!(log.repaired_bytes(), expected);
+        assert_eq!(log.read_log_entries().unwrap(), [entry]);
+    }
+    assert!(!legacy.exists());
+}
+
+#[test]
+fn invalid_or_reordered_target_keeps_the_original_journal() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("db.links");
+    let legacy = make_legacy_transitions_filename(&db);
+    let names = dir.path().join("db.transitions.names.links");
+    let target = make_transitions_log_filename(&db);
+    let mut entries = ["__transactions:sequence:1", "__transactions:applied:1"];
+    legacy_journal(&legacy, &entries);
+    let snapshot = || [&legacy, &names].map(|file| fs::read(file).unwrap());
+    let before = snapshot();
+    let invalid = format!("{}\n__transactions:sequence:0\n", entries.join("\n"));
+    fs::write(&target, invalid).unwrap();
+    assert!(open_transitions_journal(&db, None, false).is_err());
+    assert_eq!(snapshot(), before);
+    entries.reverse();
+    fs::write(&target, format!("{}\n", entries.join("\n"))).unwrap();
+    assert!(!import_links_journal(&legacy, &target, false).unwrap());
+    assert_eq!(snapshot(), before);
+}
+
+#[test]
 fn clink_keeps_its_journal_in_a_bounded_text_file() {
     let dir = tempfile::tempdir().unwrap();
     let db = dir.path().join("data.links");

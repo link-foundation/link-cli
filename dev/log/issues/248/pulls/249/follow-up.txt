@@ -178,3 +178,31 @@ byte for byte. The parity manifest includes the new modules.
 
 cargo test -j1 --locked --manifest-path rust/Cargo.toml --all-features --test cli_argument_contract_tests --test cli_arguments_tests --test link_storage_tests --test cli_s3_tests -- --test-threads=1
 60 passed
+
+Resuming a legacy import after publication on 4929e6e0
+https://github.com/link-foundation/link-cli/pull/249
+
+Two new cases failed in each port. A text copy containing a complete
+sequence record and a three-byte torn suffix was repaired by the first
+open. Cleanup closed the handle and the caller saw zero repaired bytes.
+A text copy with the two legacy entries followed by the invalid complete
+record "__transactions:sequence:0" passed the set membership test, which
+permitted deletion of the source before recovery could reject the target.
+
+Return the same handle to the caller. Compare the prefix in order and
+validate the whole target before removing either legacy file. Reopening
+now reports three bytes once and zero the next time. Both source files
+match their original bytes after an invalid or reordered target.
+
+node --test js/server/test/transactions-compaction.test.mjs
+26 passed. Bun passed 26 tests. Deno passed 26 steps from js/server.
+cargo test -j1 --locked --manifest-path rust/Cargo.toml --all-features --test transactions_journal_compaction_tests -- --test-threads=1
+18 passed
+dotnet test csharp -m:1 --filter 'FullyQualifiedName~TransactionsJournalCompactionTests' --collect:"XPlat Code Coverage;Format=json,cobertura"
+37 passed. Coverlet recorded all 28 changed executable lines and all
+eight changed branches in TransitionsJournal.cs relative to 4929e6e0.
+node examples/binary-compat/mixed-writers.mjs
+Three concurrent writers, three distinct commits, all names visible to each port.
+All three ports kept the tag and released their locks with failed trace output.
+npm --prefix js/server run test:coverage
+1997 passed. 100% measured lines, functions and branches.

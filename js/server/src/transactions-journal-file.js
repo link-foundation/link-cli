@@ -55,13 +55,18 @@ const removeIfExists = (path) => io(() => removeFile(path));
  * anything was imported.
  *
  * When `target` already exists (a crash after publishing it), the legacy
- * store is removed only if each of its entries is already in `target`.
+ * store is removed only if a valid `target` starts with all its entries.
  */
-export function importLinksJournal(
-  legacy,
-  target,
-  { trace = false, stderr = process.stderr } = {},
-) {
+export function importLinksJournal(legacy, target, options = {}) {
+  const { journal, imported } = importAndOpen(legacy, target, options);
+  journal.close();
+  return imported;
+}
+
+// Keep the first open handle. Reopening after cleanup would hide a repair
+// made while checking an interrupted import.
+function importAndOpen(legacy, target, options) {
+  const { trace = false, stderr = process.stderr } = options;
   const names = makeNamesDatabaseFilename(legacy);
   // Opening a missing names store would create it and make every entry
   // appear to be present in any target, even an empty one.
@@ -88,23 +93,24 @@ export function importLinksJournal(
   }
   const inPlace = legacy === target;
   if (!inPlace && existsSync(target)) {
-    const existing = FileTransitionLog.open(target);
-    let present;
+    const journal = openTextJournal(target, options);
     try {
-      present = new Set(existing.readLogEntries());
-    } finally {
-      existing.close();
+      const current = journal.readLogEntries();
+      if (entries.every((entry, index) => current[index] === entry)) {
+        parseJournal(current);
+        removeIfExists(legacy);
+        removeIfExists(names);
+      } else if (trace) {
+        writeDiagnosticLine(
+          stderr,
+          `[Transactions] Kept legacy journal ${legacy}: ${target} already exists.`,
+        );
+      }
+      return { journal, imported: false };
+    } catch (error) {
+      journal.close();
+      throw error;
     }
-    if (entries.every((entry) => present.has(entry))) {
-      removeIfExists(legacy);
-      removeIfExists(names);
-    } else if (trace) {
-      writeDiagnosticLine(
-        stderr,
-        `[Transactions] Kept legacy journal ${legacy}: ${target} already exists.`,
-      );
-    }
-    return false;
   }
   const temporary = `${target}.import`;
   io(() => {
@@ -120,14 +126,14 @@ export function importLinksJournal(
   syncParentDirectory(target);
   if (!inPlace) removeIfExists(legacy);
   removeIfExists(names);
-  FileTransitionLog.open(target).close(); // syncs the directory entries
+  const journal = openTextJournal(target, options); // syncs the directory entries
   if (trace) {
     writeDiagnosticLine(
       stderr,
       `[Transactions] Imported ${entries.length} entries from legacy journal ${legacy} into ${target}.`,
     );
   }
-  return true;
+  return { journal, imported: true };
 }
 
 /**
@@ -151,13 +157,17 @@ export function openTransitionsJournal(database, explicit, options = {}) {
     if (lockOrder(paths).length !== paths.length) {
       throw new InvalidFormatError('transactions file overlaps database or names store');
     }
-    if (legacy) importLinksJournal(explicit, explicit, options);
+    if (legacy) return importAndOpen(explicit, explicit, options).journal;
     path = explicit;
   } else {
     path = makeTransitionsLogFilename(database);
     const legacy = makeLegacyTransitionsFilename(database);
-    if (existsSync(legacy)) importLinksJournal(legacy, path, options);
+    if (existsSync(legacy)) return importAndOpen(legacy, path, options).journal;
   }
+  return openTextJournal(path, options);
+}
+
+function openTextJournal(path, options) {
   const journal = FileTransitionLog.open(path);
   const { trace = false, stderr = process.stderr } = options;
   if (trace && journal.repairedBytes !== 0) {

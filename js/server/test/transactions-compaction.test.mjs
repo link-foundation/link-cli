@@ -497,6 +497,45 @@ describe('journal file', () => {
     assert.deepEqual(linesOf(target), entries);
   });
 
+  it('keeps the first repair count when resuming an interrupted import', () => {
+    const db = join(scratchDirectory(), 'db.links');
+    const legacy = makeLegacyTransitionsFilename(db);
+    const target = makeTransitionsLogFilename(db);
+    const entry = '__transactions:sequence:1';
+    legacyJournal(legacy, [entry]);
+    writeFileSync(target, entry + '\nbad');
+    const stderr = capture();
+    for (const expected of [3, 0]) {
+      const log = openTransitionsJournal(db, null, { trace: true, stderr });
+      try {
+        assert.equal(log.repairedBytes, expected);
+        assert.deepEqual(log.readLogEntries(), [entry]);
+      } finally {
+        log.close();
+      }
+    }
+    assert.equal(stderr.text, `[Transactions] Repaired ${target}: discarded 3 torn bytes.\n`);
+    assert.equal(existsSync(legacy), false);
+  });
+
+  it('retains the original if the published journal is invalid or reordered', () => {
+    const dir = scratchDirectory();
+    const db = join(dir, 'db.links');
+    const legacy = makeLegacyTransitionsFilename(db);
+    const names = join(dir, 'db.transitions.names.links');
+    const target = makeTransitionsLogFilename(db);
+    const entries = ['__transactions:sequence:1', '__transactions:applied:1'];
+    legacyJournal(legacy, entries);
+    const snapshot = () => [readFileSync(legacy), readFileSync(names)];
+    const original = snapshot();
+    writeFileSync(target, entries.join('\n') + '\n__transactions:sequence:0\n');
+    assert.throws(() => openTransitionsJournal(db, null).close(), InvalidFormatError);
+    assert.deepEqual(snapshot(), original);
+    writeFileSync(target, entries.toReversed().join('\n') + '\n');
+    assert.equal(importLinksJournal(legacy, target), false);
+    assert.deepEqual(snapshot(), original);
+  });
+
   it('reports a journal it cannot read', { skip: NO_POSIX_PERMISSIONS }, () => {
     const directory = join(scratchDirectory(), 'sub');
     mkdirSync(directory);
