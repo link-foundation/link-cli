@@ -49,7 +49,7 @@ internal static class CliServe
             PrintBanner(listener.Endpoints);
             if (trace)
             {
-                Console.Error.WriteLine($"clink: forwarding to {endpoint}");
+                DiagnosticOutput.WriteErrorLine($"clink: forwarding to {endpoint}");
             }
             IpcTransports.Relay(listener, endpoint);
         }

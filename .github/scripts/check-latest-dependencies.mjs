@@ -144,10 +144,24 @@ function splitTomlComment(line) {
 export function parseCargoManifest(text) {
   const dependencies = [];
   let table = null; // 'list' inside [dependencies], or the name of [dependencies.NAME]
+  let pending = null;
   for (const raw of text.split('\n')) {
-    const [code, comment] = splitTomlComment(raw);
-    const line = code.trim();
+    const [code, note] = splitTomlComment(raw);
+    let comment = note;
+    let line = code.trim();
     if (line === '') continue;
+    // An inline table may contain a multiline array (e.g. windows-sys).
+    // Only comments on the opening or closing line can hold it back.
+    if (pending) {
+      pending.parts.push(line);
+      if (!line.endsWith('}')) continue;
+      line = pending.parts.join(' ');
+      comment = pending.comment + ' ' + note;
+      pending = null;
+    } else if (table === 'list' && /^[\w-]+\s*=\s*\{/.test(line) && !line.endsWith('}')) {
+      pending = { parts: [line], comment: note };
+      continue;
+    }
     const header = /^\[(.+)\]$/.exec(line);
     if (header) {
       const path = header[1].trim();

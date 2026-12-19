@@ -67,7 +67,7 @@ The rewrite goes to `<path>.compact`, which is fsynced and renamed over the log,
 
 ### 4.3 Migration (R6)
 
-On open, an existing `<db>.transitions.links` store is copied into a temporary file, entry by entry. That file is fsynced and renamed to `<db>.transitions.log`, and only then are the legacy files deleted. If a crash leaves both, the legacy store is deleted only when the journal already holds every one of its entries. An explicit `--transactions-file` that still contains a links store is converted in place the same way. The journal file is recognized because every entry starts with `__transactions:`.
+On open, an existing `<db>.transitions.links` store is copied into a temporary file, entry by entry. That file is fsynced and renamed to `<db>.transitions.log`, and only then are the legacy files deleted. If a crash leaves both, the legacy store is deleted only when the journal passes recovery validation and starts with every legacy entry in order. See the [interrupted import checks](../issue-248/README.md#follow-up-verification). An explicit `--transactions-file` that still contains a links store is converted in place the same way. The journal file is recognized because every entry starts with `__transactions:`.
 
 ### 4.4 Library API
 

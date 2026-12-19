@@ -18,6 +18,7 @@
 // `TriggerStore` decides where the triggers live: a sidecar store
 // (`<db>.triggers.links` by default, see `makeTriggersDatabaseFilename`) or
 // the decorated database itself, the `--embed-triggers` mode.
+import { writeDiagnosticLine } from './error-report.js';
 import { NamedTypeLinks } from './named-type-links.js';
 import { formatIdentifier, parse } from './query-parser.js';
 import { QueryProcessor } from './query-processor.js';
@@ -400,7 +401,7 @@ export class PersistentTransformationDecorator extends NamedTypeLinks {
   }
 
   #traceMsg(message) {
-    if (this.#trace) this.#stdout.write(`[PersistentTransformation] ${message}\n`);
+    if (this.#trace) writeDiagnosticLine(this.#stdout, `[PersistentTransformation] ${message}`);
   }
 
   tryCreate(source, target) {
@@ -500,6 +501,10 @@ export class PersistentTransformationDecorator extends NamedTypeLinks {
 
   removeName(id) {
     return this.#links.removeName(id);
+  }
+
+  beginRequest() {
+    return this.#links.beginRequest?.();
   }
 
   save() {

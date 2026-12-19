@@ -1,4 +1,6 @@
 using System.Text;
+using Platform.Data;
+using Platform.Data.Doublets;
 
 namespace Foundation.Data.Doublets.Cli;
 
@@ -47,16 +49,38 @@ public static class TransitionsJournal
         string path;
         if (!string.IsNullOrWhiteSpace(explicitPath))
         {
-            if (IsLinksJournal(explicitPath)) ImportLinksJournal(explicitPath, explicitPath, trace);
+            // Open removes a stale compaction copy. Legacy conversion also
+            // writes an import file and deletes the old names store.
+            var legacy = IsLinksJournal(explicitPath);
+            List<string> paths = [database, NamedTypesDecorator<uint>.MakeNamesDatabaseFilename(database),
+                explicitPath, FileTransitionLog.CompactionPath(explicitPath)];
+            if (legacy)
+            {
+                paths.Add(explicitPath + ".import");
+                paths.Add(NamedTypesDecorator<uint>.MakeNamesDatabaseFilename(explicitPath));
+            }
+            if (StoreLock.LockOrder(paths).Count != paths.Count)
+                throw new InvalidDataException("transactions file overlaps database or names store");
+            if (legacy) return ImportAndOpen(explicitPath, explicitPath, trace).Journal;
             path = explicitPath;
         }
         else
         {
             path = MakeTransitionsLogFilename(database);
             var legacy = MakeLegacyTransitionsFilename(database);
-            if (File.Exists(legacy)) ImportLinksJournal(legacy, path, trace);
+            if (File.Exists(legacy)) return ImportAndOpen(legacy, path, trace).Journal;
         }
-        return FileTransitionLog.Open(path);
+        return OpenTextJournal(path, trace);
+    }
+
+    private static FileTransitionLog OpenTextJournal(string path, bool trace)
+    {
+        var journal = FileTransitionLog.Open(path);
+        if (trace && journal.RepairedBytes != 0)
+        {
+            DiagnosticOutput.WriteErrorLine($"[Transactions] Repaired {path}: discarded {journal.RepairedBytes} torn bytes.");
+        }
+        return journal;
     }
 
     /// <summary>
@@ -83,35 +107,61 @@ public static class TransitionsJournal
     /// </summary>
     /// <remarks>
     /// When <paramref name="target"/> already exists (a crash after
-    /// publishing it), the legacy store is removed only if each of its
-    /// entries is already in <paramref name="target"/>.
+    /// publishing it), the legacy store is removed only if a valid
+    /// <paramref name="target"/> starts with all its entries.
     /// </remarks>
     public static bool ImportLinksJournal(string legacy, string target, bool trace = false)
     {
+        var (journal, imported) = ImportAndOpen(legacy, target, trace);
+        journal.Dispose();
+        return imported;
+    }
+
+    // Keep the first open handle. Reopening after cleanup would hide a repair
+    // made while checking an interrupted import.
+    private static (FileTransitionLog Journal, bool Imported) ImportAndOpen(string legacy, string target, bool trace)
+    {
         var names = NamedTypesDecorator<uint>.MakeNamesDatabaseFilename(legacy);
         IReadOnlyList<string> entries;
-        using (var store = new NamedTypesDecorator<uint>(legacy, trace))
+        // Open a private view so a failed import never initializes a missing
+        // names store or converts the input to a different file format.
+        if (!File.Exists(names)) throw new InvalidDataException("missing legacy journal names store");
+        using (var store = NamedTypesDecorator<uint>.OpenReadOnly(legacy, trace))
         {
             entries = new NamedTypesTransitionLog<uint>(store, flush: null).ReadLogEntries();
+            // The general reader skips unnamed rows. Import deletes its source,
+            // so it needs a nonempty name for every legacy row.
+            var any = store.Constants.Any;
+            if (entries.Count == 0 || entries.Count != store.Count(any, any, any))
+                throw new InvalidDataException("missing legacy journal entries");
         }
+        if (entries.Any(entry => entry.AsSpan().IndexOfAny('\n', '\r', '\0') >= 0))
+            throw new InvalidDataException("invalid legacy journal entries");
+        TransactionsDecorator<uint>.ValidateImport(entries);
         var inPlace = string.Equals(Path.GetFullPath(legacy), Path.GetFullPath(target), StringComparison.Ordinal);
         if (!inPlace && File.Exists(target))
         {
-            HashSet<string> present;
-            using (var existing = FileTransitionLog.Open(target))
+            var existing = OpenTextJournal(target, trace);
+            try
             {
-                present = new HashSet<string>(existing.ReadLogEntries(), StringComparer.Ordinal);
+                var current = existing.ReadLogEntries();
+                if (current.Take(entries.Count).SequenceEqual(entries, StringComparer.Ordinal))
+                {
+                    TransactionsDecorator<uint>.ValidateImport(current);
+                    File.Delete(legacy);
+                    File.Delete(names);
+                }
+                else if (trace)
+                {
+                    DiagnosticOutput.WriteLine($"[Transactions] Kept legacy journal {legacy}: {target} already exists.");
+                }
+                return (existing, false);
             }
-            if (entries.All(present.Contains))
+            catch
             {
-                File.Delete(legacy);
-                File.Delete(names);
+                existing.Dispose();
+                throw;
             }
-            else if (trace)
-            {
-                DiagnosticOutput.WriteLine($"[Transactions] Kept legacy journal {legacy}: {target} already exists.");
-            }
-            return false;
         }
         var temporary = target + ".import";
         using (var file = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None))
@@ -122,13 +172,14 @@ public static class TransitionsJournal
             file.Flush(flushToDisk: true);
         }
         File.Move(temporary, target, overwrite: true);
+        FileTransitionLog.SyncParentDirectory(target);
         if (!inPlace) File.Delete(legacy);
         File.Delete(names);
-        FileTransitionLog.Open(target).Dispose(); // syncs the directory entries
+        var journal = OpenTextJournal(target, trace); // syncs the directory entries
         if (trace)
         {
             DiagnosticOutput.WriteLine($"[Transactions] Imported {entries.Count} entries from legacy journal {legacy} into {target}.");
         }
-        return true;
+        return (journal, true);
     }
 }

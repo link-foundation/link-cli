@@ -26,7 +26,9 @@ pub(super) struct RecoveryJournal<T> {
 }
 
 impl<T: LinkReference> RecoveryJournal<T> {
-    pub(super) fn parse(entries: Vec<String>) -> Result<Self, LinkError> {
+    pub(super) fn parse(
+        entries: impl ExactSizeIterator<Item = impl AsRef<str> + Into<String>>,
+    ) -> Result<Self, LinkError> {
         let mut transitions = HashMap::new();
         let mut committed = HashSet::new();
         let mut rolled_back = HashSet::new();
@@ -37,7 +39,8 @@ impl<T: LinkReference> RecoveryJournal<T> {
         let mut image_owners = HashMap::<u128, usize>::new();
         let mut last_decision = None;
         let entry_count = entries.len();
-        for entry in entries {
+        for raw in entries {
+            let entry = raw.as_ref();
             if let Some(payload) = entry.strip_prefix(TRANSITION_NAME_PREFIX) {
                 if payload.starts_with("v3|") {
                     let image = UndoImage::<T>::parse(payload)?;
@@ -80,14 +83,14 @@ impl<T: LinkReference> RecoveryJournal<T> {
                     return Err(contradiction(owner));
                 }
                 committed.insert(owner);
-                last_decision = Some(entry);
+                last_decision = Some(raw.into());
             } else if let Some(owner) = entry.strip_prefix(ROLLBACK_MARKER_PREFIX) {
                 let owner = parse_owner(owner, "rollback")?;
                 if committed.contains(&owner) {
                     return Err(contradiction(owner));
                 }
                 rolled_back.insert(owner);
-                last_decision = Some(entry);
+                last_decision = Some(raw.into());
             } else if let Some(value) = entry.strip_prefix(SEQUENCE_MARKER_PREFIX) {
                 let seq = value
                     .parse::<i64>()

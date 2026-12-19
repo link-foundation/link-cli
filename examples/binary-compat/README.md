@@ -37,3 +37,22 @@ when two files differ:
 ```sh
 node examples/binary-compat/dump-doublets.mjs db.links
 ```
+
+## Concurrent transactional writers
+
+With the same release builds and Node.js 26+, run
+
+```sh
+CLINK_RUST=rust/target/release/clink \
+CLINK_CSHARP="dotnet csharp/Foundation.Data.Doublets.Cli/bin/Release/net10.0/clink.dll" \
+  node examples/binary-compat/mixed-writers.mjs
+```
+
+This starts one writer per implementation on a shared temporary database.
+Every writer uses synchronous transactions and the default OS lock. Every
+implementation must then recover all three names. The journal must contain
+exactly three distinct decisions. On Linux the example also redirects both
+trace streams to `/dev/full` during branch creation. Each CLI must still
+save the tag and release its locks for an immediate read. The `binary-compat`
+job runs these checks after the sequential matrix.
+See [sharing and recovery](../../docs/RESILIENCE.md).

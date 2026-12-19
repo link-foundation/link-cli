@@ -147,6 +147,8 @@ export class WasmEngine {
   begin(): EngineClient;
   /** Drains queued requests, consumes all members and shares one flush. */
   commitGroup(sessions: EngineClient[]): Promise<GroupCommitOutcome[]>;
+  /** Stage edits on a private memory fork. The helper owns commit and cleanup. */
+  forkAndMerge(edit: (session: EngineClient) => void | Promise<void>): Promise<bigint>;
   fork(options?: EngineOptions, journal?: string[] | CommitLog): WasmBranch;
   resumeBranch(journal: string[] | CommitLog, mergeBaseRecord: string, options?: EngineOptions): WasmBranch;
   snapshot(revision?: AddressInput): { revision: bigint; rows: (Link & { name: string | null })[] };

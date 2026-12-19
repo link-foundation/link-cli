@@ -8,6 +8,7 @@
 // `openJournal(database, explicit)` opens the transitions journal (main.js
 // passes `openTransitionsJournal` of transactions-journal-file.js), and `out`
 // and `err` are the standard streams.
+import { writeDiagnosticLine } from './error-report.js';
 import { runMigrations } from './main-migrations.js';
 import { trim } from './text-storage-format.js';
 import { TransactionsDecorator } from './transactions.js';
@@ -171,7 +172,8 @@ async function runVc(cli, tx, context) {
     const seq = resolveSequence(vc, cli.checkout);
     if (seq === null) throw new Error(`Unknown checkout point '${cli.checkout}'.`);
     vc.checkout(seq);
-    if (cli.trace) out.write(`Checked out seq ${seq} on branch '${vc.currentBranch}'.\n`);
+    if (cli.trace)
+      writeDiagnosticLine(out, `Checked out seq ${seq} on branch '${vc.currentBranch}'.`);
   }
 
   // 2) --branch [--branch-from] (creates if missing, then switches).
@@ -179,17 +181,18 @@ async function runVc(cli, tx, context) {
     const name = cli.branch;
     if (!vc.listBranches().some((info) => info.name === name)) {
       vc.branch(name, cli.branchFrom);
-      if (cli.trace) out.write(`Created branch '${name}'.\n`);
+      if (cli.trace) writeDiagnosticLine(out, `Created branch '${name}'.`);
     }
     vc.switchBranch(name);
-    if (cli.trace) out.write(`Switched to branch '${name}'.\n`);
+    if (cli.trace) writeDiagnosticLine(out, `Switched to branch '${name}'.`);
   }
 
   // 3) --tag.
   if (cli.tag != null) {
     const [name, seq] = resolveTag(vc, cli.tag);
     vc.tag(name, seq);
-    if (cli.trace) out.write(`Tagged '${name}' at seq ${seq ?? vc.currentSequence()}.\n`);
+    if (cli.trace)
+      writeDiagnosticLine(out, `Tagged '${name}' at seq ${seq ?? vc.currentSequence()}.`);
   }
 
   // 4) --list-branches / --list-tags (terminal).

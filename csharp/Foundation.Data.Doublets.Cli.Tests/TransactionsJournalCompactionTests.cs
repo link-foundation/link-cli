@@ -223,6 +223,23 @@ public sealed class TransactionsJournalCompactionTests : IDisposable
     }
 
     [Fact]
+    public void InteriorDamageAndOverlappingStoresArePreserved()
+    {
+        var db = Path.Combine(_directory, "db.links");
+        foreach (var path in new[] { db, Path.Combine(_directory, "db.names.links") })
+        {
+            File.WriteAllText(path, "(1 1 1)\n");
+            Assert.Throws<InvalidDataException>(() => TransitionsJournal.Open(db, path));
+            Assert.Equal("(1 1 1)\n", File.ReadAllText(path));
+        }
+        const string Damaged = "before\n\0damaged\nafter\n";
+        File.WriteAllText(Journal, Damaged);
+        using var log = FileTransitionLog.Open(Journal);
+        Assert.Throws<InvalidDataException>(() => log.ReadLogEntries());
+        Assert.Equal(Damaged, Text(Journal));
+    }
+
+    [Fact]
     public void TornTailRepairScansAcrossChunks()
     {
         var line = new string('a', 10_000);
@@ -329,6 +346,89 @@ public sealed class TransactionsJournalCompactionTests : IDisposable
     }
 
     [Fact]
+    public void CustomJournalCleanupCannotRemoveTheDatabaseOrItsNames()
+    {
+        var path = At("db.log");
+        var compact = At("db.log.compact");
+        File.WriteAllText(compact, "keep");
+        Assert.Throws<InvalidDataException>(() => TransitionsJournal.Open(compact, path));
+        Assert.Equal("keep", File.ReadAllText(compact));
+        LegacyJournal(path, "__transactions:sequence:3");
+        var names = At("db.names.links");
+        var before = File.ReadAllBytes(names);
+        Assert.Throws<InvalidDataException>(() => TransitionsJournal.Open(At("db.links"), path));
+        Assert.Throws<InvalidDataException>(() => TransitionsJournal.Open(At("db.log.import"), path));
+        Assert.Equal(before, File.ReadAllBytes(names));
+    }
+
+    [Theory]
+    [InlineData("project", "unrelated")]
+    [InlineData("__transactions:unknown", "unrelated")]
+    [InlineData("__transactions:sequence:0", "invalid")]
+    [InlineData("__transactions:sequence:1", "bad\nline")]
+    public void LegacyImportPreservesUnrelatedAndMalformedStores(string first, string second)
+    {
+        var db = At("db.links");
+        var path = TransitionsJournal.MakeLegacyTransitionsFilename(db);
+        var names = At("db.transitions.names.links");
+        LegacyJournal(path, first, second);
+        var data = File.ReadAllBytes(path);
+        var sidecar = File.ReadAllBytes(names);
+        foreach (var explicitPath in new string?[] { path, null })
+        {
+            Assert.Throws<InvalidDataException>(() => TransitionsJournal.Open(db, explicitPath));
+            Assert.Equal(data, File.ReadAllBytes(path));
+            Assert.Equal(sidecar, File.ReadAllBytes(names));
+            Assert.False(File.Exists(TransitionsJournal.MakeTransitionsLogFilename(db)));
+        }
+    }
+
+    [Fact]
+    public void MissingLegacyNamesCannotMakeAnImportLookComplete()
+    {
+        var db = At("db.links");
+        var path = TransitionsJournal.MakeLegacyTransitionsFilename(db);
+        var target = TransitionsJournal.MakeTransitionsLogFilename(db);
+        File.WriteAllText(path, "(1 1 1)\n");
+        File.WriteAllText(target, "__transactions:sequence:1\n");
+        Assert.Throws<InvalidDataException>(() => TransitionsJournal.Open(db, null));
+        Assert.Equal("(1 1 1)\n", File.ReadAllText(path));
+        Assert.False(File.Exists(At("db.transitions.names.links")));
+        Assert.Equal("__transactions:sequence:1\n", File.ReadAllText(target));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void LegacyJournalIsPreservedWhenARowLostItsName(bool keepFirst)
+    {
+        var db = At("db.links");
+        var path = TransitionsJournal.MakeLegacyTransitionsFilename(db);
+        var names = At("db.transitions.names.links");
+        var target = TransitionsJournal.MakeTransitionsLogFilename(db);
+        using (var store = new NamedTypesDecorator<uint>(path))
+        {
+            if (keepFirst)
+            {
+                var first = store.CreateAndUpdate(store.Constants.Null, store.Constants.Null);
+                store.SetName(first, "__transactions:sequence:1");
+            }
+            store.CreateAndUpdate(store.Constants.Null, store.Constants.Null);
+            store.Flush();
+        }
+        File.WriteAllText(target, "__transactions:sequence:1\n");
+        var data = File.ReadAllBytes(path);
+        var sidecar = File.ReadAllBytes(names);
+        foreach (var explicitPath in new string?[] { null, path })
+        {
+            Assert.Throws<InvalidDataException>(() => TransitionsJournal.Open(db, explicitPath));
+            Assert.Equal(data, File.ReadAllBytes(path));
+            Assert.Equal(sidecar, File.ReadAllBytes(names));
+            Assert.Equal("__transactions:sequence:1\n", File.ReadAllText(target));
+        }
+    }
+
+    [Fact]
     public void AnExplicitLinksBackedJournalIsConvertedInPlace()
     {
         var db = At("db.links");
@@ -343,20 +443,67 @@ public sealed class TransactionsJournalCompactionTests : IDisposable
         Assert.Equal(entries, Lines(explicitPath));
     }
 
-    [Fact]
-    public void ALegacyStoreLeftByACrashIsRemovedOnlyOnceFullyImported()
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    public void ALegacyStoreLeftByACrashIsRemovedOnlyOnceFullyImported(string ending)
     {
         var db = At("db.links");
         var legacy = TransitionsJournal.MakeLegacyTransitionsFilename(db);
         var target = TransitionsJournal.MakeTransitionsLogFilename(db);
-        LegacyJournal(legacy, "a", "b");
-        File.WriteAllText(target, "a\n");
+        string[] entries = ["__transactions:sequence:1", "__transactions:applied:1", "__transactions:sequence:2"];
+        LegacyJournal(legacy, entries[..2]);
+        File.WriteAllText(target, entries[0] + ending);
         Assert.False(TransitionsJournal.ImportLinksJournal(legacy, target, trace: true));
         Assert.True(File.Exists(legacy));
-        File.WriteAllText(target, "a\nb\nc\n");
-        TransitionsJournal.Open(db, null).Dispose();
+        var complete = string.Join(ending, entries) + ending;
+        File.WriteAllText(target, complete);
+        using (var journal = TransitionsJournal.Open(db, null))
+        {
+            Assert.Equal(entries, journal.ReadLogEntries());
+        }
         Assert.False(File.Exists(legacy));
-        Assert.Equal(["a", "b", "c"], Lines(target));
+        Assert.Equal(System.Text.Encoding.UTF8.GetBytes(complete), File.ReadAllBytes(target));
+    }
+
+    [Fact]
+    public void ResumingAnInterruptedImportKeepsTheFirstRepairCount()
+    {
+        var db = At("db.links");
+        var legacy = TransitionsJournal.MakeLegacyTransitionsFilename(db);
+        var target = TransitionsJournal.MakeTransitionsLogFilename(db);
+        const string entry = "__transactions:sequence:1";
+        LegacyJournal(legacy, entry);
+        File.WriteAllText(target, entry + "\nbad");
+        foreach (var expected in new long[] { 3, 0 })
+        {
+            using var log = TransitionsJournal.Open(db, null, trace: true);
+            Assert.Equal(expected, log.RepairedBytes);
+            Assert.Equal([entry], log.ReadLogEntries());
+        }
+        Assert.False(File.Exists(legacy));
+    }
+
+    [Fact]
+    public void InvalidOrReorderedTargetKeepsTheOriginalJournal()
+    {
+        var db = At("db.links");
+        var legacy = TransitionsJournal.MakeLegacyTransitionsFilename(db);
+        var names = At("db.transitions.names.links");
+        var target = TransitionsJournal.MakeTransitionsLogFilename(db);
+        string[] entries = ["__transactions:sequence:1", "__transactions:applied:1"];
+        LegacyJournal(legacy, entries);
+        var data = File.ReadAllBytes(legacy);
+        var sidecar = File.ReadAllBytes(names);
+        File.WriteAllText(target, string.Join("\n", entries) + "\n__transactions:sequence:0\n");
+        Assert.Throws<InvalidDataException>(() => TransitionsJournal.Open(db, null));
+        Assert.Equal(data, File.ReadAllBytes(legacy));
+        Assert.Equal(sidecar, File.ReadAllBytes(names));
+        Array.Reverse(entries);
+        File.WriteAllLines(target, entries);
+        Assert.False(TransitionsJournal.ImportLinksJournal(legacy, target));
+        Assert.Equal(data, File.ReadAllBytes(legacy));
+        Assert.Equal(sidecar, File.ReadAllBytes(names));
     }
 
     [Fact]

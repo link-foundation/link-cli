@@ -197,6 +197,12 @@ export class NamedTransitionLog {
   }
 
   readLogEntries() {
+    return this.readNamedEntries().entries;
+  }
+
+  // Ordinary reads skip unnamed links. Import must account for every row
+  // before deleting the links-backed journal.
+  readNamedEntries() {
     const addresses = this.store
       .allLinks()
       .map((value) => value.index)
@@ -206,7 +212,7 @@ export class NamedTransitionLog {
       const name = guarded(() => this.store.getName(address));
       if (name !== null) entries.push(name);
     }
-    return entries;
+    return { entries, rowCount: addresses.length };
   }
 
   flushLog() {

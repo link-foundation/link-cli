@@ -611,6 +611,10 @@ separately so the primary links database remains numeric.
 
 ## Concurrent invocations
 
+For a new local store use `clink --db work.links --transactions` on every
+write. See [sharing and recovery](docs/RESILIENCE.md) for a tested setup,
+thread ownership, conflict handling and what to do after a crash.
+
 Any number of `clink` processes may work on one store at once, and no run
 exits 0 without its write ([issue #194](https://github.com/link-foundation/link-cli/issues/194)).
 Each run locks the database and every side store it opens (the transitions

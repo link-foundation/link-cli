@@ -1,0 +1,242 @@
+PR 249, second review on 2026-12-19
+https://github.com/link-foundation/link-cli/pull/249#issuecomment-7868299452
+
+Reviewed issue 248, issue comments and sub-issues (none), PR conversation,
+reviews and inline comments against the inventory in the case study. The
+15 workflows on c867384e had passed. New tests against those sources
+exposed failures that were outside that coverage.
+
+node --test js/server/test/{main-store-lock,store-lock,transactions-compaction}.test.mjs
+
+FAIL readers take an exclusive lock to initialize a separate token store
+FAIL a failed trace stream cannot abort a synchronous write or strand the store
+FAIL locks conventional side stores before opening the database
+FAIL releases pid locks when trace output fails
+FAIL releases flock locks when trace output fails
+FAIL never replaces an unrelated or invalid legacy store during recovery
+FAIL does not convert an unnamed store or remove it beside an existing journal
+
+Use a fresh scratch path for each Linux CLI on c867384e.
+clink --db "$path" --branch draft --tag ready --trace >/dev/full
+
+Rust exited 101, failed printing to stdout: No space left on device (os error 28)
+Node exited 1, Error: ENOSPC: no space left on device, write
+C# exited 1, Error creating branch 'draft': No space left on device
+
+After the fixes (commands from the repository root)
+
+npm --prefix js/server run test:coverage
+ℹ tests 1994
+ℹ pass 1994
+ℹ fail 0
+ℹ all files                        | 100.00 |   100.00 |  100.00 |
+
+CLINK_RUST="$PWD/rust/target/debug/clink" node --test js/server/test/differential/store-lock.test.mjs
+7 passed, 0 failed
+
+node examples/binary-compat/mixed-writers.mjs
+Three concurrent writers, three distinct commits, all names visible to each port.
+All three ports kept the tag and released their locks with failed trace output.
+
+node examples/composition/client-and-server.mjs "$PWD/rust/target/debug/clink"
+The local draft referenced remote news. The denied update returned Forbidden: update 14.
+
+cargo test -j1 --locked --manifest-path rust/Cargo.toml --all-features --test cli_store_lock_tests --test transactions_journal_compaction_tests --test diagnostic_output_tests --test engine_resilience_tests --test cli_transactions_and_vc_tests --test engine_cluster_tests --test engine_branch_tests -- --test-threads=1
+61 passed, 0 failed. One ignored helper is invoked by its parent test.
+
+dotnet test csharp --no-restore -m:1 -p:UseSharedCompilation=false --filter 'FullyQualifiedName~CliStoreLockTests|FullyQualifiedName~CliMigrationsTests|FullyQualifiedName~DiagnosticOutputTests|FullyQualifiedName~TransactionsJournalCompactionTests|FullyQualifiedName~CliCommandContractTests|FullyQualifiedName~StoreLockTests|FullyQualifiedName~CliIpcEndpointsTests' --collect:"XPlat Code Coverage;Format=json"
+153 passed, 0 failed. Coverlet's coverage.json recorded hits for every changed
+executable C# line in this follow-up. VSTest could not save its separate
+session artifacts on this host. The coverage file was present and readable.
+
+node parity/check-parity.mjs --base origin/main
+35 features, 102 implemented, 3 not applicable, 41 golden fixtures, 0 findings
+
+CHECK_DEPENDENCIES_MODE=enforce node .github/scripts/check-latest-dependencies.mjs
+Checked 266 declared versions and the Cargo.lock and package-lock.json files.
+
+2 dependencies are held back by open issues:
+
+| File | Dependency | Used | Latest | Held back by |
+|---|---|---|---|---|
+| .github/workflows/wasm.yml | Rust | 1.98.1 | 1.100.1 | https://github.com/wasm-bindgen/wasm-bindgen/issues/5496 |
+| rust/wasm/Cargo.toml | minicov | =0.3.8 | 0.3.9 | https://github.com/wasm-bindgen/wasm-bindgen/issues/5496 |
+
+Standalone resolver from docs/case-studies/issue-219 (exit 101)
+    Updating crates.io index
+error: failed to select a version for `minicov`.
+    ... required by package `wasm-bindgen-test v0.3.80`
+    ... which satisfies dependency `wasm-bindgen-test = "=0.3.80"` of package `issue-219-resolver v0.0.0 (experiments/issue-248/solver)`
+versions that meet the requirements `=0.3.8` are: 0.3.8
+
+all possible versions conflict with previously selected packages
+
+  previously selected package `minicov v0.3.9`
+    ... which satisfies dependency `minicov = "=0.3.9"` of package `issue-219-resolver v0.0.0 (experiments/issue-248/solver)`
+
+failed to select a version for `minicov` which could resolve this conflict
+
+Runtime follow-up on fa820abe
+https://github.com/link-foundation/link-cli/actions/runs/50498552108/job/155816509909
+
+The raw Bun 1.5.0 job log shows empty stderr captures for the validator
+(3895–3906) and relay (4961–4971). Line 4953 contains the forwarding
+message outside the capture. The global console bypassed process.stderr.write.
+Both failures reproduced with Bun 1.4.5 and Deno 2.9.8. Capturing the two
+actual streams in the diagnostic test instead of the console methods also
+failed on both runtimes before binding the Console to the streams.
+
+cd js/server
+bun test test/{error-report,link-reference-validator,main-protocol}.test.mjs
+deno test --allow-all --no-check test/{error-report,link-reference-validator,main-protocol}.test.mjs
+node --test test/{error-report,link-reference-validator,main-protocol}.test.mjs
+
+After binding, all three passed. Repeating the branch and tag probe with
+both streams sent to /dev/full on Node, Bun and Deno returned status 0.
+Each immediate --list-tags --lock-timeout 0 returned the ready tag at 0.
+
+Windows journal fixture on fa820abe
+https://github.com/link-foundation/link-cli/actions/runs/50498552183/job/155821248327
+
+Failed-job log lines 2723–2724 and 2738–2739 show an extra carriage return
+after every entry. File.WriteAllLines chose CRLF while the test helper split
+on LF alone. Forcing both endings reproduced one failure and one pass on
+Linux. The production reader understands both formats. Test both explicitly
+and compare the bytes before and after the interrupted import cleanup.
+
+dotnet test csharp -m:1 --filter 'FullyQualifiedName~TransactionsJournalCompactionTests'
+33 journal tests passed, including both endings.
+
+Election after a paused leader on fa820abe
+https://github.com/link-foundation/link-cli/actions/runs/50498552252/job/155819440255
+
+Failed-job log lines 126–128 passed the first pause and failover. Lines
+144–156 failed on the checkpoint run at etcd-cluster.mjs:398 with
+"member has no leader". Two members reported the same peer unhealthy in
+the uploaded run-0DahZG logs. Those warning-level logs do not show votes.
+A deterministic fake clock reproduces the failure with the default 100 ms
+tick and up to 19 ticks per election. Polling every 100 ms for 30 attempts
+cannot observe a winner after two full rounds. With a 50 ms tick in the
+loopback tests, even three such intervals take 2850 ms. This leaves the
+attempt count, test and job limits and all commit assertions unchanged.
+
+node --test experiments/issue-138/etcd-harness.test.mjs
+Before the clock change, the new delayed-election test failed at memberStatus.
+After the change, all seven tests passed, including disagreement on term,
+a stale leader, a transient read failure and the finite polling limit.
+
+Local check with the release binary etcd v3.7.3, three members on loopback
+and ETCD_TEST_VERBOSE=1. Write one key, pause the elected member, verify a
+linearizable read through the surviving group and update the value. Resume
+the old leader and read the new value through it. Repeat once, kill the
+current leader, then stop a second member.
+
+PASS paused n0 majority read and write
+PASS resumed n0 read majority value
+PASS paused n1 majority read and write
+PASS resumed n1 read majority value
+PASS killed n2 surviving majority served current value
+PASS no majority refused fresh read
+
+Partially named legacy journals
+https://github.com/link-foundation/link-cli/pull/249#issuecomment-7865416123
+
+The report on fa820abe showed 99.31507% patch coverage with a partial
+line in TransitionsJournal.cs. Coverlet showed two paths at line 117
+without hits. The reader had already skipped empty names before validation.
+
+Create two rows. Name only the first "__transactions:sequence:1" and write
+that same marker to the target. All three ports accepted this incomplete
+import on dd06f2c6. The tests failed with a missing expected exception
+at transactions-compaction.test.mjs:456, TransactionsJournalCompactionTests.cs:424
+and transactions_journal_compaction_tests.rs:341. Compare the number of
+entries with the number of source rows before either conversion path.
+The tests now verify refusal and byte preservation for all three files.
+
+node --test js/server/test/transactions-compaction.test.mjs
+24 passed
+dotnet test csharp -m:1 --filter 'FullyQualifiedName~TransactionsJournalCompactionTests' --collect:"XPlat Code Coverage;Format=json,cobertura"
+35 passed. Coverlet recorded all four paths at line 121 and both at 124.
+cargo test -j1 --locked --manifest-path rust/Cargo.toml --all-features --test transactions_journal_compaction_tests -- --test-threads=1
+16 passed
+
+Rust file size warnings on fa820abe
+https://github.com/link-foundation/link-cli/actions/runs/50498552096/job/155819824266
+
+Extract help, display and export methods, API tests and blob methods.
+Line counts under rust/src before and after the move
+
+cli.rs                  981  772
+link_storage.rs         944  844
+object_storage/api.rs   953  882
+object_storage/lfs.rs   958  846
+
+Compared each extracted block with the original, removing one level of
+indentation for the API tests. All matched. The output of clink --help
+matched both the previous binary and js/server/test/fixtures/clink-help.txt
+byte for byte. The parity manifest includes the new modules.
+
+cargo test -j1 --locked --manifest-path rust/Cargo.toml --all-features --test cli_argument_contract_tests --test cli_arguments_tests --test link_storage_tests --test cli_s3_tests -- --test-threads=1
+60 passed
+
+Resuming a legacy import after publication on 4929e6e0
+https://github.com/link-foundation/link-cli/pull/249
+
+Two new cases failed in each port. A text copy containing a complete
+sequence record and a three-byte torn suffix was repaired by the first
+open. Cleanup closed the handle and the caller saw zero repaired bytes.
+A text copy with the two legacy entries followed by the invalid complete
+record "__transactions:sequence:0" passed the set membership test, which
+permitted deletion of the source before recovery could reject the target.
+
+Return the same handle to the caller. Compare the prefix in order and
+validate the whole target before removing either legacy file. Reopening
+now reports three bytes once and zero the next time. Both source files
+match their original bytes after an invalid or reordered target.
+
+node --test js/server/test/transactions-compaction.test.mjs
+26 passed. Bun passed 26 tests. Deno passed 26 steps from js/server.
+cargo test -j1 --locked --manifest-path rust/Cargo.toml --all-features --test transactions_journal_compaction_tests -- --test-threads=1
+18 passed
+dotnet test csharp -m:1 --filter 'FullyQualifiedName~TransactionsJournalCompactionTests' --collect:"XPlat Code Coverage;Format=json,cobertura"
+37 passed. Coverlet recorded all 28 changed executable lines and all
+eight changed branches in TransitionsJournal.cs relative to 4929e6e0.
+node examples/binary-compat/mixed-writers.mjs
+Three concurrent writers, three distinct commits, all names visible to each port.
+All three ports kept the tag and released their locks with failed trace output.
+npm --prefix js/server run test:coverage
+1997 passed. 100% measured lines, functions and branches.
+
+Dependency recheck on f33e3bb5
+https://github.com/link-foundation/link-cli/actions/runs/50515528587/job/155869232194
+Lines 24–25 of gh run view 50515528587 --log-failed report lino-arguments
+0.5.0 behind 0.6.0. Lines 48–49 report the dependent status failure.
+
+cargo test -j1 --locked --manifest-path rust/Cargo.toml --all-features --test cli_environment_tests --test cli_argument_contract_tests --test cli_arguments_tests --test dependency_basis_tests -- --test-threads=1
+Before the change the child failed at cli_environment_tests.rs:11.
+The synthetic value was Some("lenv") before main could parse arguments.
+With 0.6.0 and default features disabled the child passed, along with
+24 argument and dependency tests. Neither lockfile includes ctor.
+node --test js/server/test/env-files.test.mjs
+29 passed
+
+node --test .github/scripts/check-latest-dependencies.test.mjs
+Before the parser fix the multiline array test returned only "last".
+It missed both windows-sys and the entry with its version after the array.
+All 31 tests now pass. Compared names and version requirements from
+parseCargoManifest against Python tomllib for every dependency table
+including target, dev and build tables in the five tracked Cargo.toml
+files. All 37 versioned declarations matched.
+A small cargo check for x86_64-pc-windows-gnu compiled all 24 import
+groups and qualified Windows calls as imports with the project's features
+and windows-sys 0.101.0. The full Windows tests run in CI.
+
+CHECK_DEPENDENCIES_MODE=enforce node .github/scripts/check-latest-dependencies.mjs
+Checked 267 declared versions and the Cargo.lock and package-lock.json files.
+
+2 dependencies are held back by open issues:
+
+| File | Dependency | Used | Latest | Held back by |
+|---|---|---|---|---|
+| .github/workflows/wasm.yml | Rust | 1.98.1 | 1.100.1 | https://github.com/wasm-bindgen/wasm-bindgen/issues/5496 |
+| rust/wasm/Cargo.toml | minicov | =0.3.8 | 0.3.9 | https://github.com/wasm-bindgen/wasm-bindgen/issues/5496 |

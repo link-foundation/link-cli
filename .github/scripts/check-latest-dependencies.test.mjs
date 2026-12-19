@@ -120,6 +120,30 @@ default = ["x"]
   ]);
 });
 
+test('Cargo inline dependencies can span a multiline features array', () => {
+  const blocker = 'https://github.com/example/project/issues/42';
+  const manifest = `
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = [
+  "Win32_Foundation",
+  # Ignore references inside the array: ${blocker}
+  "Win32_System_IO",
+] }
+other = { features = [
+  "a#b",
+], version = "1.0.0" } # held back: ${blocker}
+local = { path = "..", features = [
+  "local",
+] }
+last = "2.0.0"
+`;
+  assert.deepEqual(parseCargoManifest(manifest), [
+    { name: 'windows-sys', version: '0.61.2' },
+    { name: 'other', version: '1.0.0', blocker },
+    { name: 'last', version: '2.0.0' },
+  ]);
+});
+
 test('NuGet package references are found', () => {
   const project = `<ItemGroup>
     <PackageReference Include="xunit" Version="2.9.3" />

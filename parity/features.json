@@ -104,8 +104,17 @@
           "js/server/test/parser.test.mjs",
           "js/server/test/notation.test.mjs"
         ],
-        "fingerprint": "f6dbe93629066a8d"
-      }
+        "fingerprint": "f5e502c2385507bc"
+      },
+      "parityExceptions": [
+        {
+          "fingerprints": {
+            "javascript": "f5e502c2385507bc"
+          },
+          "reason": "Only the JavaScript reference validator needed to route default traces through the safe diagnostic writer. Rust and C# already isolate query diagnostics from storage errors.",
+          "ref": "https://github.com/link-foundation/link-cli/pull/249"
+        }
+      ]
     },
     {
       "id": "change-reports",
@@ -184,7 +193,7 @@
           "js/server/test/named-types.test.mjs",
           "js/server/test/named-type-links.test.mjs"
         ],
-        "fingerprint": "eaca02aa7898412f"
+        "fingerprint": "bd2174f0f2065345"
       },
       "parityExceptions": [
         {
@@ -221,6 +230,13 @@
           },
           "reason": "The C# named store interface exposes its transaction owner internally. Name lookup and the wire format remain unchanged.",
           "ref": "https://github.com/link-foundation/link-cli/pull/243"
+        },
+        {
+          "fingerprints": {
+            "javascript": "bd2174f0f2065345"
+          },
+          "reason": "Only JavaScript named lookups still wrote traces directly. Rust and C# already use best-effort diagnostic helpers.",
+          "ref": "https://github.com/link-foundation/link-cli/pull/249"
         }
       ]
     },
@@ -421,7 +437,7 @@
         "tests": [
           "js/server/test/persistent-transformations.test.mjs"
         ],
-        "fingerprint": "742cee0295885317"
+        "fingerprint": "da04ff433788260d"
       },
       "parityExceptions": [
         {
@@ -437,6 +453,20 @@
           },
           "reason": "The C# trigger decorator forwards request transactions as Rust already does in #241. Trigger syntax is unchanged.",
           "ref": "https://github.com/link-foundation/link-cli/pull/243"
+        },
+        {
+          "fingerprints": {
+            "javascript": "71be36b4a6a7eddb"
+          },
+          "reason": "Pass the request scope through the JavaScript trigger wrapper as the Rust and C# wrappers already do.",
+          "ref": "https://github.com/link-foundation/link-cli/pull/249"
+        },
+        {
+          "fingerprints": {
+            "javascript": "da04ff433788260d"
+          },
+          "reason": "The JavaScript trigger decorator now isolates trace failures as the Rust and C# trigger decorators already do.",
+          "ref": "https://github.com/link-foundation/link-cli/pull/249"
         }
       ]
     },
@@ -464,7 +494,7 @@
           "csharp/Foundation.Data.Doublets.Cli.Tests/LinksFileLockTests.cs",
           "csharp/Foundation.Data.Doublets.Cli.Tests/ChunkArchiveOwnershipTests.cs"
         ],
-        "fingerprint": "0922bcbc0081f5c2"
+        "fingerprint": "a48012e22e02e0f3"
       },
       "rust": {
         "status": "implemented",
@@ -477,7 +507,7 @@
           "rust/tests/transaction_*_tests.rs",
           "rust/tests/undoable_links_edges_tests.rs"
         ],
-        "fingerprint": "3feeead581787319"
+        "fingerprint": "b96ba46224937ff1"
       },
       "javascript": {
         "status": "implemented",
@@ -487,10 +517,11 @@
         ],
         "tests": [
           "js/server/test/transactions*.test.mjs",
+          "js/server/test/session-transactions.test.mjs",
           "js/server/test/undoable-links.test.mjs",
           "js/server/test/differential/transactions.test.mjs"
         ],
-        "fingerprint": "31b3439bf0c5a616"
+        "fingerprint": "d5b23e1ac1530fdd"
       },
       "parityExceptions": [
         {
@@ -554,7 +585,7 @@
         "tests": [
           "js/server/test/version-control*.test.mjs"
         ],
-        "fingerprint": "5390ffafeb26f4fb"
+        "fingerprint": "599243a5d58ae386"
       },
       "parityExceptions": [
         {
@@ -570,6 +601,27 @@
           },
           "reason": "C# sessions open the existing version-control transaction when that decorator owns the store. Branch operations are unchanged.",
           "ref": "https://github.com/link-foundation/link-cli/pull/243"
+        },
+        {
+          "fingerprints": {
+            "javascript": "e15acefe0a5bff12"
+          },
+          "reason": "Rust and C# already publish a branch once per committed server request. JavaScript now delegates to the same decision boundary.",
+          "ref": "https://github.com/link-foundation/link-cli/pull/249"
+        },
+        {
+          "fingerprints": {
+            "javascript": "e722ce73ddf6df2e"
+          },
+          "reason": "Match the existing Rust and C# request boundary and best-effort diagnostic writers in the JavaScript version decorator.",
+          "ref": "https://github.com/link-foundation/link-cli/pull/249"
+        },
+        {
+          "fingerprints": {
+            "javascript": "599243a5d58ae386"
+          },
+          "reason": "Branch and tag CLI diagnostics changed in all three ports. Only JavaScript needed the decorator to use a writer that also handles asynchronous process stream errors.",
+          "ref": "https://github.com/link-foundation/link-cli/pull/249"
         }
       ]
     },
@@ -800,6 +852,7 @@
         "status": "implemented",
         "sources": [
           "rust/src/link_storage.rs",
+          "rust/src/link_storage/**",
           "rust/src/link_storage_doublets.rs",
           "rust/src/indexed_links.rs",
           "rust/src/storage/**"
@@ -812,7 +865,7 @@
           "rust/tests/storage_*_tests.rs",
           "rust/examples/unit_store_trace.rs"
         ],
-        "fingerprint": "bd80fb314819d150"
+        "fingerprint": "73c6ccfde34b0b66"
       },
       "javascript": {
         "status": "implemented",
@@ -836,7 +889,7 @@
           "js/server/test/unit-store*.test.mjs",
           "js/server/test/differential/doublets-storage.test.mjs"
         ],
-        "fingerprint": "f119a04b18b24c42"
+        "fingerprint": "5b703f6d3ea146dd"
       },
       "parityExceptions": [
         {
@@ -868,6 +921,21 @@
           },
           "reason": "Rust and JavaScript link storage now open the C# UnitedMemoryLinks file (feature database-file-interop), and the JavaScript unit store follows the platform-trees 0.3.6 balancing (issue 218). C# already uses that file format and the Platform.Data.Doublets trees, and reads the text rows in its named stores (feature names).",
           "ref": "https://github.com/link-foundation/link-cli/pull/217"
+        },
+        {
+          "fingerprints": {
+            "javascript": "5b703f6d3ea146dd"
+          },
+          "reason": "The JavaScript file store now handles failed trace writes. Rust already uses best-effort diagnostics and C# already protects tracing in the named store over its mapped backend.",
+          "ref": "https://github.com/link-foundation/link-cli/pull/249"
+        },
+        {
+          "fingerprints": {
+            "rust": "73c6ccfde34b0b66",
+            "javascript": "5b703f6d3ea146dd"
+          },
+          "reason": "Rust only moves display and LiNo export methods into link_storage/display.rs. The JavaScript store now handles failed trace writes as the C# named store already does.",
+          "ref": "https://github.com/link-foundation/link-cli/pull/249"
         }
       ]
     },
@@ -971,9 +1039,10 @@
           "js/client/test/utf8-preservation.test.mjs",
           "js/server/test/protocol-{binary,binary-packet,client,errors,links-operations,lino,protocols,remote-links,server,server-dispatch,server-query,sessions,store-file}.test.mjs",
           "js/server/test/protocol-server-faults.test.mjs",
+          "js/server/test/session-transactions.test.mjs",
           "js/server/test/differential/protocol.test.mjs"
         ],
-        "fingerprint": "94b983c508476cb8"
+        "fingerprint": "aa08dc102a0710ef"
       },
       "parityExceptions": [
         {
@@ -996,6 +1065,13 @@
           },
           "reason": "C# now groups wire mutations like Rust #241 while preserving the original exception behavior of nontransactional C# views. No client or wire changes are needed.",
           "ref": "https://github.com/link-foundation/link-cli/pull/243"
+        },
+        {
+          "fingerprints": {
+            "javascript": "aa08dc102a0710ef"
+          },
+          "reason": "Bring the JavaScript LiNo request boundary in line with Rust PR 241 and C# PR 243, including failure and permission handling.",
+          "ref": "https://github.com/link-foundation/link-cli/pull/249"
         }
       ]
     },
@@ -1114,6 +1190,7 @@
           "rust/src/cli_s3.rs",
           "rust/src/object_storage/mod.rs",
           "rust/src/object_storage/api.rs",
+          "rust/src/object_storage/api/**",
           "rust/src/object_storage/blob.rs",
           "rust/src/object_storage/catalog.rs",
           "rust/src/object_storage/client.rs",
@@ -1145,6 +1222,7 @@
           "rust/src/object_storage/tests/**"
         ],
         "tests": [
+          "rust/src/object_storage/api/tests.rs",
           "rust/src/object_storage/tests.rs",
           "rust/src/object_storage/tests/**",
           "rust/src/object_storage/features_tests.rs",
@@ -1152,7 +1230,7 @@
           "rust/src/object_storage/multiprimary_tests.rs",
           "rust/tests/cli_s3_tests.rs"
         ],
-        "fingerprint": "0a4de30cf9bc42c8"
+        "fingerprint": "c1c8bd999e9df8e8"
       },
       "javascript": {
         "status": "implemented",
@@ -1174,6 +1252,13 @@
           },
           "reason": "Rust-only crypto backend: rustls 0.23.48 deprecates its ring provider, so the Rust S3 TLS layer moves to aws-lc-rs and gains X25519MLKEM768 key exchange; C# (SslStream) and JavaScript (node:tls on OpenSSL 3.5) use their platform TLS stacks, which choose key exchange groups themselves, and need no change",
           "ref": "https://github.com/link-foundation/link-cli/pull/222"
+        },
+        {
+          "fingerprints": {
+            "rust": "c1c8bd999e9df8e8"
+          },
+          "reason": "Move the existing Rust API unit tests to api/tests.rs and the LFS blob implementation to lfs/blobs.rs. No API or behavior changed in any port.",
+          "ref": "https://github.com/link-foundation/link-cli/pull/249"
         }
       ]
     },
@@ -1194,7 +1279,7 @@
           "rust/src/object_storage/lfs/tests.rs",
           "rust/tests/cli_s3_tests.rs"
         ],
-        "fingerprint": "2d8d0a1e5d19ca75"
+        "fingerprint": "f4b48587c619d57b"
       },
       "javascript": {
         "status": "not-applicable",
@@ -1208,6 +1293,7 @@
         "status": "implemented",
         "sources": [
           "csharp/Foundation.Data.Doublets.Cli/Program.cs",
+          "csharp/Foundation.Data.Doublets.Cli/CliVersionControl.cs",
           "csharp/Foundation.Data.Doublets.Cli/CliIo.cs",
           "csharp/Foundation.Data.Doublets.Cli/CliServe.cs",
           "csharp/Foundation.Data.Doublets.Cli/StopSignals.cs",
@@ -1217,12 +1303,13 @@
           "csharp/Foundation.Data.Doublets.Cli.Tests/Cli*.cs",
           "csharp/Foundation.Data.Doublets.Cli.Tests/Diagnostic*.cs"
         ],
-        "fingerprint": "3c5ba725cca11ca1"
+        "fingerprint": "7029a74291712d4f"
       },
       "rust": {
         "status": "implemented",
         "sources": [
           "rust/src/cli.rs",
+          "rust/src/cli/**",
           "rust/src/cli_transaction.rs",
           "rust/src/main.rs",
           "rust/src/diagnostics.rs",
@@ -1233,7 +1320,7 @@
           "rust/tests/cli_*_tests.rs",
           "rust/tests/diagnostic_*.rs"
         ],
-        "fingerprint": "26ce425bfb6606d5"
+        "fingerprint": "080bd0f1d8ae9860"
       },
       "javascript": {
         "status": "implemented",
@@ -1254,7 +1341,7 @@
           "js/server/test/env-files.test.mjs",
           "js/server/test/differential/cli.test.mjs"
         ],
-        "fingerprint": "9bda2e4a3d296fd9"
+        "fingerprint": "2c52c85bf791b379"
       },
       "parityExceptions": [
         {
@@ -1270,6 +1357,29 @@
           },
           "reason": "The C# server selects the same durable undo image as its command batches. Rust #241 already groups requests and JavaScript does not use this mapped store.",
           "ref": "https://github.com/link-foundation/link-cli/pull/243"
+        },
+        {
+          "fingerprints": {
+            "javascript": "6c9b908bbcd8c74b"
+          },
+          "reason": "Bun and Deno global consoles bypass redirected process streams. Bind the JavaScript diagnostic console to the actual output streams. Rust and C# already write through their process streams.",
+          "ref": "https://github.com/link-foundation/link-cli/pull/249"
+        },
+        {
+          "fingerprints": {
+            "rust": "0d8ad9593ad59241",
+            "javascript": "6c9b908bbcd8c74b"
+          },
+          "reason": "Rust only moves help methods into cli/help.rs. JavaScript binds diagnostic output to process streams for Bun and Deno. C# already uses the process streams.",
+          "ref": "https://github.com/link-foundation/link-cli/pull/249"
+        },
+        {
+          "fingerprints": {
+            "rust": "080bd0f1d8ae9860",
+            "javascript": "2c52c85bf791b379"
+          },
+          "reason": "Disable the Rust-only lino-arguments startup constructor to preserve the embedding process environment. CLI file loading and precedence stay the same. JavaScript already loads these files explicitly and C# has no such constructor.",
+          "ref": "https://github.com/link-foundation/link-cli/pull/249"
         }
       ]
     },
@@ -1327,7 +1437,7 @@
           "csharp/Foundation.Data.Doublets.Cli.Tests/StoreLockTests.cs",
           "csharp/Foundation.Data.Doublets.Cli.Tests/CliStoreLockTests.cs"
         ],
-        "fingerprint": "d6d4f62b52f23fc6"
+        "fingerprint": "0aa3a95888e0a0f9"
       },
       "rust": {
         "status": "implemented",
@@ -1352,7 +1462,7 @@
           "js/server/test/store-lock.test.mjs",
           "js/server/test/main-store-lock.test.mjs"
         ],
-        "fingerprint": "12ff40b848e6e3ae"
+        "fingerprint": "6fdd1b454719731a"
       },
       "parityExceptions": [
         {
@@ -1362,6 +1472,28 @@
           },
           "reason": "C# implements exclusive migration admission in its CLI lock helper, while Rust and JavaScript do so in their CLI entry points. JavaScript shares its existing Windows cleanup retry with text-store replacement without changing the lock protocol.",
           "ref": "https://github.com/link-foundation/link-cli/pull/212"
+        },
+        {
+          "fingerprints": {
+            "csharp": "7137fcbf799e9b1e"
+          },
+          "reason": "All three CLIs now lock the resolved paths. Rust and JavaScript reacquire in main.rs and main.js, while C# uses its separate CliStoreLocks helper.",
+          "ref": "https://github.com/link-foundation/link-cli/pull/249"
+        },
+        {
+          "fingerprints": {
+            "csharp": "6bca1f2e8e90f755"
+          },
+          "reason": "All ports recheck side stores after waiting. Only the C# acquisition helper uses a callback to upgrade a reader. Rust and JavaScript check directly in main.",
+          "ref": "https://github.com/link-foundation/link-cli/pull/249"
+        },
+        {
+          "fingerprints": {
+            "csharp": "0aa3a95888e0a0f9",
+            "javascript": "6fdd1b454719731a"
+          },
+          "reason": "Rust already uses fallible writes for lock diagnostics. Its new legacy and token store locking is in main.rs. JavaScript and C# also needed changes in the lock implementations to handle failed diagnostics.",
+          "ref": "https://github.com/link-foundation/link-cli/pull/249"
         }
       ]
     },
@@ -1386,7 +1518,7 @@
           "csharp/Foundation.Data.Doublets.Cli.Tests/SortedRunRowsTests.cs",
           "csharp/Foundation.Data.Doublets.Cli.Tests/JournalLiveTailTests.cs"
         ],
-        "fingerprint": "7b680883f7a6239f"
+        "fingerprint": "1ca89972aa204bab"
       },
       "rust": {
         "status": "implemented",
@@ -1401,7 +1533,7 @@
         "tests": [
           "rust/tests/engine_*_tests.rs"
         ],
-        "fingerprint": "15cc5839f313fdf8"
+        "fingerprint": "6cf5b344ab1214e2"
       },
       "javascript": {
         "status": "implemented",
@@ -1422,7 +1554,7 @@
           "js/client/test/engine-compaction*.test.mjs",
           "js/client/test/conformance/*.mjs"
         ],
-        "fingerprint": "1eeedf0a995f4dbb"
+        "fingerprint": "9505abbc5cbbc5e7"
       }
     },
     {

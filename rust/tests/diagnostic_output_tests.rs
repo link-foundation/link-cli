@@ -8,7 +8,7 @@ fn failed_stderr_preserves_raw_transaction_and_version_operations() {
     let mut failures = Vec::new();
     for mode in [
         "raw", "named", "query", "record", "commit", "rollback", "sized", "chunked", "version",
-        "server",
+        "server", "repair", "locks",
     ] {
         let path = directory.path().join(mode);
         std::fs::create_dir(&path).unwrap();
@@ -54,6 +54,27 @@ fn diagnostic_failure_child() {
     let path = std::path::PathBuf::from(path);
     let mode = std::env::var("LINK_DIAGNOSTIC_MODE").unwrap();
     match mode.as_str() {
+        "locks" => {
+            use link_cli::store_lock::{StoreLock, StoreLockKind, StoreLockOptions};
+            let paths = [path.join("shared.links")];
+            for kind in [StoreLockKind::Pid, StoreLockKind::Flock] {
+                let options = StoreLockOptions {
+                    kind,
+                    timeout: std::time::Duration::ZERO,
+                    trace: true,
+                };
+                for _ in 0..2 {
+                    let _held = StoreLock::acquire(&paths, link_cli::LockMode::Exclusive, &options)
+                        .unwrap();
+                }
+            }
+        }
+        "repair" => {
+            std::fs::write(path.join("db.transitions.log"), b"bad").unwrap();
+            let log =
+                link_cli::open_transitions_journal(&path.join("db.links"), None, true).unwrap();
+            assert_eq!(log.repaired_bytes(), 3);
+        }
         "server" => {
             use link_cli::protocol::{
                 format_document, parse_document, LinoConnection, ServerOptions, TextLinoProtocol,

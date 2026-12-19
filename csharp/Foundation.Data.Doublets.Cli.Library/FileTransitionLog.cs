@@ -38,6 +38,9 @@ public sealed class FileTransitionLog : ITransitionLogStore, IDisposable
     /// <summary>Path of the backing file.</summary>
     public string Path { get; }
 
+    /// <summary>Bytes removed from an incomplete or zeroed suffix on open.</summary>
+    public long RepairedBytes { get; private init; }
+
     /// <summary>Whether every append is flushed to stable storage. Enabled by default.</summary>
     public bool SyncOnAppend { get; set; } = true;
 
@@ -57,9 +60,10 @@ public sealed class FileTransitionLog : ITransitionLogStore, IDisposable
         // A compaction interrupted before its rename leaves only a stale
         // copy; the log itself still holds the complete previous journal.
         File.Delete(CompactionPath(path));
+        long repairedBytes;
         using (var repair = new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, Sharing))
         {
-            TruncateTornTail(repair);
+            repairedBytes = TruncateTornTail(repair);
         }
         var file = OpenWriter(path);
         try
@@ -71,7 +75,7 @@ public sealed class FileTransitionLog : ITransitionLogStore, IDisposable
             file.Dispose();
             throw;
         }
-        return new FileTransitionLog(path, file);
+        return new FileTransitionLog(path, file) { RepairedBytes = repairedBytes };
     }
 
     private static FileStream OpenWriter(string path) => new(path, FileMode.Append, FileAccess.Write, Sharing);
@@ -101,6 +105,7 @@ public sealed class FileTransitionLog : ITransitionLogStore, IDisposable
             reader.ReadExactly(bytes);
         }
         var contents = Utf8.GetString(bytes);
+        if (contents.Contains('\0')) throw new InvalidDataException("interior NUL in transitions journal");
         // Only newline-terminated lines were fully written; a trailing
         // fragment is the torn tail of a crashed append.
         var entries = new List<string>();
@@ -195,7 +200,7 @@ public sealed class FileTransitionLog : ITransitionLogStore, IDisposable
     /// Makes a created or renamed directory entry durable (a no-op on
     /// Windows, where directories cannot be opened for syncing).
     /// </summary>
-    private static void SyncParentDirectory(string path)
+    internal static void SyncParentDirectory(string path)
     {
         if (OperatingSystem.IsWindows()) return;
         var parent = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(path));
@@ -213,10 +218,10 @@ public sealed class FileTransitionLog : ITransitionLogStore, IDisposable
     /// lines holding one are torn as well. A NUL before an intact line is
     /// damage that recovery reports instead.
     /// </remarks>
-    internal static void TruncateTornTail(FileStream file)
+    internal static long TruncateTornTail(FileStream file)
     {
         var length = file.Length;
-        if (length == 0) return;
+        if (length == 0) return 0;
         var end = length;
         // End of the line being scanned, just past its newline; -1 while
         // still in the fragment after the last newline. Blank lines are
@@ -275,5 +280,6 @@ public sealed class FileTransitionLog : ITransitionLogStore, IDisposable
             file.SetLength(keep);
             file.Flush(flushToDisk: true);
         }
+        return length - keep;
     }
 }

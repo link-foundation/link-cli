@@ -8,6 +8,7 @@
 // in a `NamedLinks` per name operation; both only forward, so this layer
 // holds the data store itself and opens a `UnicodeStringStorage` over the
 // names store per operation, as the Rust layer does.
+import { writeDiagnosticLine } from './error-report.js';
 import { NamedTypeLinks } from './named-type-links.js';
 import { isNull } from './link.js';
 import { LinkStorage } from './link-storage.js';
@@ -72,7 +73,7 @@ export class NamedTypesDecorator extends NamedTypeLinks {
   }
 
   traceLine(text) {
-    if (this.trace) this.stderr.write(`[TRACE] NamedTypesDecorator ${text}\n`);
+    if (this.trace) writeDiagnosticLine(this.stderr, `[TRACE] NamedTypesDecorator ${text}`);
   }
 
   withIndexedLookups() {

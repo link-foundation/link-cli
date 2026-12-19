@@ -28,6 +28,11 @@ path = "src/main.rs"
 name = "diagnostic_stdout"
 harness = false
 
+# Exercise process startup and Cli::parse before a test harness starts threads.
+[[test]]
+name = "cli_environment_tests"
+harness = false
+
 [dependencies]
 thiserror = "2.0.21"
 anyhow = "1.0.105"
@@ -46,9 +51,11 @@ doublets = "0.21.0"
 # js/server fail if a later release balances them differently.
 platform-trees = "0.3.7"
 # Source: http://github.com/link-foundation/links-notation
-links-notation = "0.33.0"
+links-notation = "0.34.0"
 # Source: http://github.com/link-foundation/lino-arguments
-lino-arguments = "0.5.0"
+# Cli::parse loads environment files explicitly, before starting workers.
+# Embedding link-cli must not load files from the host's working directory.
+lino-arguments = { version = "0.6.0", default-features = false }
 # Source: https://github.com/link-foundation/lfs (issue 216, feature `lfs`)
 links-fs = { version = "0.22.0", default-features = false, optional = true }
 ureq = { version = "3.6.0", features = ["json"], optional = true }
@@ -84,7 +91,7 @@ libc = "0.2.191"
 errno = "0.3.15"
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61.2", features = [
+windows-sys = { version = "0.101.0", features = [
     "Win32_Foundation",
     "Win32_Storage_FileSystem",
     "Win32_System_Memory",

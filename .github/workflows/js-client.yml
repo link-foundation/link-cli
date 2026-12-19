@@ -276,7 +276,7 @@ jobs:
           rustup default stable
 
       - name: Install wasm-pack
-        run: cargo install wasm-pack --version 0.15.1 --locked
+        run: cargo install wasm-pack --version 0.15.2 --locked
 
       - name: Setup .NET
         uses: actions/setup-dotnet@v6

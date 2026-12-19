@@ -76,7 +76,7 @@ repos:
         name: Python lint, formatting and CI helper types
         entry: python .github/scripts/check-python-quality.py
         language: python
-        additional_dependencies: [ruff==0.17.7, mypy==2.4.1]
+        additional_dependencies: [ruff==0.17.8, mypy==2.5.0]
         types: [python]
         exclude: ^(dev/log/|docs/case-studies/)
         pass_filenames: false

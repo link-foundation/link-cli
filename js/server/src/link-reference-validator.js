@@ -3,13 +3,14 @@
 // rust/src/link_reference_validator.rs (itself ported from the C#
 // `LinkReferenceValidator`), public so a custom front end that resolves
 // references its own way can reuse, or replace, exactly this step.
+import { writeDiagnosticLine } from './error-report.js';
 import { QueryError } from './errors.js';
 import { link, parseU32 } from './link.js';
 import { name as envelopedName } from './query-parser.js';
 
 /** Writes one diagnostic line to stderr, as Rust's `diagnostics::stderr!`. */
 export const writeStderrLine = (line) => {
-  process.stderr.write(`${line}\n`);
+  writeDiagnosticLine(process.stderr, line);
 };
 
 /** Compares strings by Unicode code point, which is Rust's (UTF-8 byte) `str` order. */

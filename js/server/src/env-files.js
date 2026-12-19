@@ -1,7 +1,7 @@
 // The `.lenv` and `.env` loading that `Cli::parse` runs first
 // (rust/src/cli.rs, `lino_arguments::init()`), ported from the crates the
 // Rust `clink` links: `init`, `load_lenv_file` and `load_env_file` of
-// lino-arguments 0.5.0, `LinoEnv::read` of lino-env 0.1.0, and
+// lino-arguments 0.6.0, `LinoEnv::read` of lino-env 0.1.0, and
 // `from_path_iter`, `Iter`, `QuotedLines`, `eval_end_state`, `parse_line`,
 // `LineParser`, `parse_value` and `apply_substitution` of dotenvy 0.15.7.
 //

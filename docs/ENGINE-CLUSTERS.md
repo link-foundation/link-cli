@@ -305,6 +305,15 @@ elected catalog leader, verifies a surviving-majority commit, and then checks
 that majority loss refuses a fresh read. All children are killed
 and reaped in `finally`. The JS CI conformance job runs this experiment.
 
+The catalog, maintenance and reclamation tests use a 50 ms heartbeat and
+500 ms election interval on loopback. Before a fault they poll every member
+for agreement on the current leader and term. While the leader is paused
+they require a replacement among the live members. After the pause they
+allow a new election and check the committed history through the resumed
+member. Set `ETCD_TEST_VERBOSE=1` for election diagnostics. These settings
+apply only to the local failure tests. The proxy scenarios below keep
+etcd's default timing because the delays depend on it.
+
 The [partition runner](../experiments/issue-138/etcd-partition.mjs) cuts the
 Raft links of a real three-member etcd cluster without root. Each member
 advertises a peer URL served by a [proxy](../experiments/issue-138/etcd-peer-network.mjs)

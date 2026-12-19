@@ -10,6 +10,7 @@ import {
   isSystemError,
   reportError,
   withoutSyscall,
+  writeDiagnosticLine,
 } from '../src/error-report.js';
 import { ParseError } from '../src/errors.js';
 
@@ -25,6 +26,18 @@ function systemError(call) {
 const missing = () => systemError(() => readFileSync('/nonexistent/clink/missing.lino'));
 
 describe('error reports', () => {
+  it('keeps optional diagnostics on their original process streams', (t) => {
+    const lines = [];
+    t.mock.method(process.stdout, 'write', (line) => lines.push(['out', line]));
+    t.mock.method(process.stderr, 'write', (line) => lines.push(['err', line]));
+    writeDiagnosticLine(process.stdout, 'branch created');
+    writeDiagnosticLine(process.stderr, 'lock held');
+    assert.deepEqual(lines, [
+      ['out', 'branch created\n'],
+      ['err', 'lock held\n'],
+    ]);
+  });
+
   it('prints a Node.js system error as the Rust std::io::Error', () => {
     const error = missing();
     assert.equal(isSystemError(error), true);

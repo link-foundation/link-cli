@@ -1,0 +1,40 @@
+    Updating crates.io index
+error: failed to select a version for `minicov`.
+    ... required by package `wasm-bindgen-test v0.3.80`
+    ... which satisfies dependency `wasm-bindgen-test = "^0.3.80"` of package `clink-wasm v2.4.0 (experiments/issue-248/wasm)`
+versions that meet the requirements `=0.3.8` are: 0.3.8
+
+all possible versions conflict with previously selected packages
+
+  previously selected package `minicov v0.3.9`
+    ... which satisfies dependency `minicov = "=0.3.9"` of package `clink-wasm v2.4.0 (experiments/issue-248/wasm)`
+
+failed to select a version for `minicov` which could resolve this conflict
+
+Isolated cargo generate-lockfile probes, 2026-12-19
+minicov = "=0.3.9", wasm-bindgen-test = "=0.3.77" (exit 0)
+    Updating crates.io index
+     Locking 46 packages to highest compatible versions
+      Adding js-sys v0.3.104 (available: v0.3.107)
+      Adding wasm-bindgen v0.2.127 (available: v0.2.130)
+      Adding wasm-bindgen-futures v0.4.77 (available: v0.4.80)
+      Adding wasm-bindgen-macro v0.2.127 (available: v0.2.130)
+      Adding wasm-bindgen-macro-support v0.2.127 (available: v0.2.130)
+      Adding wasm-bindgen-shared v0.2.127 (available: v0.2.130)
+      Adding wasm-bindgen-test v0.3.77 (available: v0.3.80)
+      Adding wasm-bindgen-test-macro v0.3.77 (available: v0.3.80)
+      Adding wasm-bindgen-test-shared v0.2.127 (available: v0.2.130)
+
+Same manifest with wasm-bindgen = "0.2.130" added (exit 101)
+    Updating crates.io index
+error: failed to select a version for `wasm-bindgen`.
+    ... required by package `wasm-bindgen-test v0.3.77`
+    ... which satisfies dependency `wasm-bindgen-test = "=0.3.77"` of package `issue-219-resolver v0.0.0 (experiments/issue-248/solver-compat)`
+versions that meet the requirements `=0.2.127` are: 0.2.127
+
+all possible versions conflict with previously selected packages
+
+  previously selected package `wasm-bindgen v0.2.130`
+    ... which satisfies dependency `wasm-bindgen = "^0.2.130"` of package `issue-219-resolver v0.0.0 (experiments/issue-248/solver-compat)`
+
+failed to select a version for `wasm-bindgen` which could resolve this conflict

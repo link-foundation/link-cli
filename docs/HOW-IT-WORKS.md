@@ -224,11 +224,13 @@ With `--retention sized:<n>` or `chunked:<n>:<dir>` the journal on disk is
 bounded too: once it holds about twice the entries the retained history
 needs, it is rewritten to those entries (written to
 `data.transitions.log.compact`, synced and renamed into place). Older
-versions kept the journal in a links store, `data.transitions.links`
-(plus `data.transitions.names.links`); it is imported into the text
-journal the first time `--transactions` opens the database, and an
-explicit `--transactions-file` that still holds a links store is converted
-in place (issue #195).
+versions kept the journal in `data.transitions.links` and
+`data.transitions.names.links`. The first transactional open locks the
+legacy store and the text journal, validates the old entries and publishes
+a synced text copy before removing the old files. With an explicit
+`--transactions-file` the conversion replaces the old journal in place.
+Missing names, unrecognized stores and malformed entries stop conversion.
+Keep a backup of the complete set and [inspect the files together](RESILIENCE.md#diagnose-an-interrupted-write).
 
 Inspect the log with `--log`:
 

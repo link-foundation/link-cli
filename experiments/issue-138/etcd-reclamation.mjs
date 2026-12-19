@@ -6,7 +6,12 @@ import { createWriteStream, mkdtempSync } from 'node:fs';
 import net from 'node:net';
 import { resolve, join } from 'node:path';
 import { EtcdJournalStore, ReclaimingPartitionedJournalStore } from '../../js/client/src/index.js';
-import { waitForMembers } from './etcd-harness.mjs';
+import {
+  localRaftArgs,
+  memberEnvironment,
+  waitForLeader,
+  waitForMembers,
+} from './etcd-harness.mjs';
 const directory = mkdtempSync(resolve('experiments/issue-138/etcd/reclamation-'));
 const binary =
   process.env.ETCD_BIN ?? resolve('experiments/issue-138/etcd/etcd-v3.7.3-linux-amd64/etcd');
@@ -229,6 +234,7 @@ try {
         peers[i],
         '--initial-cluster',
         peers.map((peer, index) => `n${index}=${peer}`).join(','),
+        ...localRaftArgs,
         '--initial-cluster-token',
         `reclamation-${ports[0]}`,
         '--quota-backend-bytes',
@@ -237,7 +243,7 @@ try {
         'warn',
       ],
       {
-        env: { ...globalThis.process.env, GOMEMLIMIT: '80MiB' },
+        env: memberEnvironment('80MiB'),
         stdio: ['ignore', 'pipe', 'pipe'],
       },
     );
@@ -267,30 +273,15 @@ try {
   await lossCases();
   await readerCases();
   // Refresh immediately before the cut; startup leadership may have changed.
-  const statuses = await waitForMembers(endpoints);
-  const leader = statuses.findIndex((status) => status.header.member_id === status.leader);
-  assert.ok(leader >= 0);
-  assert.ok(statuses.every((status) => status.leader === statuses[leader].header.member_id));
+  const leader = await waitForLeader(endpoints);
   await stop(nodes[leader]);
   const survivors = nodes
     .map((node, index) => ({ node, index }))
     .filter(({ index }) => index !== leader);
   const liveEndpoints = survivors.map(({ index }) => endpoints[index]);
-  let elected = false;
-  for (let attempt = 0; attempt < 30; attempt++) {
-    try {
-      const current = await waitForMembers(liveEndpoints, { attempts: 1 });
-      if (current.every((status) => status.leader !== statuses[leader].header.member_id)) {
-        await providers(prefix, {}, liveEndpoints).catalog.read(['__link_gc_epoch']);
-        elected = true;
-        break;
-      }
-    } catch {
-      /* bounded read-only readiness retry */
-    }
-    await new Promise((done) => setTimeout(done, 100));
-  }
-  assert.ok(elected);
+  await waitForLeader(liveEndpoints, {
+    verify: () => providers(prefix, {}, liveEndpoints).catalog.read(['__link_gc_epoch']),
+  });
   await child(process.env.RECLAMATION_RUST_EXAMPLE, [liveEndpoints.join(','), prefix]);
   await child('dotnet', [process.env.RECLAMATION_CSHARP_EXAMPLE, liveEndpoints.join(','), prefix]);
   await child('node', [

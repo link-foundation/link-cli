@@ -259,6 +259,91 @@ fn opening_the_journal_imports_the_legacy_store_once() {
 }
 
 #[test]
+fn custom_journal_cleanup_cannot_remove_the_database_or_its_names() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("db.log");
+    let compact = dir.path().join("db.log.compact");
+    fs::write(&compact, b"keep").unwrap();
+    let refused = |db: &Path| {
+        let err = open_transitions_journal(db, Some(&path), false).unwrap_err();
+        assert!(err.to_string().contains("overlaps database"));
+    };
+    refused(&compact);
+    assert_eq!(fs::read(compact).unwrap(), b"keep");
+    legacy_journal(&path, &["__transactions:sequence:3"]);
+    let names = dir.path().join("db.names.links");
+    let before = fs::read(&names).unwrap();
+    refused(&dir.path().join("db.links"));
+    refused(&dir.path().join("db.log.import"));
+    assert_eq!(fs::read(names).unwrap(), before);
+}
+
+#[test]
+fn legacy_import_preserves_unrelated_and_malformed_stores() {
+    for entries in [
+        &["project"][..],
+        &["__transactions:unknown"],
+        &["__transactions:sequence:0"],
+        &["__transactions:sequence:1", "bad\nline"],
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("db.links");
+        let path = make_legacy_transitions_filename(&db);
+        let names = dir.path().join("db.transitions.names.links");
+        legacy_journal(&path, entries);
+        let before = (fs::read(&path).unwrap(), fs::read(&names).unwrap());
+        for explicit in [Some(path.as_path()), None] {
+            assert!(open_transitions_journal(&db, explicit, false).is_err());
+            assert_eq!(
+                (fs::read(&path).unwrap(), fs::read(&names).unwrap()),
+                before
+            );
+            assert!(!make_transitions_log_filename(&db).exists());
+        }
+    }
+}
+
+#[test]
+fn missing_legacy_names_cannot_make_an_import_look_complete() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("db.links");
+    let path = make_legacy_transitions_filename(&db);
+    let target = make_transitions_log_filename(&db);
+    fs::write(&path, "(1 1 1)\n").unwrap();
+    fs::write(&target, "__transactions:sequence:1\n").unwrap();
+    assert!(open_transitions_journal(&db, None, false).is_err());
+    assert_eq!(fs::read(&path).unwrap(), b"(1 1 1)\n");
+    let names = dir.path().join("db.transitions.names.links");
+    assert!(!names.exists());
+    fs::write(&names, "").unwrap();
+    assert!(open_transitions_journal(&db, None, false).is_err());
+    assert_eq!(fs::read(&path).unwrap(), b"(1 1 1)\n");
+    assert_eq!(fs::read(&target).unwrap(), b"__transactions:sequence:1\n");
+}
+
+#[test]
+fn legacy_journal_is_preserved_when_even_one_row_lost_its_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("db.links");
+    let path = make_legacy_transitions_filename(&db);
+    let names = dir.path().join("db.transitions.names.links");
+    let target = make_transitions_log_filename(&db);
+    {
+        let mut store = NamedTypesDecorator::new(&path, false).unwrap();
+        store.append_log_entry("__transactions:sequence:1").unwrap();
+        store.create(0, 0);
+        store.flush_log().unwrap();
+    }
+    fs::write(&target, "__transactions:sequence:1\n").unwrap();
+    let snapshot = || [&path, &names, &target].map(|file| fs::read(file).unwrap());
+    let before = snapshot();
+    for explicit in [None, Some(path.as_path())] {
+        assert!(open_transitions_journal(&db, explicit, false).is_err());
+        assert_eq!(snapshot(), before);
+    }
+}
+
+#[test]
 fn an_explicit_links_backed_journal_is_converted_in_place() {
     let dir = tempfile::tempdir().unwrap();
     let db = dir.path().join("db.links");
@@ -279,14 +364,57 @@ fn a_legacy_store_left_by_a_crash_is_removed_only_once_fully_imported() {
     let db = dir.path().join("db.links");
     let legacy = make_legacy_transitions_filename(&db);
     let target = make_transitions_log_filename(&db);
-    legacy_journal(&legacy, &["a", "b"]);
-    fs::write(&target, "a\n").unwrap();
+    let entries = [
+        "__transactions:sequence:1",
+        "__transactions:applied:1",
+        "__transactions:sequence:2",
+    ];
+    legacy_journal(&legacy, &entries[..2]);
+    fs::write(&target, format!("{}\n", entries[0])).unwrap();
     assert!(!import_links_journal(&legacy, &target, true).unwrap());
     assert!(legacy.exists());
-    fs::write(&target, "a\nb\nc\n").unwrap();
+    fs::write(&target, format!("{}\n", entries.join("\n"))).unwrap();
     drop(open_transitions_journal(&db, None, false).unwrap());
     assert!(!legacy.exists());
-    assert_eq!(lines(&target), ["a", "b", "c"]);
+    assert_eq!(lines(&target), entries);
+}
+
+#[test]
+fn resuming_an_interrupted_import_keeps_the_first_repair_count() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("db.links");
+    let legacy = make_legacy_transitions_filename(&db);
+    let target = make_transitions_log_filename(&db);
+    let entry = "__transactions:sequence:1";
+    legacy_journal(&legacy, &[entry]);
+    fs::write(&target, format!("{entry}\nbad")).unwrap();
+    for expected in [3, 0] {
+        let mut log = open_transitions_journal(&db, None, true).unwrap();
+        assert_eq!(log.repaired_bytes(), expected);
+        assert_eq!(log.read_log_entries().unwrap(), [entry]);
+    }
+    assert!(!legacy.exists());
+}
+
+#[test]
+fn invalid_or_reordered_target_keeps_the_original_journal() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("db.links");
+    let legacy = make_legacy_transitions_filename(&db);
+    let names = dir.path().join("db.transitions.names.links");
+    let target = make_transitions_log_filename(&db);
+    let mut entries = ["__transactions:sequence:1", "__transactions:applied:1"];
+    legacy_journal(&legacy, &entries);
+    let snapshot = || [&legacy, &names].map(|file| fs::read(file).unwrap());
+    let before = snapshot();
+    let invalid = format!("{}\n__transactions:sequence:0\n", entries.join("\n"));
+    fs::write(&target, invalid).unwrap();
+    assert!(open_transitions_journal(&db, None, false).is_err());
+    assert_eq!(snapshot(), before);
+    entries.reverse();
+    fs::write(&target, format!("{}\n", entries.join("\n"))).unwrap();
+    assert!(!import_links_journal(&legacy, &target, false).unwrap());
+    assert_eq!(snapshot(), before);
 }
 
 #[test]

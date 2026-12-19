@@ -315,6 +315,10 @@ for adapter requirements, costs and cleanup semantics.
 
 ## Branches and merge recovery
 
+For a single edit, [fork and merge in one call](RESILIENCE.md#edit-a-fork-or-join-two-stores)
+with `fork_and_merge`, `ForkAndMergeAsync` or `forkAndMerge`. This uses a
+temporary memory branch and the parent's normal publication rules.
+
 A fork copies the parent's current committed rows into revision 1 of an empty,
 independent journal. Choose its concurrency, isolation, constraints and retention
 separately. Unfinished sessions on either engine remain private. Branch addresses
