@@ -79,7 +79,7 @@ jobs:
           rustup default stable
 
       - name: Install wasm-pack
-        run: cargo install wasm-pack --version 0.15.1 --locked
+        run: cargo install wasm-pack --version 0.15.2 --locked
 
       - name: Setup Node.js
         uses: actions/setup-node@v7
@@ -168,7 +168,7 @@ jobs:
       # Prefer checksum-verified binaries. If a new coverage release has yet
       # to reach the action manifest, install that exact crate from crates.io.
       - name: Install cargo-llvm-cov and wasm-bindgen-cli
-        uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+        uses: taiki-e/install-action@17db32337b3715288dea8304bf85edea507ed2df # v2.91.4
         with:
           tool: cargo-llvm-cov@0.9.4,wasm-bindgen@0.2.130
           fallback: cargo-install
