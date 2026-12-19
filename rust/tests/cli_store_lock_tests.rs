@@ -46,7 +46,7 @@ fn entries(dir: &Path) -> Vec<String> {
 /// import that exited 0 must be in `--out`.
 #[test]
 fn concurrent_imports_that_succeed_are_all_durable() {
-    for lock in ["flock", "pid"] {
+    for lock in ["flock", "pid", "sync"] {
         let dir = tempdir().unwrap();
         let db = dir.path().join("s.links");
         let writers: Vec<_> = (1..=12)
@@ -56,7 +56,12 @@ fn concurrent_imports_that_succeed_are_all_durable() {
                 let db = db.clone();
                 std::thread::spawn(move || {
                     let input = input.to_string_lossy().into_owned();
-                    (i, clink(&db, &["--lock", lock, "--in", &input]))
+                    let options = if lock == "sync" {
+                        ["--commit-mode", "sync"]
+                    } else {
+                        ["--lock", lock]
+                    };
+                    (i, clink(&db, &[options[0], options[1], "--in", &input]))
                 })
             })
             .collect();
@@ -362,4 +367,47 @@ fn options_parse_and_stores_lock_in_one_order() {
     let again = dir.path().join(".").join("a.links");
     assert_eq!(lock_order([&b, &a, &again]), vec![a.clone(), b.clone()]);
     assert_eq!(lock_order([&again, &b]), vec![again.clone(), b.clone()]);
+}
+
+#[test]
+fn locks_conventional_side_stores_before_opening_the_database() {
+    for (flag, file) in [
+        ("--transactions", "s.transitions.log"),
+        ("--vc", "s.versioncontrol.links"),
+        ("--triggers", "s.triggers.links"),
+    ] {
+        let dir = tempdir().unwrap();
+        let db = dir.path().join("s.links");
+        let held = write_pid_lock(&dir.path().join(file), std::process::id());
+        failure(
+            clink(
+                &db,
+                &["--lock", "pid", "--lock-timeout", "0", flag, "() ((1 1))"],
+            ),
+            &held.to_string_lossy(),
+        );
+        assert!(!db.exists());
+    }
+}
+
+#[test]
+fn trace_reports_the_repaired_suffix_once() {
+    let dir = tempdir().unwrap();
+    let db = dir.path().join("s.links");
+    let log = dir.path().join("s.transitions.log");
+    success(clink(&db, &["--transactions", "() ((1 1))"]));
+    let before = std::fs::read(&log).unwrap();
+    std::fs::write(&log, [before.as_slice(), b"bad"].concat()).unwrap();
+    let reopen = || {
+        let result = clink(&db, &["--log", "--trace"]);
+        let trace = String::from_utf8_lossy(&result.stderr).into_owned();
+        success(result);
+        trace
+    };
+    assert!(reopen().contains(&format!(
+        "Repaired {}: discarded 3 torn bytes",
+        log.display()
+    )));
+    assert_eq!(std::fs::read(log).unwrap(), before);
+    assert!(!reopen().contains("Repaired"));
 }

@@ -19,7 +19,6 @@ import {
   renameSync,
   unlinkSync,
   writeFileSync,
-  writeSync,
 } from 'node:fs';
 import { dirname } from 'node:path';
 
@@ -36,9 +35,9 @@ const NEWLINE = 0x0a;
  * that holds no NUL byte: a crash can leave a fragment of an entry, and
  * power loss a line whose earlier sector reads back as zeros.
  */
-export function truncateTornTail(fd) {
+export function truncateTornTail(fd, read = readSync) {
   const length = fstatSync(fd).size;
-  if (length === 0) return;
+  if (length === 0) return 0;
   let end = length;
   // End of the line being scanned, just past its newline; `null` while still
   // in the fragment after the last newline.
@@ -54,7 +53,12 @@ export function truncateTornTail(fd) {
     }
     const chunk = Math.min(end, SCAN_BUFFER);
     const start = end - chunk;
-    readSync(fd, buffer, 0, chunk, start);
+    // A short read must never look like a zeroed sector and trigger data loss.
+    for (let offset = 0; offset < chunk;) {
+      const count = read(fd, buffer, offset, chunk - offset, start + offset);
+      if (count === 0) throw new LinkError('I/O error: unexpected EOF during journal repair');
+      offset += count;
+    }
     for (let offset = chunk - 1; offset >= 0; offset--) {
       const byte = buffer[offset];
       const position = start + offset;
@@ -77,14 +81,16 @@ export function truncateTornTail(fd) {
     ftruncateSync(fd, keep);
     fsyncSync(fd);
   }
+  return length - keep;
 }
 
 /** Opens `path` with `flags`, repairs its tail, and closes it. */
 function repairFile(path, flags, sync) {
   const fd = openFileSync(path, flags);
   try {
-    truncateTornTail(fd);
+    const removed = truncateTornTail(fd);
     if (sync) fsyncSync(fd);
+    return removed;
   } finally {
     closeSync(fd);
   }
@@ -117,7 +123,8 @@ export function removeFile(path) {
 
 /** A transitions log in one text file, one entry per line. */
 export class FileTransitionLog {
-  constructor(path, fd) {
+  constructor(path, fd, repairedBytes) {
+    this.repairedBytes = repairedBytes;
     this.filePath = path;
     this.fd = fd;
     this.syncOnAppendEnabled = true;
@@ -133,7 +140,7 @@ export class FileTransitionLog {
       // A compaction interrupted before its rename leaves only a stale copy;
       // the log itself still holds the complete previous journal.
       removeFile(compactionPath(path));
-      repairFile(path, existsSync(path) ? 'r+' : 'w+', false);
+      const repairedBytes = repairFile(path, existsSync(path) ? 'r+' : 'w+', false);
       const fd = openFileSync(path, 'a+');
       try {
         syncParentDirectory(path);
@@ -141,7 +148,7 @@ export class FileTransitionLog {
         closeSync(fd);
         throw error;
       }
-      return new FileTransitionLog(path, fd);
+      return new FileTransitionLog(path, fd, repairedBytes);
     });
   }
 
@@ -263,7 +270,7 @@ export class FileTransitionLog {
     this.repairIfNeeded();
     this.tailMayBeTorn = true;
     io(() => {
-      writeSync(this.fd, `${entry}\n`);
+      writeFileSync(this.fd, `${entry}\n`);
       if (this.syncOnAppendEnabled) fdatasyncSync(this.fd);
     });
     this.tailMayBeTorn = false;
@@ -272,6 +279,8 @@ export class FileTransitionLog {
   readLogEntries() {
     this.repairIfNeeded();
     const contents = decodeUtf8(io(() => readFileSync(this.filePath)));
+    if (contents.includes('\0'))
+      throw new InvalidFormatError('interior NUL in transitions journal');
     // Only newline-terminated lines were fully written.
     const lines = contents.split('\n').slice(0, -1);
     return lines

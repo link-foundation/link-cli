@@ -47,6 +47,9 @@ public static class TransitionsJournal
         string path;
         if (!string.IsNullOrWhiteSpace(explicitPath))
         {
+            var names = NamedTypesDecorator<uint>.MakeNamesDatabaseFilename(database);
+            if (StoreLock.LockOrder([database, names, explicitPath]).Count != 3)
+                throw new InvalidDataException("transactions file overlaps database or names store");
             if (IsLinksJournal(explicitPath)) ImportLinksJournal(explicitPath, explicitPath, trace);
             path = explicitPath;
         }
@@ -56,7 +59,12 @@ public static class TransitionsJournal
             var legacy = MakeLegacyTransitionsFilename(database);
             if (File.Exists(legacy)) ImportLinksJournal(legacy, path, trace);
         }
-        return FileTransitionLog.Open(path);
+        var journal = FileTransitionLog.Open(path);
+        if (trace && journal.RepairedBytes != 0)
+        {
+            Console.Error.WriteLine($"[Transactions] Repaired {path}: discarded {journal.RepairedBytes} torn bytes.");
+        }
+        return journal;
     }
 
     /// <summary>

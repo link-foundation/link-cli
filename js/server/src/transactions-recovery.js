@@ -6,7 +6,7 @@
 // `TransactionsReplay` is the base of `TransactionsDecorator`
 // (transactions.js); its methods work on the decorator's state, as the Rust
 // `impl` blocks of those files do.
-import { closeSync, fsyncSync, mkdirSync, openSync, writeSync } from 'node:fs';
+import { closeSync, fsyncSync, mkdirSync, openSync, writeFileSync } from 'node:fs';
 
 import { ioErrorText } from './error-report.js';
 import { InvalidFormatError, StorageError, TransactionError } from './errors.js';
@@ -511,7 +511,7 @@ export class TransactionsReplay extends NamedTypeLinks {
     }
     try {
       for (const transition of archived) {
-        io(() => writeSync(fd, `${serializeRecord(transition)}\n`));
+        io(() => writeFileSync(fd, `${serializeRecord(transition)}\n`));
       }
       // Compaction may drop the archived records from the journal next;
       // the archive must be durable before they leave it.

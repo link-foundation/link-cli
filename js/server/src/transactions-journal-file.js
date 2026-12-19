@@ -15,6 +15,8 @@
 // is converted in place the same way.
 import { closeSync, existsSync, fsyncSync, readSync, renameSync, writeFileSync } from 'node:fs';
 
+import { InvalidFormatError } from './errors.js';
+import { lockOrder } from './store-lock.js';
 import { makeNamesDatabaseFilename, NamedTypesDecorator } from './named-types.js';
 import { openFileSync } from './open-file.js';
 import { FileTransitionLog, removeFile } from './transactions-log.js';
@@ -108,6 +110,9 @@ export function importLinksJournal(
 export function openTransitionsJournal(database, explicit, options = {}) {
   let path;
   if (explicit != null) {
+    if (lockOrder([database, makeNamesDatabaseFilename(database), explicit]).length !== 3) {
+      throw new InvalidFormatError('transactions file overlaps database or names store');
+    }
     if (isLinksJournal(explicit)) importLinksJournal(explicit, explicit, options);
     path = explicit;
   } else {
@@ -115,7 +120,14 @@ export function openTransitionsJournal(database, explicit, options = {}) {
     const legacy = makeLegacyTransitionsFilename(database);
     if (existsSync(legacy)) importLinksJournal(legacy, path, options);
   }
-  return FileTransitionLog.open(path);
+  const journal = FileTransitionLog.open(path);
+  const { trace = false, stderr = process.stderr } = options;
+  if (trace && journal.repairedBytes !== 0) {
+    stderr.write(
+      `[Transactions] Repaired ${path}: discarded ${journal.repairedBytes} torn bytes.\n`,
+    );
+  }
+  return journal;
 }
 
 export { makeLegacyTransitionsFilename, makeTransitionsLogFilename };

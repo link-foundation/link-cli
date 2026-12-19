@@ -62,6 +62,31 @@ function serve(implementation, args) {
 const PROGRAM = { rust: 'program=clink (rust) ', js: 'program=clink (js) ' };
 
 describe('store lock across the Rust and JavaScript clink', { skip }, () => {
+  it('reopens one sync journal from both implementations after concurrent named imports', async () => {
+    const dir = scratchDirectory();
+    const db = join(dir, 'shared.links');
+    const args = ['--db', db, '--commit-mode', 'sync'];
+    const names = ['alpha', 'beta', 'gamma', 'delta'];
+    const writes = names.map((name, index) => {
+      const input = join(dir, name);
+      writeFileSync(input, `(${name}: ${name} ${name})\n`);
+      return run(index % 2 ? 'rust' : 'js', [...args, '--in', input]);
+    });
+    for (const result of await Promise.all(writes)) assert.equal(result.status, 0, result.stderr);
+    for (const implementation of ['rust', 'js']) {
+      const output = join(dir, `${implementation}.lino`);
+      const result = await run(implementation, [...args, '--out', output]);
+      assert.equal(result.status, 0, result.stderr);
+      const exported = readFileSync(output, 'utf8');
+      for (const name of names)
+        assert.ok(exported.includes(`(${name}: ${name} ${name})`), exported);
+    }
+    const log = readFileSync(join(dir, 'shared.transitions.log'), 'utf8');
+    const decisions = log.split('\n').filter((entry) => entry.startsWith('__transactions:commit:'));
+    assert.equal(decisions.length, names.length);
+    assert.equal(new Set(decisions).size, names.length);
+  });
+
   for (const kind of ['flock', 'pid']) {
     it(`keeps every write of concurrent Rust and JavaScript writers (--lock ${kind})`, async () => {
       const directory = scratchDirectory();

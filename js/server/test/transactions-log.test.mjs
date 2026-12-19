@@ -10,6 +10,7 @@ import {
   mkdirSync,
   openSync,
   readFileSync,
+  readSync,
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
@@ -48,6 +49,25 @@ function repaired(contents) {
 }
 
 describe('truncateTornTail', () => {
+  it('retries short reads and never truncates on unexpected EOF', () => {
+    const path = join(scratchDirectory(), 'log');
+    writeFileSync(path, 'complete\nfragment');
+    const fd = openSync(path, 'r+');
+    try {
+      assert.throws(() => truncateTornTail(fd, () => 0), /unexpected EOF/u);
+      assert.equal(readFileSync(path, 'utf8'), 'complete\nfragment');
+      assert.equal(
+        truncateTornTail(fd, (file, buffer, offset, length, start) =>
+          readSync(file, buffer, offset, Math.min(2, length), start),
+        ),
+        8,
+      );
+      assert.equal(readFileSync(path, 'utf8'), 'complete\n');
+    } finally {
+      closeSync(fd);
+    }
+  });
+
   it('keeps complete lines and blank lines', () => {
     assert.equal(repaired(''), '');
     assert.equal(repaired('a\nb\n'), 'a\nb\n');
@@ -80,6 +100,19 @@ describe('truncateTornTail', () => {
 });
 
 describe('FileTransitionLog', () => {
+  it('refuses interior NUL and preserves the evidence', () => {
+    const path = join(scratchDirectory(), 'log');
+    const damaged = 'before\n\0damaged\nafter\n';
+    writeFileSync(path, damaged);
+    const log = FileTransitionLog.open(path);
+    try {
+      assert.throws(() => log.readLogEntries(), /interior NUL/u);
+      assert.equal(readFileSync(path, 'utf8'), damaged);
+    } finally {
+      log.close();
+    }
+  });
+
   it('creates its parent directories and appends durable lines', () => {
     const path = join(scratchDirectory(), 'nested', 'deeper', 'journal.log');
     const log = FileTransitionLog.open(path);

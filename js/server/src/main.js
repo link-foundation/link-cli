@@ -37,7 +37,7 @@ import {
   runWithVc,
 } from './main-transactions.js';
 import { makeNamesDatabaseFilename, NamedTypesDecorator } from './named-types.js';
-import { openTransitionsJournal } from './transactions-journal-file.js';
+import { makeTransitionsLogFilename, openTransitionsJournal } from './transactions-journal-file.js';
 import { PermissionPolicy } from './permissions.js';
 import { exportStoreFile, importStoreFile } from './protocol-store-file.js';
 import { QueryProcessor } from './query-processor.js';
@@ -173,15 +173,18 @@ export function runBare(cli, io = {}, mode = LockMode.Exclusive) {
   return finish(cli, openNamedStorage(cli.db, cli, io), io, mode);
 }
 
-/**
- * The store files this run may save: the database (whose lock covers its
- * default side stores, `<db>.*.links` and the `<db>.transitions.log` journal)
- * and every side store named explicitly.
- */
+/** Lock the effective paths, including those opened by embedded clients. */
 export function lockedStores(cli) {
   const stores = [cli.db];
-  for (const side of [cli.transactionsFile, cli.vcFile, cli.triggersFile]) {
-    if (side != null) stores.push(side);
+  const migrations = migrationsEnabled(cli);
+  if (cli.transactionsRequested() || migrations) {
+    stores.push(cli.transactionsFile ?? makeTransitionsLogFilename(cli.db));
+  }
+  if (cli.vcRequested() || (migrations && existsSync(makeVersionControlDatabaseFilename(cli.db)))) {
+    stores.push(cli.vcFile ?? makeVersionControlDatabaseFilename(cli.db));
+  }
+  if (cli.triggersFile != null || (!cli.embedTriggers && persistentTransformationsEnabled(cli))) {
+    stores.push(triggersPath(cli));
   }
   for (const source of [cli.tokens, cli.permissions]) {
     const path = source == null ? '' : rustTrim(source);
@@ -266,7 +269,7 @@ export async function main(args, io = {}) {
     const commitMode = parseCommitMode(cli.commitMode);
     const retention = parseRetention(cli.retention);
     const lockOptions = parseStoreLockOptions(cli.lock, cli.lockTimeout);
-    const stores = lockOrder(lockedStores(cli));
+    let stores = lockOrder(lockedStores(cli));
     if (cli.lockStatus) {
       out.write(lockStatus(stores));
       return 0;
@@ -276,7 +279,16 @@ export async function main(args, io = {}) {
     const settings = { ...lockOptions, trace: cli.trace, stderr: err };
     let lock = await StoreLock.acquire(stores, mode, settings);
     try {
-      if (mode === LockMode.Shared && lockMode(cli) === LockMode.Exclusive) {
+      // Recheck auto-detected stores after waiting. Acquire a larger set
+      // from scratch so that every writer takes locks in the same order.
+      for (;;) {
+        const expanded = lockOrder([...stores, ...lockedStores(cli)]);
+        if (
+          expanded.length === stores.length &&
+          (mode === LockMode.Exclusive || lockMode(cli) === mode)
+        )
+          break;
+        stores = expanded;
         lock.release();
         mode = LockMode.Exclusive;
         lock = await StoreLock.acquire(stores, mode, settings);

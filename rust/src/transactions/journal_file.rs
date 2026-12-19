@@ -58,6 +58,16 @@ pub fn open_transitions_journal(
 ) -> Result<FileTransitionLog, LinkError> {
     let path = match explicit {
         Some(path) => {
+            // The browser build has no file locks or native paths.
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                let names = NamedTypesDecorator::make_names_database_filename(database);
+                if crate::store_lock::lock_order([database, &names, path]).len() != 3 {
+                    return Err(LinkError::InvalidFormat(
+                        "transactions file overlaps database or names store".into(),
+                    ));
+                }
+            }
             if is_links_journal(path)? {
                 import_links_journal(path, path, trace)?;
             }
@@ -72,7 +82,15 @@ pub fn open_transitions_journal(
             path
         }
     };
-    FileTransitionLog::open(path)
+    let journal = FileTransitionLog::open(&path)?;
+    if trace && journal.repaired_bytes() != 0 {
+        eprintln!(
+            "[Transactions] Repaired {}: discarded {} torn bytes.",
+            path.display(),
+            journal.repaired_bytes()
+        );
+    }
+    Ok(journal)
 }
 
 /// Whether `path` holds something other than a text journal: a non-empty

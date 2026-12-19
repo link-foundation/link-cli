@@ -319,6 +319,16 @@ function legacyJournal(path, entries) {
 }
 
 describe('journal file', () => {
+  it('refuses overlapping journals before in-place legacy conversion', () => {
+    const dir = scratchDirectory();
+    const db = join(dir, 'db.links');
+    for (const path of [db, join(dir, 'db.names.links')]) {
+      writeFileSync(path, '(1 1 1)\n');
+      assert.throws(() => openTransitionsJournal(db, path), /overlaps database/u);
+      assert.equal(readFileSync(path, 'utf8'), '(1 1 1)\n');
+    }
+  });
+
   it('names the journal beside the database', () => {
     assert.equal(makeTransitionsLogFilename('/d/db.links'), '/d/db.transitions.log');
     assert.equal(makeLegacyTransitionsFilename('/d/db.links'), '/d/db.transitions.links');

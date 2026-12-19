@@ -179,3 +179,35 @@ fn allocator_only_merge_is_durable_even_when_no_rows_survive() {
     let reopened = Engine::<u32, _>::open(log, EngineOptions::default()).unwrap();
     assert_eq!(reopened.begin().unwrap().create_link(0, 0).unwrap(), 2);
 }
+
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+fn one_shot_fork_discards_failed_edits_and_rejects_conflicts() {
+    let parent = database();
+    assert_eq!(
+        parent
+            .fork_and_merge(|tx| {
+                tx.ensure_link_created(1)?;
+                Ok(())
+            })
+            .unwrap(),
+        1
+    );
+    let failed = parent.fork_and_merge(|tx| {
+        tx.delete_link(1)?;
+        Err(link_cli::LinkError::Transaction("cancel".into()))
+    });
+    assert!(failed.unwrap_err().to_string().contains("cancel"));
+    let conflict = parent.fork_and_merge(|tx| {
+        tx.set_name(1, Some("draft".into()))?;
+        parent.fork_and_merge(|other| {
+            other.set_name(1, Some("published".into()))?;
+            Ok(())
+        })?;
+        Ok(())
+    });
+    assert!(conflict.unwrap_err().to_string().contains("conflict"));
+    let snapshot = parent.snapshot().unwrap();
+    assert_eq!(snapshot.revision, 2);
+    assert_eq!(snapshot.get(1).unwrap().name.as_deref(), Some("published"));
+}

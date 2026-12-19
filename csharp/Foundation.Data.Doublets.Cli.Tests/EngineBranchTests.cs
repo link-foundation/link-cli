@@ -5,6 +5,34 @@ namespace Foundation.Data.Doublets.Cli.Tests;
 public class EngineBranchTests
 {
     [Fact]
+    public async Task OneShotForkDiscardsFailedEditsAndRejectsConflicts()
+    {
+        var parent = new LinksEngine<uint>(new MemoryCommitLog());
+        Assert.Equal(1ul, await parent.ForkAndMergeAsync(tx =>
+        {
+            tx.EnsureCreated(1);
+            return Task.CompletedTask;
+        }));
+        await Assert.ThrowsAsync<IOException>(() => parent.ForkAndMergeAsync(tx =>
+        {
+            tx.DeleteLink(1);
+            throw new IOException("cancel");
+        }));
+        var conflict = await Assert.ThrowsAsync<InvalidOperationException>(() => parent.ForkAndMergeAsync(async tx =>
+        {
+            tx.SetName(1, "draft");
+            await parent.ForkAndMergeAsync(other =>
+            {
+                other.SetName(1, "published");
+                return Task.CompletedTask;
+            });
+        }));
+        Assert.Contains("Conflict", conflict.Message, StringComparison.Ordinal);
+        Assert.Equal(2ul, parent.Snapshot().Revision);
+        Assert.Equal("published", parent.Snapshot().Rows[1].Name);
+    }
+
+    [Fact]
     public void ThreeWayMergePreservesIndependentWritesAndRejectsOverlappingEdits()
     {
         var parent = new LinksEngine<uint>(new MemoryCommitLog());

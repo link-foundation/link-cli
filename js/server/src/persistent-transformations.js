@@ -502,6 +502,10 @@ export class PersistentTransformationDecorator extends NamedTypeLinks {
     return this.#links.removeName(id);
   }
 
+  beginRequest() {
+    return this.#links.beginRequest?.();
+  }
+
   save() {
     this.#takePendingError();
     this.#links.save();

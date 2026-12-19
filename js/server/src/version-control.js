@@ -145,6 +145,10 @@ export class VersionControlDecorator extends VersionControlPublication {
     this.branchesStore.save();
   }
 
+  beginRequest() {
+    return this.transactions.beginRequest(this);
+  }
+
   /** Opens an explicit version-control transaction: `{ id, startedMs }`. */
   beginTransaction() {
     if (this.activeTransaction !== null || this.activeMovement !== null) {

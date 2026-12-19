@@ -19,9 +19,10 @@ public sealed class CliStoreLockTests : IDisposable
     [InlineData(null)]
     [InlineData("flock")]
     [InlineData("pid")]
+    [InlineData("sync")]
     public async Task ConcurrentImportsAllKeepTheirWrites(string? kind)
     {
-        string[] lockArguments = kind is null ? [] : ["--lock", kind];
+        string[] lockArguments = kind switch { null => [], "sync" => ["--commit-mode", "sync"], _ => ["--lock", kind] };
         const int Writers = 8;
         var imports = Enumerable.Range(1, Writers).Select(index =>
         {
@@ -131,5 +132,36 @@ public sealed class CliStoreLockTests : IDisposable
         Assert.Equal(
           ["a.links", "t.links", "v.links", "g.links", "tokens.links", "p.links"],
           CliStoreLocks.LockedStores("a.links", "t.links", "v.links", "g.links", " tokens.links ", "p.links"));
+    }
+
+    [Theory]
+    [InlineData("--transactions", "s.transitions.log")]
+    [InlineData("--vc", "s.versioncontrol.links")]
+    [InlineData("--triggers", "s.triggers.links")]
+    public async Task LocksConventionalSideStoresBeforeOpeningTheDatabase(string flag, string file)
+    {
+        var directory = StorePidLock.LockDirectoryPath(Path.Combine(_directory, file));
+        Directory.CreateDirectory(directory);
+        File.WriteAllText(Path.Combine(directory, "owner"), StoreLockOwner.Current("held-by-test").ToRecord());
+        var result = await Clink.RunAsync("--db", Db, "--lock", "pid", "--lock-timeout", "0", flag, "() ((1 1))");
+        Assert.Equal(1, result.ExitCode);
+        Assert.Contains(directory, result.Stderr, StringComparison.Ordinal);
+        Assert.False(File.Exists(Db));
+    }
+
+    [Fact]
+    public async Task TraceReportsTheRepairedSuffixOnce()
+    {
+        var log = Path.Combine(_directory, "s.transitions.log");
+        Clink.AssertSucceeded(await Clink.RunAsync("--db", Db, "--transactions", "() ((1 1))"));
+        var before = File.ReadAllBytes(log);
+        File.AppendAllText(log, "bad");
+        var result = await Clink.RunAsync("--db", Db, "--trace", "--log");
+        Clink.AssertSucceeded(result);
+        Assert.Contains($"Repaired {log}: discarded 3 torn bytes", result.Stderr, StringComparison.Ordinal);
+        Assert.Equal(before, File.ReadAllBytes(log));
+        var again = await Clink.RunAsync("--db", Db, "--trace", "--log");
+        Clink.AssertSucceeded(again);
+        Assert.DoesNotContain("Repaired", again.Stderr, StringComparison.Ordinal);
     }
 }

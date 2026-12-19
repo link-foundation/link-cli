@@ -196,35 +196,57 @@ export class LinksSessions {
     if (document.length === 1 && !isRef(first) && first.id === 'auth') {
       return this.#authenticateAs(session, first.values);
     }
-    const markers = this.#triplets;
-    const view = this.#view;
-    if (view === null) {
-      if (markers !== null) {
-        const triplets = TripletsOverDoublets.withMarkers(this.#plain, markers);
-        return executeObservedTripletsRequest(triplets, document, tripletsChanged);
-      }
-      return executeObservedRequest(this.#plain, this.#processor, document, changed);
+    let finish;
+    try {
+      finish = this.store().beginRequest?.();
+    } catch (error) {
+      return errorDocument(alternateText(error));
     }
-    view.setSubject(session.subject);
-    view.replaceCreated(session.created);
-    session.created = new Set();
-    view.inner().begin();
+    const start = changed.length;
     const observed = tripletsChanged.length;
+    const view = this.#view;
+    const owned = finish && view ? new Set(session.created) : null;
+    if (view !== null) {
+      view.setSubject(session.subject);
+      view.replaceCreated(session.created);
+      session.created = new Set();
+      view.inner().begin();
+    }
     let reply;
     try {
-      reply =
-        markers !== null
-          ? tripletsRequest(view, markers, document, tripletsChanged)
-          : request(view, document, (target) => executeRequest(target, this.#processor, document));
+      reply = this.#dispatch(document, changed, tripletsChanged);
     } catch (panicked) {
-      try {
-        undo(view);
-      } catch {
-        // Rust ignores a failed undo while a panic unwinds.
+      if (!finish && view !== null) {
+        try {
+          undo(view);
+        } catch {
+          // Keep the original exception while unwinding.
+        }
+        session.created = view.replaceCreated(new Set());
       }
-      session.created = view.replaceCreated(new Set());
       throw panicked;
+    } finally {
+      if (finish) {
+        const failure = reply && errorMessage(reply);
+        try {
+          finish(failure === null);
+        } catch (error) {
+          reply = errorDocument(`${failure ?? 'Request commit failed'}: ${alternateText(error)}`);
+        }
+        if (!reply || errorMessage(reply) !== null) {
+          changed.length = start;
+          tripletsChanged.length = observed;
+          if (view !== null) {
+            // Native rollback owns undo. Discard the permission log without
+            // replaying its inverse writes in another transaction.
+            view.inner().commit();
+            view.replaceCreated(new Set());
+            session.created = owned;
+          }
+        }
+      }
     }
+    if (view === null || (finish && errorMessage(reply) !== null)) return reply;
     const message = errorMessage(reply);
     if (message === null) {
       const log = view.inner().log().changes();
@@ -251,6 +273,21 @@ export class LinksSessions {
     }
     session.created = view.replaceCreated(new Set());
     return reply;
+  }
+
+  #dispatch(document, changed, tripletsChanged) {
+    const markers = this.#triplets;
+    const view = this.#view;
+    if (view !== null) {
+      return markers !== null
+        ? tripletsRequest(view, markers, document, tripletsChanged)
+        : request(view, document, (target) => executeRequest(target, this.#processor, document));
+    }
+    if (markers !== null) {
+      const triplets = TripletsOverDoublets.withMarkers(this.#plain, markers);
+      return executeObservedTripletsRequest(triplets, document, tripletsChanged);
+    }
+    return executeObservedRequest(this.#plain, this.#processor, document, changed);
   }
 
   #authenticateAs(session, values) {
