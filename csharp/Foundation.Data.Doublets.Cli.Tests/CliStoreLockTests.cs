@@ -18,6 +18,20 @@ public sealed class CliStoreLockTests : IDisposable
     private string Db => Path.Combine(_directory, "s.links");
 
     [Fact]
+    public void FailedSideStoreDiscoveryReleasesTheReaderLock()
+    {
+        var command = new RootCommand();
+        var locks = new CliStoreLocks();
+        locks.AddTo(command);
+        var parsed = command.Parse(["--lock-timeout", "0"]);
+        var failure = new IOException("Side store unavailable");
+        var error = Assert.Throws<IOException>(() => locks.Acquire(parsed, [Db], readOnly: true, trace: false,
+            out _, refresh: () => throw failure));
+        Assert.Same(failure, error);
+        using var writer = StoreLock.Acquire([Db], LockMode.Exclusive, new StoreLockOptions { TimeoutMs = 0 });
+    }
+
+    [Fact]
     public void UpgradeLocksSideStoresDiscoveredDuringTheWait()
     {
         var command = new RootCommand();
