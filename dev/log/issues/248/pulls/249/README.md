@@ -1,7 +1,8 @@
 # Evidence for [issue 248](https://github.com/link-foundation/link-cli/issues/248) and [PR 249](https://github.com/link-foundation/link-cli/pull/249)
 
-Collected on 2026-12-19 against main `309adcd9` and the PR implementation
-`c5845a51`. See the [case study](../../../../../../docs/case-studies/issue-248/README.md)
+Collected on 2026-12-19 against main `309adcd9`, the first PR implementation
+`c5845a51` and follow-up checks after review of `05d6d7b9`.
+See the [case study](../../../../../../docs/case-studies/issue-248/README.md)
 for interpretation, external references and the requirement inventory.
 
 - [Issue](issue.json) and [linked incident response](hive-mind-4377.json)
@@ -42,4 +43,9 @@ cargo test -j1 --manifest-path rust/Cargo.toml --all-features \
 dotnet test csharp --filter 'FullyQualifiedName~CliStoreLockTests|FullyQualifiedName~ServerTransactionTests|FullyQualifiedName~TransactionsJournalCompactionTests|FullyQualifiedName~EngineBranchTests' -m:1
 CLINK_RUST="$PWD/rust/target/debug/clink" node --test js/server/test/differential/store-lock.test.mjs
 node examples/composition/client-and-server.mjs "$PWD/rust/target/debug/clink"
+node examples/binary-compat/mixed-writers.mjs
+cargo test -j1 --manifest-path rust/Cargo.toml --all-features \
+  --test transactions_journal_compaction_tests --test file_log_corruption_tests \
+  --test diagnostic_output_tests --test cli_store_lock_tests -- --test-threads=1
+dotnet test csharp --filter 'FullyQualifiedName~CliStoreLockTests|FullyQualifiedName~TransactionsJournalCompactionTests|FullyQualifiedName~DiagnosticOutputTests' -m:1
 ```

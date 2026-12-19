@@ -47,7 +47,10 @@ needs a separate history or backup. The tests below distinguish these cases.
    journal, replace it and later overwrite the journal at checkpoint. The
    trace in [validation.txt](../../../dev/log/issues/248/pulls/249/validation.txt)
    records identical input and output paths. All three journal openers
-   reject normalized overlap with data and names before conversion.
+   reject normalized overlap with data and names before conversion. This
+   includes the compaction copy removed at open, the temporary import
+   file and the legacy names store deleted after a successful conversion.
+   A healthy text journal can still share a stem with its data file.
    Reserve the whole directory. Hard links or aliases across mounts can
    still defeat pathname-based checks.
 3. [Rust](https://github.com/link-foundation/link-cli/pull/241) and
@@ -72,7 +75,7 @@ needs a separate history or backup. The tests below distinguish these cases.
 
 | Request | Alternatives and implementation plan applied in this PR | Evidence and limits |
 | --- | --- | --- |
-| Test and recommend a process-safe configuration | Compare shared file owners with one server. Serialize local CLI owners and use synchronous transactions for recoverable data. Use the server to amortize opens. | CLI store lock suites in three languages and [mixed writers](../../../js/server/test/differential/store-lock.test.mjs) check names, decisions, reopened data and contention. C# has a different file format. |
+| Test and recommend a process-safe configuration | Compare shared file owners with one server. Serialize local CLI owners and use synchronous transactions for recoverable data. Use the server to amortize opens. | CLI store lock suites, [Rust and JS contention](../../../js/server/test/differential/store-lock.test.mjs) and [three concurrent ports](../../../examples/binary-compat/mixed-writers.mjs) check names, decisions and reopened data across both file formats. |
 | Review stability and thread safety throughout | Separate mutable per-owner state from shared engines. Share only synchronized publication and use one session per edit. Check exceptional exits and concurrent forks. | Source inventory below, engine session, journal, branch and corruption suites, plus the four-worker test. |
 | Safe defaults, automatic conflict handling and a fast path | Wait and reload by default. Keep serializable staged validation. Merge disjoint or identical row edits automatically. Reject divergent address reuse. Silent last-writer selection can change references. Explicit `--no-lock` is for externally exclusive owners only. | [Guide](../../RESILIENCE.md), [#94 R9 and R17](../issue-94/README.md) preserve optional history, and #210 preserves plain read-only export. No new history files for bare users. |
 | Keep safe operation simple and efficient, with replaceable implementations | Group transitions per request and scan only the journal suffix on open. Inject log, flush, replication and validation strategies. Choose group commit before relaxing durability. | Six transitions now share one decision. [Strategy costs](../../ENGINE-STRATEGIES.md) cover full snapshots, deltas and indexing. This is a count of decisions, with no universal latency claim. |
@@ -154,7 +157,10 @@ behavioral difference despite a clean feature inventory.
 The initial five CI runs on the placeholder commit all stopped at the
 JavaScript layout assertion about the root `.gitkeep`. Removing it allowed
 the stage to run. The separate registry comparison went from 94 outdated
-entries to zero unaccounted entries. The exact-all-updates requirement
+entries to zero unaccounted entries. Between the first audit and
+[CI on the first implementation](https://github.com/link-foundation/link-cli/actions/runs/50470714339/job/155731162654),
+`smallvec` 1.16.7 was published. Both Cargo locks now include it.
+The exact-all-updates requirement
 remains **blocked** for WASM coverage. The latest published
 `wasm-bindgen-test` 0.3.80 pins `minicov =0.3.8`.
 [Cargo rejects 0.3.9](../../../dev/log/issues/248/pulls/249/minicov.txt).

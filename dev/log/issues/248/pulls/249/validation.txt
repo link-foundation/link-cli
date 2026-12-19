@@ -97,3 +97,31 @@ client-coverage.log:ℹ all files                         | 100.00 |   100.00 | 
   created in member 0: (1: 1 16777230) named draft
   Forbidden: update 14
 Parity: 35 features, {"implemented":102,"delegated":0,"not-applicable":3,"missing":0}, 41 golden fixtures, 0 findings
+
+Follow-up checks after 05d6d7b9
+Dependencies-50470714339.log
+24:Dependencies are on their latest versions	Compare every dependency with its registry	2026-12-19T09:28:47.2409410Z | rust/Cargo.lock | smallvec | 1.16.6 | 1.16.7 |
+25:Dependencies are on their latest versions	Compare every dependency with its registry	2026-12-19T09:28:47.2409889Z | rust/wasm/Cargo.lock | smallvec | 1.16.6 | 1.16.7 |
+  ✖ protects data from stale compact cleanup and legacy import side effects (4.959375ms)
+  ✖ a broken diagnostic sink cannot interrupt a successful repair (2.317292ms)
+✖ protects data from stale compact cleanup and legacy import side effects (4.959375ms)
+  AssertionError [ERR_ASSERTION]: Missing expected exception.
+✖ a broken diagnostic sink cannot interrupt a successful repair (2.317292ms)
+  Error: closed
+✔ a versioned server owns one decision even if the diagnostic sink fails (4.041584ms)
+  ✔ protects data from stale compact cleanup and legacy import side effects (2.330167ms)
+  ✔ a broken diagnostic sink cannot interrupt a successful repair (1.484583ms)
+     Running tests/cli_store_lock_tests.rs
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.71s
+     Running tests/diagnostic_output_tests.rs
+test result: ok. 1 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.34s
+     Running tests/file_log_corruption_tests.rs
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/transactions_journal_compaction_tests.rs
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.63s
+Passed!  - Failed:     0, Passed:    74, Skipped:     0, Total:    74, Duration: 12 s - Foundation.Data.Doublets.Cli.Tests.dll (net10.0)
+ℹ pass 1987
+ℹ fail 0
+ℹ skipped 0
+ℹ all files                        | 100.00 |   100.00 |  100.00 |
+Three concurrent writers, three distinct commits, all names visible to each port.
