@@ -852,6 +852,7 @@
         "status": "implemented",
         "sources": [
           "rust/src/link_storage.rs",
+          "rust/src/link_storage/**",
           "rust/src/link_storage_doublets.rs",
           "rust/src/indexed_links.rs",
           "rust/src/storage/**"
@@ -864,7 +865,7 @@
           "rust/tests/storage_*_tests.rs",
           "rust/examples/unit_store_trace.rs"
         ],
-        "fingerprint": "bd80fb314819d150"
+        "fingerprint": "73c6ccfde34b0b66"
       },
       "javascript": {
         "status": "implemented",
@@ -926,6 +927,14 @@
             "javascript": "5b703f6d3ea146dd"
           },
           "reason": "The JavaScript file store now handles failed trace writes. Rust already uses best-effort diagnostics and C# already protects tracing in the named store over its mapped backend.",
+          "ref": "https://github.com/link-foundation/link-cli/pull/249"
+        },
+        {
+          "fingerprints": {
+            "rust": "73c6ccfde34b0b66",
+            "javascript": "5b703f6d3ea146dd"
+          },
+          "reason": "Rust only moves display and LiNo export methods into link_storage/display.rs. The JavaScript store now handles failed trace writes as the C# named store already does.",
           "ref": "https://github.com/link-foundation/link-cli/pull/249"
         }
       ]
@@ -1181,6 +1190,7 @@
           "rust/src/cli_s3.rs",
           "rust/src/object_storage/mod.rs",
           "rust/src/object_storage/api.rs",
+          "rust/src/object_storage/api/**",
           "rust/src/object_storage/blob.rs",
           "rust/src/object_storage/catalog.rs",
           "rust/src/object_storage/client.rs",
@@ -1212,6 +1222,7 @@
           "rust/src/object_storage/tests/**"
         ],
         "tests": [
+          "rust/src/object_storage/api/tests.rs",
           "rust/src/object_storage/tests.rs",
           "rust/src/object_storage/tests/**",
           "rust/src/object_storage/features_tests.rs",
@@ -1219,7 +1230,7 @@
           "rust/src/object_storage/multiprimary_tests.rs",
           "rust/tests/cli_s3_tests.rs"
         ],
-        "fingerprint": "0a4de30cf9bc42c8"
+        "fingerprint": "c1c8bd999e9df8e8"
       },
       "javascript": {
         "status": "implemented",
@@ -1241,6 +1252,13 @@
           },
           "reason": "Rust-only crypto backend: rustls 0.23.48 deprecates its ring provider, so the Rust S3 TLS layer moves to aws-lc-rs and gains X25519MLKEM768 key exchange; C# (SslStream) and JavaScript (node:tls on OpenSSL 3.5) use their platform TLS stacks, which choose key exchange groups themselves, and need no change",
           "ref": "https://github.com/link-foundation/link-cli/pull/222"
+        },
+        {
+          "fingerprints": {
+            "rust": "c1c8bd999e9df8e8"
+          },
+          "reason": "Move the existing Rust API unit tests to api/tests.rs and the LFS blob implementation to lfs/blobs.rs. No API or behavior changed in any port.",
+          "ref": "https://github.com/link-foundation/link-cli/pull/249"
         }
       ]
     },
@@ -1261,7 +1279,7 @@
           "rust/src/object_storage/lfs/tests.rs",
           "rust/tests/cli_s3_tests.rs"
         ],
-        "fingerprint": "2d8d0a1e5d19ca75"
+        "fingerprint": "f4b48587c619d57b"
       },
       "javascript": {
         "status": "not-applicable",
@@ -1291,6 +1309,7 @@
         "status": "implemented",
         "sources": [
           "rust/src/cli.rs",
+          "rust/src/cli/**",
           "rust/src/cli_transaction.rs",
           "rust/src/main.rs",
           "rust/src/diagnostics.rs",
@@ -1301,7 +1320,7 @@
           "rust/tests/cli_*_tests.rs",
           "rust/tests/diagnostic_*.rs"
         ],
-        "fingerprint": "00c9097d4d8140c4"
+        "fingerprint": "0d8ad9593ad59241"
       },
       "javascript": {
         "status": "implemented",
@@ -1344,6 +1363,14 @@
             "javascript": "6c9b908bbcd8c74b"
           },
           "reason": "Bun and Deno global consoles bypass redirected process streams. Bind the JavaScript diagnostic console to the actual output streams. Rust and C# already write through their process streams.",
+          "ref": "https://github.com/link-foundation/link-cli/pull/249"
+        },
+        {
+          "fingerprints": {
+            "rust": "0d8ad9593ad59241",
+            "javascript": "6c9b908bbcd8c74b"
+          },
+          "reason": "Rust only moves help methods into cli/help.rs. JavaScript binds diagnostic output to process streams for Bun and Deno. C# already uses the process streams.",
           "ref": "https://github.com/link-foundation/link-cli/pull/249"
         }
       ]

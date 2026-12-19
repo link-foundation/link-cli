@@ -159,3 +159,22 @@ dotnet test csharp -m:1 --filter 'FullyQualifiedName~TransactionsJournalCompacti
 35 passed. Coverlet recorded all four paths at line 121 and both at 124.
 cargo test -j1 --locked --manifest-path rust/Cargo.toml --all-features --test transactions_journal_compaction_tests -- --test-threads=1
 16 passed
+
+Rust file size warnings on fa820abe
+https://github.com/link-foundation/link-cli/actions/runs/50498552096/job/155819824266
+
+Extract help, display and export methods, API tests and blob methods.
+Line counts under rust/src before and after the move
+
+cli.rs                  981  772
+link_storage.rs         944  844
+object_storage/api.rs   953  882
+object_storage/lfs.rs   958  846
+
+Compared each extracted block with the original, removing one level of
+indentation for the API tests. All matched. The output of clink --help
+matched both the previous binary and js/server/test/fixtures/clink-help.txt
+byte for byte. The parity manifest includes the new modules.
+
+cargo test -j1 --locked --manifest-path rust/Cargo.toml --all-features --test cli_argument_contract_tests --test cli_arguments_tests --test link_storage_tests --test cli_s3_tests -- --test-threads=1
+60 passed
