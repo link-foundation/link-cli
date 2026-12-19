@@ -8,15 +8,22 @@
 // chains them in Rust. Node.js system errors (`code`, `errno`, `syscall`)
 // print as Rust's `std::io::Error` does: the C library's text and the
 // platform error number, `No such file or directory (os error 2)`.
+import { Console } from 'node:console';
 import { constants } from 'node:os';
+
+// Bun and Deno can send global console output past the process streams.
+// Bind those streams explicitly and let Console handle asynchronous errors.
+const diagnostics = new Console({
+  stdout: process.stdout,
+  stderr: process.stderr,
+  ignoreErrors: true,
+});
 
 /** Optional diagnostics must never change a storage result. */
 export function writeDiagnosticLine(stream, line) {
   try {
-    // The console handles asynchronous process stream errors too. A direct
-    // write to a broken pipe can emit an unhandled error after it returns.
-    if (stream === process.stderr) console.error(line);
-    else if (stream === process.stdout) console.log(line);
+    if (stream === process.stderr) diagnostics.error(line);
+    else if (stream === process.stdout) diagnostics.log(line);
     else stream.write(`${line}\n`);
   } catch {
     // An injected sink may fail synchronously.

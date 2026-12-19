@@ -96,7 +96,10 @@ cover the following cases.
 - Trace writes after lock acquisition could throw before the caller received
   a release handle. Version commands could also fail after changing state.
   Use best-effort writes for optional messages. Node can report a stream
-  error after `write` returns, so process diagnostics use the console.
+  error after `write` returns, so process diagnostics use a Console with
+  `ignoreErrors` bound to the process streams. Bun and Deno can bypass
+  redirected streams with the global console. The [runtime tests](https://github.com/link-foundation/link-cli/actions/runs/50498552108/job/155816509909)
+  caught this when the validator and relay wrote outside captured stderr.
   The Linux [mixed writer check](../../../examples/binary-compat/mixed-writers.mjs)
   directs both streams to `/dev/full`, then requires each CLI to reopen the
   store immediately and read the saved tag. Normal result output still

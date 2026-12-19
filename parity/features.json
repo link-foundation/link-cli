@@ -1322,7 +1322,7 @@
           "js/server/test/env-files.test.mjs",
           "js/server/test/differential/cli.test.mjs"
         ],
-        "fingerprint": "74e3d733efb893c4"
+        "fingerprint": "6c9b908bbcd8c74b"
       },
       "parityExceptions": [
         {
@@ -1338,6 +1338,13 @@
           },
           "reason": "The C# server selects the same durable undo image as its command batches. Rust #241 already groups requests and JavaScript does not use this mapped store.",
           "ref": "https://github.com/link-foundation/link-cli/pull/243"
+        },
+        {
+          "fingerprints": {
+            "javascript": "6c9b908bbcd8c74b"
+          },
+          "reason": "Bun and Deno global consoles bypass redirected process streams. Bind the JavaScript diagnostic console to the actual output streams. Rust and C# already write through their process streams.",
+          "ref": "https://github.com/link-foundation/link-cli/pull/249"
         }
       ]
     },

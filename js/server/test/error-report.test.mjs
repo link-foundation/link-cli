@@ -28,13 +28,13 @@ const missing = () => systemError(() => readFileSync('/nonexistent/clink/missing
 describe('error reports', () => {
   it('keeps optional diagnostics on their original process streams', (t) => {
     const lines = [];
-    t.mock.method(console, 'log', (line) => lines.push(['out', line]));
-    t.mock.method(console, 'error', (line) => lines.push(['err', line]));
+    t.mock.method(process.stdout, 'write', (line) => lines.push(['out', line]));
+    t.mock.method(process.stderr, 'write', (line) => lines.push(['err', line]));
     writeDiagnosticLine(process.stdout, 'branch created');
     writeDiagnosticLine(process.stderr, 'lock held');
     assert.deepEqual(lines, [
-      ['out', 'branch created'],
-      ['err', 'lock held'],
+      ['out', 'branch created\n'],
+      ['err', 'lock held\n'],
     ]);
   });
 

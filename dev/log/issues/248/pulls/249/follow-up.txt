@@ -75,3 +75,22 @@ all possible versions conflict with previously selected packages
     ... which satisfies dependency `minicov = "=0.3.9"` of package `issue-219-resolver v0.0.0 (experiments/issue-248/solver)`
 
 failed to select a version for `minicov` which could resolve this conflict
+
+Runtime follow-up on fa820abe
+https://github.com/link-foundation/link-cli/actions/runs/50498552108/job/155816509909
+
+The raw Bun 1.5.0 job log shows empty stderr captures for the validator
+(3895–3906) and relay (4961–4971). Line 4953 contains the forwarding
+message outside the capture. The global console bypassed process.stderr.write.
+Both failures reproduced with Bun 1.4.5 and Deno 2.9.8. Capturing the two
+actual streams in the diagnostic test instead of the console methods also
+failed on both runtimes before binding the Console to the streams.
+
+cd js/server
+bun test test/{error-report,link-reference-validator,main-protocol}.test.mjs
+deno test --allow-all --no-check test/{error-report,link-reference-validator,main-protocol}.test.mjs
+node --test test/{error-report,link-reference-validator,main-protocol}.test.mjs
+
+After binding, all three passed. Repeating the branch and tag probe with
+both streams sent to /dev/full on Node, Bun and Deno returned status 0.
+Each immediate --list-tags --lock-timeout 0 returned the ready tag at 0.
