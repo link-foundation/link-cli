@@ -44,6 +44,11 @@ site by `.github/workflows/docs.yml`.
 
 ## Use
 
+Use `--transactions` consistently for a recoverable CLI store. Embedded
+callers can share a `LinksEngine<T>` and give each worker its own session.
+See [sharing and recovery](../docs/RESILIENCE.md)
+for `ForkAndMergeAsync`, file locks and journal diagnostics.
+
 ```bash
 clink '() ((1 1))' --changes --after
 ```

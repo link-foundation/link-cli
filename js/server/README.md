@@ -170,6 +170,11 @@ database file.
 
 ## Serving
 
+A server started with `--transactions` commits a compound LiNo mutation
+once before publishing its changes. Failed requests suppress notifications.
+See [sharing and recovery](../../docs/RESILIENCE.md)
+for lock compatibility and journal diagnostics.
+
 ```js
 import {
   LinksClient,

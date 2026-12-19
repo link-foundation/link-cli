@@ -174,6 +174,11 @@ The binary links notation codec itself (`LinksPacket`, `encode_document`,
 
 ## Use as a library
 
+Share one staged engine and give each thread a session. Use
+`Engine::fork_and_merge` for one-shot independent edits.
+[Sharing and recovery](../docs/RESILIENCE.md)
+covers the lock and durability settings and the replica repair test.
+
 `link_cli` is usable as an embedded, doublets-backed transactional store, not
 only as the code behind `clink`.
 

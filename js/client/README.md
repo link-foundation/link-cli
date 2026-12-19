@@ -328,6 +328,11 @@ layer of its own: the rules are the server's. See
 
 ## Composing networks
 
+Use `await engine.forkAndMerge(async draft => { await draft.setName(2n, 'reviewed'); })`
+for a one-shot edit of an existing row on a staged engine. The client closes
+the private session and branch on every exit. See [sharing and recovery](../../docs/RESILIENCE.md)
+for merge conflicts, independent histories and joining two live stores.
+
 These layers are links clients over links clients, so they wrap any backend
 or each other. The C# and Rust ports have the same layers;
 [docs/COMPOSITION.md](../../docs/COMPOSITION.md) describes how they compose.

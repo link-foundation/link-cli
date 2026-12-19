@@ -25,6 +25,11 @@ the core CLI behavior and is also used by the WebAssembly browser workbench.
 
 ## Implemented Requirements
 
+[Sharing and recovering a links network](RESILIENCE.md) connects the
+requirements for optional history (#94), concurrent processes (#194),
+journal repair (#195) and one decision per request (#225, #226) to the
+[resilience investigation](case-studies/issue-248/README.md).
+
 | Requirement | Source | Status |
 |-------------|--------|--------|
 | Parse a query passed through the command line. | #1, #6 | Implemented with positional query plus `--query`, `--apply`, and `--do`. |
