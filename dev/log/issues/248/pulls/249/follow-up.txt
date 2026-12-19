@@ -105,3 +105,35 @@ Linux. The production reader understands both formats. Test both explicitly
 and compare the bytes before and after the interrupted import cleanup.
 
 dotnet test csharp -m:1 --filter 'FullyQualifiedName~TransactionsJournalCompactionTests'
+33 journal tests passed, including both endings.
+
+Election after a paused leader on fa820abe
+https://github.com/link-foundation/link-cli/actions/runs/50498552252/job/155819440255
+
+Failed-job log lines 126–128 passed the first pause and failover. Lines
+144–156 failed on the checkpoint run at etcd-cluster.mjs:398 with
+"member has no leader". Two members reported the same peer unhealthy in
+the uploaded run-0DahZG logs. Those warning-level logs do not show votes.
+A deterministic fake clock reproduces the failure with the default 100 ms
+tick and up to 19 ticks per election. Polling every 100 ms for 30 attempts
+cannot observe a winner after two full rounds. With a 50 ms tick in the
+loopback tests, even three such intervals take 2850 ms. This leaves the
+attempt count, test and job limits and all commit assertions unchanged.
+
+node --test experiments/issue-138/etcd-harness.test.mjs
+Before the clock change, the new delayed-election test failed at memberStatus.
+After the change, all seven tests passed, including disagreement on term,
+a stale leader, a transient read failure and the finite polling limit.
+
+Local check with the release binary etcd v3.7.3, three members on loopback
+and ETCD_TEST_VERBOSE=1. Write one key, pause the elected member, verify a
+linearizable read through the surviving group and update the value. Resume
+the old leader and read the new value through it. Repeat once, kill the
+current leader, then stop a second member.
+
+PASS paused n0 majority read and write
+PASS resumed n0 read majority value
+PASS paused n1 majority read and write
+PASS resumed n1 read majority value
+PASS killed n2 surviving majority served current value
+PASS no majority refused fresh read

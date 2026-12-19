@@ -105,6 +105,24 @@ cover the following cases.
   store immediately and read the saved tag. Normal result output still
   uses the requested stream directly.
 
+Two other [CI failures](../../../dev/log/issues/248/pulls/249/follow-up.txt)
+on `fa820abe` exposed assumptions in the tests.
+
+- The interrupted-import test split lines on LF and treated CR in Windows
+  line endings as journal data. Check both encodings on every OS through
+  the production reader and compare the entire file byte for byte.
+- The [checkpoint run](https://github.com/link-foundation/link-cli/actions/runs/50498552252/job/155819440255)
+  exhausted its 30 polls with no leader after a pause. The member logs
+  confirm loss of contact with the paused peer, but cannot distinguish a
+  split vote from a delayed round. With [etcd's defaults](https://github.com/etcd-io/etcd/blob/v3.7.3/server/embed/config.go#L533-L534)
+  and [Raft's randomized election clock](https://github.com/etcd-io/raft/blob/v3.7.0/raft.go#L2053-L2055),
+  two rounds can take 3.8 seconds. Keep ten ticks per election and use
+  50 ms ticks for the loopback failover tests so three rounds fit the
+  original polling window. Sample the live group together and check both
+  term and leader before proceeding. Recheck leadership before each cut.
+  Keep the [partition scenarios](../../ENGINE-CLUSTERS.md#reproduce-verification)
+  on the original clock and never retry a mutation to mask a failed election.
+
 The dependency audit again found only the two coverage constraints below.
 The [standalone resolver check](../issue-219/README.md#reproduce-the-cargo-conflict)
 also failed on the latest released runner. A local fork would leave the

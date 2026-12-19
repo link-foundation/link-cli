@@ -22,7 +22,7 @@ import net from 'node:net';
 import { resolve, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { ClusterEngine, EtcdJournalStore } from '../../js/client/src/cluster.js';
-import { waitForMembers } from './etcd-harness.mjs';
+import { memberEnvironment, waitForMembers } from './etcd-harness.mjs';
 import { PeerNetwork } from './etcd-peer-network.mjs';
 
 const wasmDirectory = resolve(process.env.CLINK_WASM ?? 'js/pkg');
@@ -223,7 +223,7 @@ try {
         process.env.ETCD_LOG_LEVEL ?? 'warn',
       ],
       {
-        env: { ...process.env, GOMEMLIMIT: '100MiB' },
+        env: memberEnvironment('100MiB'),
         stdio: ['ignore', 'pipe', 'pipe'],
       },
     );

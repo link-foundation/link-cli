@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { electedMember, waitForMembers } from './etcd-harness.mjs';
+import {
+  electedMember,
+  localRaftArgs,
+  memberEnvironment,
+  waitForLeader,
+  waitForMembers,
+} from './etcd-harness.mjs';
 
 test('a replacement is required while the leader is paused, and any member may lead after healing', () => {
   const statuses = (members, leader) =>
@@ -49,4 +55,91 @@ test('readiness has a finite attempt limit and preserves the failure', async () 
     /still absent/,
   );
   assert.equal(calls, 2);
+});
+
+test('two inconclusive Raft rounds fit before the replacement is observed', async () => {
+  // Default etcd clocks on fa820abe were 100 ms / 1 s. The last possible
+  // election tick is 2 * electionTicks - 1 for each randomized round.
+  const flags = localRaftArgs;
+  const heartbeat = Number(flags[flags.indexOf('--heartbeat-interval') + 1]);
+  const election = Number(flags[flags.indexOf('--election-timeout') + 1]);
+  assert.ok(heartbeat > 0);
+  assert.equal(election / heartbeat, 10);
+  const round = 2 * election - heartbeat;
+  let elapsed = 0;
+  let reads = 0;
+  const options = {
+    pause: async (ms) => {
+      elapsed += ms;
+    },
+    fetch: async (url) => {
+      const member_id = new URL(url).hostname;
+      const leader = elapsed < round ? 'paused' : elapsed < 3 * round ? '0' : 'n2';
+      return Response.json({ header: { member_id }, leader });
+    },
+    verify: async () => {
+      reads++;
+    },
+  };
+  const endpoints = ['http://n1', 'http://n2'];
+  assert.equal(await waitForLeader(endpoints, options), 1);
+  assert.equal(reads, 1);
+  assert.ok(elapsed >= 3 * round && elapsed < 3000);
+});
+
+test('election probes require agreement in the same term and a successful read', async () => {
+  let round = 0;
+  let reads = 0;
+  const messages = [];
+  const endpoints = ['http://n1', 'http://n2'];
+  const options = {
+    attempts: 3,
+    pause: async () => {
+      round++;
+    },
+    trace: (...args) => messages.push(args),
+    fetch: async (url) => {
+      const member_id = new URL(url).hostname;
+      const raftTerm = round === 0 && member_id === 'n1' ? '1' : '2';
+      return Response.json({ header: { member_id }, leader: 'n1', raftTerm });
+    },
+    verify: async () => {
+      if (++reads === 1) throw Error('read still unavailable');
+    },
+  };
+  assert.equal(await waitForLeader(endpoints, options), 0);
+  assert.equal(reads, 2);
+  assert.match(messages[1][2], /disagree on term/);
+  assert.match(messages[3][2], /read still unavailable/);
+});
+
+test('a permanently stale leader fails within the poll budget without reading', async () => {
+  let polls = 0;
+  await assert.rejects(
+    waitForLeader(['http://n1', 'http://n2'], {
+      attempts: 3,
+      pause: async () => {},
+      fetch: async (url) => {
+        polls++;
+        return Response.json({ header: { member_id: new URL(url).hostname }, leader: 'paused' });
+      },
+      verify: () => assert.fail('cannot read before the election'),
+    }),
+    /outside the sampled group/,
+  );
+  assert.equal(polls, 6);
+});
+
+test('etcd children receive the heap limit without harness-only settings', () => {
+  const env = memberEnvironment('80MiB', {
+    ETCD_BIN: '/bin/etcd',
+    ETCD_TEST_VERBOSE: '1',
+    ETCD_LOG_LEVEL: 'warn',
+    ETCD_NAME: 'member',
+  });
+  assert.equal(env.ETCD_NAME, 'member');
+  assert.equal(env.GOMEMLIMIT, '80MiB');
+  assert.equal(env.ETCD_BIN, undefined);
+  assert.equal(env.ETCD_TEST_VERBOSE, undefined);
+  assert.equal(env.ETCD_LOG_LEVEL, undefined);
 });

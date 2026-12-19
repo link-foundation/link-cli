@@ -8,7 +8,12 @@ import net from 'node:net';
 import { resolve, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { ClusterEngine, EtcdJournalStore } from '../../js/client/src/cluster.js';
-import { electedMember, memberStatus, waitForMembers } from './etcd-harness.mjs';
+import {
+  localRaftArgs,
+  memberEnvironment,
+  waitForLeader,
+  waitForMembers,
+} from './etcd-harness.mjs';
 import { verifyAuthorFence } from '../../examples/native-lsm-js/author-fence-consensus.mjs';
 import { verifyAddressAllocation } from '../../examples/native-lsm-js/allocation-consensus.mjs';
 import { PartitionedJournalStore } from '../../js/client/src/partitioned.js';
@@ -98,6 +103,7 @@ try {
         peers[i],
         '--initial-cluster',
         cluster,
+        ...localRaftArgs,
         '--initial-cluster-token',
         `issue-138-${ports[0]}`,
         '--quota-backend-bytes',
@@ -107,7 +113,7 @@ try {
         '--log-level',
         verbose ? 'debug' : 'warn',
       ],
-      { env: { ...process.env, GOMEMLIMIT: '100MiB' }, stdio: ['ignore', 'pipe', 'pipe'] },
+      { env: memberEnvironment('100MiB'), stdio: ['ignore', 'pipe', 'pipe'] },
     );
     child.stdout.pipe(log);
     child.stderr.pipe(log);
@@ -228,7 +234,7 @@ try {
         '--log-level',
         verbose ? 'debug' : 'warn',
       ],
-      { env: { ...process.env, GOMEMLIMIT: '100MiB' }, stdio: ['ignore', 'pipe', 'pipe'] },
+      { env: memberEnvironment('100MiB'), stdio: ['ignore', 'pipe', 'pipe'] },
     );
     child.stdout.pipe(log);
     child.stderr.pipe(log);
@@ -368,34 +374,19 @@ try {
     'PASS independent consensus groups: unavailable west publishes nothing; east still commits',
   );
 
-  // Return the member the sampled endpoints agree is leading this group.
-  async function leaderOf(indices) {
-    const statuses = await Promise.all(indices.map((index) => memberStatus(endpoints[index])));
-    if (verbose) {
-      console.error(
-        'etcd election status',
-        statuses.map(({ header, leader, raftTerm }) => ({
-          member: header.member_id,
-          leader,
-          raftTerm,
-        })),
-      );
-    }
-    return indices[electedMember(statuses)];
-  }
-
   // A paused leader. SIGSTOP freezes it, so its peers stop hearing from it as
   // if a partition cut it off, and on SIGCONT it comes back still believing it
   // leads, as after a healed partition (Jepsen's "pause" fault). A transaction
   // staged before the pause must not commit after it: the majority moved on.
   const members = [0, 1, 2];
-  const paused = await ready(() => leaderOf(members));
+  const paused = await waitForLeader(endpoints);
   const beforePause = await engine.begin(['a', 'b']);
   await beforePause.shard('a').setName(1, 'staged before the pause');
   assert.ok(nodes[paused].child.kill('SIGSTOP'), `could not pause etcd member n${paused}`);
   let elected;
   try {
-    elected = await ready(() => leaderOf(members.filter((index) => index !== paused)));
+    const live = members.filter((index) => index !== paused);
+    elected = live[await waitForLeader(live.map((index) => endpoints[index]))];
     const majority = await ready(() => engine.begin(['a', 'b']));
     await majority.shard('b').setName(1, 'majority while the leader is paused');
     await majority.commit();
@@ -420,7 +411,7 @@ try {
   await healed.close();
   // The healed member can legitimately campaign in another term. The test
   // requires the paused-phase election and the committed history above.
-  const leader = await ready(() => leaderOf(members));
+  const leader = await waitForLeader(endpoints);
   console.log(
     `PASS real etcd: paused leader n${paused}; the majority elected n${elected} and committed, the stale transaction was refused, and the resumed member serves the new history (healed leader n${leader})`,
   );

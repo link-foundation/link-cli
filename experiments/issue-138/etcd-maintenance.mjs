@@ -6,7 +6,12 @@ import { createWriteStream, mkdtempSync } from 'node:fs';
 import net from 'node:net';
 import { resolve, join } from 'node:path';
 import { EtcdJournalStore } from '../../js/client/src/cluster.js';
-import { waitForMembers } from './etcd-harness.mjs';
+import {
+  localRaftArgs,
+  memberEnvironment,
+  waitForLeader,
+  waitForMembers,
+} from './etcd-harness.mjs';
 const directory = mkdtempSync(resolve('experiments/issue-138/etcd/maintenance-'));
 const binary =
   process.env.ETCD_BIN ?? resolve('experiments/issue-138/etcd/etcd-v3.7.3-linux-amd64/etcd');
@@ -73,6 +78,7 @@ try {
         peers[i],
         '--initial-cluster',
         peers.map((peer, index) => `n${index}=${peer}`).join(','),
+        ...localRaftArgs,
         '--initial-cluster-token',
         `maintenance-${ports[0]}`,
         '--quota-backend-bytes',
@@ -81,7 +87,7 @@ try {
         'warn',
       ],
       {
-        env: { ...globalThis.process.env, GOMEMLIMIT: '80MiB' },
+        env: memberEnvironment('80MiB'),
         stdio: ['ignore', 'pipe', 'pipe'],
       },
     );
@@ -89,7 +95,7 @@ try {
     process.stderr.pipe(log);
     nodes.push({ child: process, exited: once(process, 'exit'), log });
   }
-  const statuses = await waitForMembers(endpoints);
+  await waitForMembers(endpoints);
   assert.ok(
     process.env.MAINTENANCE_RUST_EXAMPLE && process.env.MAINTENANCE_CSHARP_EXAMPLE,
     'build both native examples first',
@@ -190,35 +196,17 @@ try {
   assert.equal(sends, 1);
   assert.equal((await writer.read(['a']))[0].generation, '0');
   console.log('PASS real etcd: lost deletion response is discovered without mutation replay');
-  const leader = statuses.findIndex((status) => status.header.member_id === status.leader);
-  assert.ok(leader >= 0);
+  const leader = await waitForLeader(endpoints);
   await stop(nodes[leader]);
   const survivors = nodes
     .map((node, index) => ({ node, index }))
     .filter(({ index }) => index !== leader);
   // Status can still advertise the dead leader. Require a newly elected leader
   // and a successful linearizable read before evaluating post-election scans.
-  let elected = false;
-  for (let attempt = 0; attempt < 30; attempt++) {
-    try {
-      const current = await waitForMembers(
-        survivors.map(({ index }) => endpoints[index]),
-        { attempts: 1 },
-      );
-      if (current.every((status) => status.leader !== statuses[leader].header.member_id)) {
-        await new EtcdJournalStore(
-          survivors.map(({ index }) => endpoints[index]),
-          options,
-        ).read(['b']);
-        elected = true;
-        break;
-      }
-    } catch {
-      /* finite read-only readiness retry */
-    }
-    await new Promise((done) => setTimeout(done, 100));
-  }
-  assert.ok(elected, 'surviving majority must elect and serve linearizable reads');
+  const liveEndpoints = survivors.map(({ index }) => endpoints[index]);
+  await waitForLeader(liveEndpoints, {
+    verify: () => new EtcdJournalStore(liveEndpoints, options).read(['b']),
+  });
   assert.equal((await writer.scanNamespace({ pageKeys: 1 })).length, 2);
   console.log('PASS real etcd: complete scan after leader loss');
   await stop(survivors[0].node);
