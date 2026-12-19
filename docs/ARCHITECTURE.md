@@ -385,6 +385,12 @@ The high-level pipeline is the same across C# and Rust:
 
 ## Optional Transactions Layer
 
+See [sharing and recovery](RESILIENCE.md) for how lock scope, transaction
+decisions and staged-engine replication interact. The CLI locks the effective
+journal, version and trigger paths even when derived from the database name.
+It rechecks for newly activated side stores after waiting and releases the
+old set before acquiring a larger one in sorted order.
+
 The `TransactionsDecorator` (C#) and `transactions::TransactionsDecorator`
 (Rust) wrap a `NamedTypesDecorator` and record each Create / Update /
 Delete as a reversible `Transition` (before + after doublet state, plus a

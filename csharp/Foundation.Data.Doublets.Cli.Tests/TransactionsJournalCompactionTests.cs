@@ -223,6 +223,23 @@ public sealed class TransactionsJournalCompactionTests : IDisposable
     }
 
     [Fact]
+    public void InteriorDamageAndOverlappingStoresArePreserved()
+    {
+        var db = Path.Combine(_directory, "db.links");
+        foreach (var path in new[] { db, Path.Combine(_directory, "db.names.links") })
+        {
+            File.WriteAllText(path, "(1 1 1)\n");
+            Assert.Throws<InvalidDataException>(() => TransitionsJournal.Open(db, path));
+            Assert.Equal("(1 1 1)\n", File.ReadAllText(path));
+        }
+        const string Damaged = "before\n\0damaged\nafter\n";
+        File.WriteAllText(Journal, Damaged);
+        using var log = FileTransitionLog.Open(Journal);
+        Assert.Throws<InvalidDataException>(() => log.ReadLogEntries());
+        Assert.Equal(Damaged, Text(Journal));
+    }
+
+    [Fact]
     public void TornTailRepairScansAcrossChunks()
     {
         var line = new string('a', 10_000);
@@ -326,6 +343,22 @@ public sealed class TransactionsJournalCompactionTests : IDisposable
         {
             Assert.Equal(entries, log.ReadLogEntries());
         }
+    }
+
+    [Fact]
+    public void CustomJournalCleanupCannotRemoveTheDatabaseOrItsNames()
+    {
+        var path = At("db.log");
+        var compact = At("db.log.compact");
+        File.WriteAllText(compact, "keep");
+        Assert.Throws<InvalidDataException>(() => TransitionsJournal.Open(compact, path));
+        Assert.Equal("keep", File.ReadAllText(compact));
+        LegacyJournal(path, "__transactions:sequence:3");
+        var names = At("db.names.links");
+        var before = File.ReadAllBytes(names);
+        Assert.Throws<InvalidDataException>(() => TransitionsJournal.Open(At("db.links"), path));
+        Assert.Throws<InvalidDataException>(() => TransitionsJournal.Open(At("db.log.import"), path));
+        Assert.Equal(before, File.ReadAllBytes(names));
     }
 
     [Fact]

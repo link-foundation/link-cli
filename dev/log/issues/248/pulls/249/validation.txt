@@ -1,0 +1,154 @@
+Initial JavaScript stage (bcb8a7a4)
+C#-50468197069.log
+926:javascript / JavaScript stage	UNKNOWN STEP	2026-12-19T09:00:51.6847244Z   AssertionError [ERR_ASSERTION]: .gitkeep should live under the package-specific project tree or case-study evidence
+Dependencies-50468197143.log
+926:javascript / JavaScript stage	UNKNOWN STEP	2026-12-19T09:00:53.8146953Z   AssertionError [ERR_ASSERTION]: .gitkeep should live under the package-specific project tree or case-study evidence
+JavaScript-50468197068.log
+926:javascript / JavaScript stage	UNKNOWN STEP	2026-12-19T09:00:48.0275171Z   AssertionError [ERR_ASSERTION]: .gitkeep should live under the package-specific project tree or case-study evidence
+Rust-50468197108.log
+927:javascript / JavaScript stage	UNKNOWN STEP	2026-12-19T09:00:58.4779806Z   AssertionError [ERR_ASSERTION]: .gitkeep should live under the package-specific project tree or case-study evidence
+Security-50468197196.log
+926:javascript / JavaScript stage	UNKNOWN STEP	2026-12-19T09:00:51.9129554Z   AssertionError [ERR_ASSERTION]: .gitkeep should live under the package-specific project tree or case-study evidence
+
+Initial regression checks on main code
+  0 !== 1
+  2 !== 1
+  6 !== 1
+✖ a compound request flushes one decision before reply, reads leave no decision (9.915708ms)
+✖ a versioned server behind a trigger decorator also owns one decision (9.676416ms)
+✖ an uncertain commit suppresses notifications and finishes the same decision (1.85875ms)
+✖ failing tests:
+✖ locks conventional side stores before opening the database (16.488917ms)
+✖ rejecting the sixth write restores rows and names and allows retry (2.202459ms)
+✖ trace reports exactly the repaired suffix on the first reopen (11.999458ms)
+[Transactions] Imported 1 entries from legacy journal experiments/issue-248/same/data.links into experiments/issue-248/same/data.links.
+
+After (c5845a51)
+✔ locks the database and every side store it was given, once (1.379958ms)
+✔ shares the lock among read-only runs of an existing store only (2.479583ms)
+✔ rechecks that the names file exists under the shared lock (6.084459ms)
+✔ plain export preserves both stores and works with read-only inputs (8.57725ms)
+✔ --lock-status reports every store without creating any (1.224708ms)
+✔ checks the lock options before any store opens (0.852625ms)
+✔ fails naming the owner of a held pid lock, and --no-lock passes it by (26.817667ms)
+✔ concurrent --in imports under the default lock all keep their writes (#194) (362.874167ms)
+✔ concurrent --in imports under synchronous transactions all keep their writes (#194) (363.137333ms)
+✔ concurrent --in imports under --lock pid all keep their writes (#194) (255.413875ms)
+✔ concurrent --in imports under --lock flock all keep their writes (#194) (207.447292ms)
+✔ locks conventional side stores before opening the database (12.834416ms)
+✔ trace reports exactly the repaired suffix on the first reopen (15.364125ms)
+✔ a compound request flushes one decision before reply, reads leave no decision (12.702375ms)
+✔ rejecting the sixth write restores rows and names and allows retry (6.867625ms)
+✔ an uncertain commit suppresses notifications and finishes the same decision (4.042708ms)
+✔ a versioned server behind a trigger decorator also owns one decision (8.586792ms)
+✔ a refused update restores the session ownership without a second transaction (2.857541ms)
+✔ a thrown request rolls back and retains ownership even on exceptional exits (1.718291ms)
+✔ rollback failure preserves the original refusal in the reply (0.399666ms)
+ℹ tests 20
+ℹ suites 0
+ℹ pass 20
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1404.338584
+  ✔ reopens one sync journal from both implementations after concurrent named imports (213.770917ms)
+  ✔ keeps every write of concurrent Rust and JavaScript writers (--lock flock) (355.547042ms)
+  ✔ stops a js writer on a store the rust clink holds (--lock flock) (269.486167ms)
+  ✔ stops a rust writer on a store the js clink holds (--lock flock) (133.458083ms)
+  ✔ keeps every write of concurrent Rust and JavaScript writers (--lock pid) (253.485583ms)
+  ✔ stops a js writer on a store the rust clink holds (--lock pid) (262.694625ms)
+  ✔ stops a rust writer on a store the js clink holds (--lock pid) (134.3915ms)
+ℹ tests 7
+ℹ suites 1
+ℹ pass 7
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1674.120667
+     Running tests/cli_store_lock_tests.rs
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.58s
+     Running tests/engine_branch_tests.rs
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/engine_cluster_tests.rs
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running tests/engine_journal_tests.rs
+test result: ok. 12 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running tests/engine_recovery_tests.rs
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.27s
+     Running tests/engine_resilience_tests.rs
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running tests/engine_session_tests.rs
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/file_log_corruption_tests.rs
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/session_transactions_tests.rs
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
+Passed!  - Failed:     0, Passed:    51, Skipped:     0, Total:    51, Duration: 5 s - Foundation.Data.Doublets.Cli.Tests.dll (net10.0)
+coverage2.log:ℹ pass 1985
+coverage2.log:ℹ fail 0
+coverage2.log:ℹ skipped 0
+coverage2.log:ℹ all files                        | 100.00 |   100.00 |  100.00 |
+client-coverage.log:ℹ pass 963
+client-coverage.log:ℹ fail 0
+client-coverage.log:ℹ skipped 17
+client-coverage.log:ℹ all files                         | 100.00 |   100.00 |  100.00 |
+  created in member 0: (1: 1 16777230) named draft
+  Forbidden: update 14
+Parity: 35 features, {"implemented":102,"delegated":0,"not-applicable":3,"missing":0}, 41 golden fixtures, 0 findings
+
+Follow-up checks after 05d6d7b9
+Dependencies-50470714339.log
+24:Dependencies are on their latest versions	Compare every dependency with its registry	2026-12-19T09:28:47.2409410Z | rust/Cargo.lock | smallvec | 1.16.6 | 1.16.7 |
+25:Dependencies are on their latest versions	Compare every dependency with its registry	2026-12-19T09:28:47.2409889Z | rust/wasm/Cargo.lock | smallvec | 1.16.6 | 1.16.7 |
+  ✖ protects data from stale compact cleanup and legacy import side effects (4.959375ms)
+  ✖ a broken diagnostic sink cannot interrupt a successful repair (2.317292ms)
+✖ protects data from stale compact cleanup and legacy import side effects (4.959375ms)
+  AssertionError [ERR_ASSERTION]: Missing expected exception.
+✖ a broken diagnostic sink cannot interrupt a successful repair (2.317292ms)
+  Error: closed
+✔ a versioned server owns one decision even if the diagnostic sink fails (4.041584ms)
+  ✔ protects data from stale compact cleanup and legacy import side effects (2.330167ms)
+  ✔ a broken diagnostic sink cannot interrupt a successful repair (1.484583ms)
+     Running tests/cli_store_lock_tests.rs
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.71s
+     Running tests/diagnostic_output_tests.rs
+test result: ok. 1 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.34s
+     Running tests/file_log_corruption_tests.rs
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/transactions_journal_compaction_tests.rs
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.63s
+Passed!  - Failed:     0, Passed:    74, Skipped:     0, Total:    74, Duration: 12 s - Foundation.Data.Doublets.Cli.Tests.dll (net10.0)
+ℹ pass 1987
+ℹ fail 0
+ℹ skipped 0
+ℹ all files                        | 100.00 |   100.00 |  100.00 |
+Three concurrent writers, three distinct commits, all names visible to each port.
+
+C# lock upgrade, run 50470714429 on 05d6d7b9, line numbers in individual job logs
+job-155732798212.log
+2194:2026-12-19T09:35:02.4952520Z [xUnit.net 00:00:32.87]     Foundation.Data.Doublets.Cli.Tests.CliMigrationsTests.ReaderUpgradesToAnExclusiveLockWhenMigrationsAppear [FAIL]
+2197:2026-12-19T09:35:02.4954753Z [xUnit.net 00:00:32.88]       Not found: "shared readers"
+job-155732798117.log
+5920:2026-12-19T09:35:57.4372776Z [xUnit.net 00:01:12.99]     Foundation.Data.Doublets.Cli.Tests.CliMigrationsTests.ReaderUpgradesToAnExclusiveLockWhenMigrationsAppear [FAIL]
+5923:2026-12-19T09:35:57.4390990Z [xUnit.net 00:01:12.99]       Not found: "shared readers"
+Local reproduction and verification with CliMigrationsTests and CliStoreLockTests
+  Failed Foundation.Data.Doublets.Cli.Tests.CliMigrationsTests.ReaderUpgradesToAnExclusiveLockWhenMigrationsAppear [37 ms]
+Not found: "shared readers"
+Failed!  - Failed:     1, Passed:     0, Skipped:     0, Total:     1, Duration: 47 ms - Foundation.Data.Doublets.Cli.Tests.dll (net10.0)
+Passed!  - Failed:     0, Passed:    21, Skipped:     0, Total:    21, Duration: 10 s - Foundation.Data.Doublets.Cli.Tests.dll (net10.0)
+
+C# review of fc8c06ea, CliStoreLocks.cs
+CI coverage (artifact 17304619570)
+{"catchLines":{"125":0,"127":0,"128":0},"guardHits":[387,125,125,0,125,385]}
+Local coverage after FailedSideStoreDiscoveryReleasesTheReaderLock
+{"catchLines":{"125":1,"127":1,"128":1},"guardHits":[97,11,11,1,10,95]}
+Passed!  - Failed:     0, Passed:    22, Skipped:     0, Total:    22, Duration: 10 s - Foundation.Data.Doublets.Cli.Tests.dll (net10.0)
+
+Dependencies-50475102884.log
+24:Dependencies are on their latest versions	Compare every dependency with its registry	2026-12-19T10:22:45.9746785Z | .github/workflows/rust.yml | taiki-e/install-action | v2.91.4 | v2.91.5 |
+25:Dependencies are on their latest versions	Compare every dependency with its registry	2026-12-19T10:22:45.9747590Z | .github/workflows/security.yml | taiki-e/install-action | v2.91.4 | v2.91.5 |
+26:Dependencies are on their latest versions	Compare every dependency with its registry	2026-12-19T10:22:45.9748341Z | .github/workflows/wasm.yml | taiki-e/install-action | v2.91.4 | v2.91.5 |
+Verified release via gh api repos/taiki-e/install-action/releases/latest and git ls-remote --tags
+v2.91.5 2026-12-19T10:14:26Z 8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112

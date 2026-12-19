@@ -1,5 +1,8 @@
 //! Independent branch journals and atomic, row-level three-way merges.
-use super::{error, journal, ConcurrencyControl, Engine, EngineOptions, Rows, Snapshot};
+use super::{
+    error, journal, ConcurrencyControl, Engine, EngineOptions, EngineTransaction, MemoryLog, Rows,
+    Snapshot,
+};
 use crate::{LinkError, TransitionLogStore};
 use doublets::data::LinkReference;
 use std::collections::BTreeSet;
@@ -12,6 +15,21 @@ pub struct Branch<T: LinkReference, P: TransitionLogStore, L: TransitionLogStore
 }
 
 impl<T: LinkReference, P: TransitionLogStore> Engine<T, P> {
+    /// Edit a private in-memory fork and merge it once. The callback only
+    /// stages changes. It is never replayed, even if the parent changed.
+    /// The parent applies its normal constraints and durability policy.
+    /// Use [Self::fork] to retain a branch after a conflict.
+    pub fn fork_and_merge(
+        &self,
+        edit: impl FnOnce(&mut EngineTransaction<T, MemoryLog>) -> Result<(), LinkError>,
+    ) -> Result<u64, LinkError> {
+        let mut branch = self.fork(MemoryLog::default(), EngineOptions::default())?;
+        let mut session = branch.engine().begin()?;
+        edit(&mut session)?;
+        session.commit()?;
+        branch.merge()
+    }
+
     /// Seed an empty independent log with a flushed copy of the current state.
     /// Branch addresses are independent; divergent allocation collisions conflict.
     pub fn fork<L: TransitionLogStore>(

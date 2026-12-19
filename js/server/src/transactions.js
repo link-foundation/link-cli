@@ -180,7 +180,7 @@ export class TransactionsDecorator extends TransactionsRecording {
     if (this.recoveryPending) return this.recover();
     this.ensureNoVersionReplay();
     if (this.current?.commitAttempted) return this.commitCurrent();
-    if (this.deferCheckpoint && this.current !== null) return;
+    if (this.current !== null && (this.deferCheckpoint || this.current.request)) return;
     this.storage.flush();
     this.transitionLog.flushLog();
   }
@@ -410,6 +410,27 @@ export class TransactionsDecorator extends TransactionsRecording {
     }
   }
 
+  /** A synchronous server request owns exactly one decision, including version publication. */
+  beginRequest(owner = this) {
+    owner.beginTransaction();
+    const pending = this.current;
+    pending.request = true;
+    return (success) => {
+      if (!success || (pending.transitions.length === 0 && pending.image === null)) {
+        owner.rollback();
+        return;
+      }
+      try {
+        owner.commit();
+      } catch (error) {
+        // An attempted decision may already be durable. Finish that same
+        // decision (rollback knows how), but never acknowledge the request.
+        owner.rollback();
+        throw error;
+      }
+    };
+  }
+
   /** Opens an explicit transaction: `{ id, startedMs }`. */
   beginTransaction() {
     this.ensureNoVersionReplay();
@@ -440,7 +461,11 @@ export class TransactionsDecorator extends TransactionsRecording {
     if (this.current?.commitAttempted) return this.commitCurrent();
     const pending = this.current;
     if (pending === null) return;
-    if (this.deferCheckpoint && pending.transitions.length === 0 && pending.image === null) {
+    if (
+      (this.deferCheckpoint || pending.request) &&
+      pending.transitions.length === 0 &&
+      pending.image === null
+    ) {
       this.current = null;
       return;
     }

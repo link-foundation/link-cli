@@ -478,9 +478,19 @@ rootCommand.SetAction(
         && !transactionsRequested && !migration.Enabled && CliStoreLocks.NamedStoreExists(db)
         && (embedTriggers || !TransformationsEnabled() || CliStoreLocks.NamedStoreExists(effectiveTriggersFile))
         && (string.IsNullOrEmpty(tokensSource) || tokensSource == "self" || CliStoreLocks.NamedStoreExists(tokensSource));
-      var lockStores = CliStoreLocks.LockedStores(db, transactionsPathRaw, vcFile, triggersFile, tokensSource, permissionsSource);
+      IReadOnlyList<string> LockStores()
+      {
+          var managed = migration.Enabled;
+          var journal = transactionsRequested || managed ? TransitionsJournal.MakeTransitionsLogFilename(db) : null;
+          var versionStore = VersionControlDecorator.MakeVersionControlDatabaseFilename(db);
+          return CliStoreLocks.LockedStores(db,
+            string.IsNullOrWhiteSpace(transactionsPathRaw) ? journal : transactionsPathRaw,
+            !string.IsNullOrWhiteSpace(vcFile) ? vcFile : vcRequested || (managed && File.Exists(versionStore)) ? versionStore : null,
+            !embedTriggers && TransformationsEnabled() ? effectiveTriggersFile : triggersFile,
+            tokensSource, permissionsSource);
+      }
       // Held until the stores are disposed: the whole read-modify-write (#194).
-      using var storeLock = storeLocks.Acquire(parseResult, lockStores, readOnly, trace, out var lockExit, () => migration.Enabled);
+      using var storeLock = storeLocks.Acquire(parseResult, LockStores(), readOnly, trace, out var lockExit, () => migration.Enabled, LockStores);
       if (lockExit is { } exitCode) return exitCode;
       CliMigrations.Runner? migrations;
       try

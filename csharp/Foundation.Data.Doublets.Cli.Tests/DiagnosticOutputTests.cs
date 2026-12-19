@@ -39,6 +39,24 @@ public partial class DiagnosticOutputTests
         finally { Directory.Delete(directory, recursive: true); }
     }
 
+    [Fact]
+    public void DiagnosticFailurePreservesJournalRepair()
+    {
+        WithStores((_, _, directory) =>
+        {
+            var previous = Console.Error;
+            using var unavailable = new UnavailableWriter();
+            File.WriteAllText(Path.Combine(directory, "db.transitions.log"), "bad");
+            try
+            {
+                Console.SetError(unavailable);
+                using var journal = TransitionsJournal.Open(Path.Combine(directory, "db.links"), null, trace: true);
+                Assert.Equal(3, journal.RepairedBytes);
+            }
+            finally { Console.SetError(previous); }
+        });
+    }
+
     [Theory]
     [InlineData("begin")]
     [InlineData("record")]

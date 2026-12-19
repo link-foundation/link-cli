@@ -388,6 +388,9 @@ jobs:
         shell: bash # -eo pipefail: the matrix exit status fails the step
         run: node examples/binary-compat/matrix.mjs | tee -a "$GITHUB_STEP_SUMMARY"
 
+      - name: Commit concurrently from Rust, C# and JavaScript to one store
+        run: node examples/binary-compat/mixed-writers.mjs
+
       # Pull request caches are scoped to their merge ref, so only main
       # saves; every branch restores main's cache (issue #172).
       - name: Save cargo cache

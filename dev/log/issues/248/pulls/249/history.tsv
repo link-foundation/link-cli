@@ -1,0 +1,223 @@
+244	merged	Update boto3 to 1.45.0 for the object-storage examples
+243	merged	Commit C# server mutations once per LiNo request
+241	merged	Commit Rust server mutations once per LiNo request
+240	merged	Refresh Serde and audit the packaged Cargo.lock before release
+239	completed	Published link-cli 3.6.2 locks yanked serde, serde_core and serde_derive 1.0.229
+238	closed-pr	Bump the npm group across 1 directory with 2 updates
+237	closed-pr	Bump the cargo group across 2 directories with 10 updates
+236	closed-pr	Bump the cargo group across 2 directories with 7 updates
+235	closed-pr	Bump links-notation and 4 others
+234	closed-pr	Bump the cargo group across 2 directories with 6 updates
+233	closed-pr	Bump the nuget group with 5 updates
+232	closed-pr	Bump the cargo group across 1 directory with 5 updates
+231	closed-pr	Bump lucide-react from 1.87.0 to 1.88.0 in /js in the npm group across 1 directory
+230	closed-pr	Bump taiki-e/install-action from 2.90.13 to 2.90.14 in the actions group
+229	closed-pr	Bump the cargo group across 1 directory with 4 updates
+228	closed-pr	Bump boto3 from 1.44.18 to 1.44.19 in /examples/object-storage in the python-tools group across 1 directory
+227	closed-pr	Bump the nuget group with 1 update
+226	completed	Commit Rust server mutations at the compound request boundary
+225	completed	Commit compound LiNo requests as one C# server transaction
+224	completed	Dependencies check is failing on main
+223	closed-pr	Bump windows-sys from 0.61.2 to 0.101.0 in /rust in the cargo group across 1 directory
+222	merged	Restore the dependency audit and refresh outdated dependencies
+221	merged	WebAssembly coverage upgrade to minicov 0.3.9 is blocked upstream
+220	completed	Move CI runners to ubuntu-26.04 and the latest macOS images, and enforce it
+219	completed	minicov 0.3.9 is blocked by wasm-bindgen-test pinning =0.3.8
+218	completed	Port platform-trees 0.3.6 tree balancing to the JavaScript unit store
+217	merged	Serve links networks as S3-compatible object storage
+216	completed	Ensure we fully support associative storage as S3 storage compatible storage
+215	completed	Dependencies check is failing on main
+214	merged	Unblock the dependency audit and refresh Lucide and Platform.Data.Doublets
+213	merged	Preserve input stores during plain export
+212	merged	Add versioned links network migrations
+211	completed	Dependencies check is failing on main
+210	completed	Plain export rewrites the input database and fails on read-only mounts
+209	completed	Add versioned graph migrations with manual and automatic up/down and generated rollback
+208	merged	fix(ci): preserve main checks and repair release validation
+207	completed	Check for all false positives, false negatives, warnings and errors in CI/CD and fix them all
+206	merged	Restore the dependency audit by updating ESLint
+205	merged	Batch transactional CLI imports and queries
+204	completed	Dependencies check is failing on main
+203	merged	Document the 64-level LiNo import nesting limit and add --in-max-depth
+202	merged	Refresh dependencies flagged by the scheduled audit
+201	completed	Dependencies check is failing on main
+200	completed	--in rejects LiNo nested deeper than 64 levels; the limit is undocumented for imports and not configurable
+199	completed	--transactions: one clink --in commits a transaction per created link (slow, and a crash leaves a partial import)
+198	merged	Keep --transactions writes constant-time: append-only journal bounded by retention
+197	merged	Lock clink stores for concurrent invocations (#194)
+196	merged	Refresh the dependency pins flagged by the scheduled audit
+195	completed	--transactions: each write gets slower as the transitions store grows; retention does not bound it
+194	completed	Concurrent clink writers lose updates: fixed <db>.saving temp path and no lock
+193	completed	Dependencies check is failing on main
+192	merged	Complete the dependency audit fix and prepare the Rust patch
+191	completed	Dependencies check is failing on main
+190	merged	Update links-notation to 0.31.8 and restore CI
+189	completed	Update links-notation dependencies to 0.31.8
+188	closed-pr	build(deps): bump the cargo group across 2 directories with 2 updates
+187	closed-pr	build(deps): bump the npm group across 1 directory with 2 updates
+186	closed-pr	build(deps): bump taiki-e/install-action from 2.90.3 to 2.90.4 in the actions group
+185	closed-pr	build(deps): bump the cargo group across 2 directories with 1 update
+184	closed-pr	build(deps): bump lucide-react from 1.72.0 to 1.73.0 in /js in the npm group across 1 directory
+183	closed-pr	Bump the nuget group with 1 update
+182	merged	Exclude examples from NuGet and recover 5.1.0 releases (publication blocked)
+181	completed	Exclude examples and experiments from NuGet and publish clink/Foundation.Data.Doublets.Cli 5.1.0
+180	merged	Adopt the JavaScript-first CI gate, cross-language parity and repository governance
+179	merged	Blocked: upgrade cargo-audit after install-action releases its manifest
+178	merged	Update cargo-audit to 0.23.0 once taiki-e/install-action ships its manifest (blocked upstream)
+177	closed-pr	Bump the nuget group with 1 update
+176	completed	Update cargo-audit to 0.23.0 once taiki-e/install-action ships its manifest
+175	merged	Carry LiNo over every IPC mechanism as Rust/C# decorators with a JS client
+174	merged	fix(ci): fix every false positive, false negative, warning and error found in CI/CD
+173	closed-pr	Bump the nuget group with 2 updates
+172	completed	Check for all false positives, false negatives, warnings and errors in CI/CD and fix them all
+171	closed-pr	chore(deps): bump lucide-react from 1.69.0 to 1.70.0 in /js in the npm group across 1 directory
+170	closed-pr	chore(deps): bump the cargo group across 2 directories with 3 updates
+169	closed-pr	chore(deps): bump taiki-e/install-action from 2.90.1 to 2.90.2 in the actions group
+168	closed-pr	chore(deps): bump the cargo group across 2 directories with 2 updates
+167	closed-pr	Bump the nuget group with 2 updates
+166	merged	fix(ci): eliminate hidden failures and harden all pipelines
+165	completed	Check for all false positives, false negatives, warnings and errors in CI/CD and fix them all
+164	merged	Complete the associative architecture roadmap and preserve quoted triplet names
+163	merged	feat: Hasura-compatible GraphQL server for Deep, clink --serve --graphql
+162	merged	Permissions: a reference to an unreadable link needs its own right (AllowReference)
+161	completed	Permissions: a reference to an unreadable link needs its own right (AllowReference)
+160	merged	feat: serve triplets over the Links Notation text and binary protocol
+159	closed-pr	Bump the nuget group with 1 update
+158	merged	Triplets stored in doublets with an associative API (#151)
+157	merged	Optional permission layer with rules in links, and union, remap and external-id layers (#149)
+156	closed-pr	Bump Platform.Data.Doublets from 0.18.6 to 0.18.7
+155	merged	Subscriptions in the LiNo protocol server: subscribe, notify, unsubscribe
+154	merged	Type hierarchy decorator: Type -> SubType -> … -> Value with multiple inheritance
+153	completed	Hasura-compatible GraphQL server implementing the Deep Standard, so deepcase connects to link-cli
+152	completed	Serve triplets over the Links Notation text and binary protocol
+151	completed	Triplets stored in doublets with an associative API
+150	completed	Subscriptions in the LiNo protocol server: subscribe, notify, unsubscribe
+149	completed	Optional permission layer with permissions stored in links
+148	completed	Type hierarchy decorator: Type -> SubType -> … -> Value with multiple inheritance
+147	completed	Roadmap: associative architecture in doublets and triplets (permissions, types, subscriptions, Deep Standard)
+146	closed-pr	Bump Platform.Data.Doublets from 0.18.6 to 0.18.7
+145	closed-pr	chore(deps): bump lucide-react from 1.61.0 to 1.64.0 in /js in the npm group across 1 directory
+144	closed-pr	chore(deps): bump the cargo group across 3 directories with 2 updates
+143	closed-pr	Bump the nuget group with 2 updates
+142	closed-pr	chore(deps): bump taiki-e/install-action from 2.87.31 to 2.87.32 in the actions group
+141	closed-pr	Bump the nuget group with 1 update
+140	completed	We need to double check we support all IPC possible
+139	merged	feat: add configurable links database engines and causal sessions
+138	completed	ACID readiness and transaction and concurrency control strategies
+137	merged	Use OIDC for coverage and npm; compile Rust release helpers before merge
+136	completed	CI must not depend on CODECOV_TOKEN; Rust Auto Release fails on unused PathBuf import in version-and-commit.rs
+135	merged	Fix false positives, false negatives, warnings and errors in CI/CD
+134	completed	Check for all false positives, false negatives, warnings and errors in CI/CD and fix them all
+133	merged	Preserve quoted query references as names
+132	merged	Validate complete LiNo imports before modifying links or names
+131	merged	Preserve backslashes and multiline names in C# LiNo round trips
+130	completed	A quoted number in a query is read as a link address: "1" resolves to address 1, "0" fails
+129	completed	clink --import is not atomic: a malformed line exits 1 but keeps the links created from earlier lines
+128	completed	clink --import drops a backslash inside a quoted name ('x\\y' is stored as xy), so LiNo does not round-trip
+127	closed-pr	Bump the nuget group with 1 update
+126	closed-pr	chore(deps): bump lucide-react from 1.57.0 to 1.58.0 in /js in the npm group across 1 directory
+125	closed-pr	chore(deps): bump links-notation from 0.26.0 to 0.27.0 in /rust in the cargo group across 1 directory
+124	closed-pr	Bump the nuget group with 1 update
+123	merged	Publish a universal JS/TS client for the RemoteLinks TCP, subprocess and WASM backends
+122	merged	Speed up Rust named imports with optional indexed lookup decorators
+121	merged	Fix numeric names in C# LiNo round trips and server shutdown race
+120	merged	Mark clink-wasm as a non-publishable browser wrapper
+119	closed-pr	chore(deps): bump the cargo group across 3 directories with 4 updates
+118	closed-pr	Bump the nuget group with 4 updates
+117	completed	crates.io: publish clink-wasm with trusted publishing, or mark it publish = false
+116	merged	Migrate registry publishing to OIDC
+115	closed-pr	Bump the nuget group with 2 updates
+114	closed-pr	chore(deps): bump the npm group in /js with 2 updates
+113	closed-pr	chore(deps): bump the cargo group across 2 directories with 3 updates
+112	completed	clink --out writes numeric names like addresses, so the LiNo export does not round-trip through --import
+111	completed	Adopt the JavaScript-first CI gate, cross-language parity gate and missing repository hygiene in link-cli
+110	completed	Rust named LiNo import scales poorly: 10,000 short named self-links exceed a 25-second deadline
+109	closed-pr	Bump the nuget group with 1 update
+108	completed	Publish a minimal universal JS/TS adapter for existing RemoteLinks TCP and WASM backends
+107	merged	Update links-notation to 0.23.0, use its binary links notation, and fail CI on outdated dependencies unless an open issue holds them back
+106	merged	LiNo over TCP: text and binary links notation protocols, remote links store and binary store archive in Rust and C#
+105	completed	LINO API or LINKQL over TCP
+104	completed	Update links-notation to the latest release (0.16.1->0.22.0) and enforce dependency freshness in CI
+103	merged	Safely adopt existing PersistentFileMapped capacity
+102	completed	PersistentFileMapped reads a truncated store when reopening an existing file, and grow_filled destroys it
+101	merged	Update every dependency, reuse doublets 0.5.0, open every layer for extension, and prove cross-language parity
+100	completed	Update all dependencies, including new doublets-rs, and use all new features to highest potential, refactoring, quality assurance
+99	merged	Make the libraries reusable as a doublets-backed transactional store, and update all dependencies in all languages
+98	completed	Make the Rust library reusable as a doublets-backed transactional store, and update all dependencies in all languages
+97	merged	Fix all false positives, false negatives, warnings and errors in CI/CD
+96	completed	Check for all false positives, false negatives, warnings and errors in CI/CD and fix them all
+95	merged	feat(issue-94): optional transactions and version-control layers
+94	completed	Optional transactions and version control layers
+93	merged	Ship public library packages alongside CLI for both C# and Rust
+92	completed	Double check we provide not only CLI, but also public library in NuGet and Crates IO
+90	merged	fix(csharp): add NuGet badges to GitHub release body
+89	merged	fix(readme): link release badges to the filtered release page
+88	completed	C# release has no badge to its specific version
+87	merged	fix(csharp): wait for NuGet indexing before release
+86	completed	It may take up to 10-15 minutes, to index, so we should check for package availability at 2 minute intervals
+85	merged	fix(csharp): self-healing CI release pipeline for NuGet + GitHub
+84	completed	CI/CD: C# failed to deliver NuGet and GitHub releases
+83	merged	Fix C# and Rust release automation
+82	completed	C# and Rust version bumps and releases didn't happen
+81	merged	fix: auto-deploy GitHub Pages and attach NuGet packages to releases
+80	merged	Clean up root repository folder
+79	completed	Clean up root repository folder
+78	merged	fix: split language package layout
+77	completed	Fixes and improvements
+76	merged	Fix component release CI/CD workflows
+75	completed	CI/CD fixes and improvements
+74	merged	Remove unmaintained wee_alloc dependency
+73	completed	We need address issue from https://github.com/link-foundation/link-cli/security/dependabot/1
+72	merged	Document supported CLI features and architecture
+71	completed	Update docs and README.md
+70	merged	Gate GitHub Pages deployment
+69	completed	Fix GitHub Pages CI/CD
+68	merged	feat: add Rust query and Unicode sequence parity
+67	completed	Add full Rust implementation that mirrors C# implementation
+66	merged	feat: add deduplication examples and tests for C# and Rust
+65	completed	Deduplication examples and tests
+64	merged	feat: reorganize repository with csharp and rust folders
+63	completed	Move current implementation to csharp folder and translate everything to also Rust
+62	merged	Fix issue 62 review findings
+61	merged	Update LiNo dependency and refresh package versions
+58	completed	Update LiNo (Links Notation) to 0.11.2 version
+55	merged	Implement persistent transformation triggers
+54	merged	Add LiNo database export output
+53	merged	feat: support full string ids
+52	merged	Build Rust WebAssembly browser workbench
+51	merged	Validate missing link references
+50	closed-pr	Add .NET 7 support with multi-targeting
+48	merged	Fix structure formatting to include link indexes
+47	merged	Fix issue 20 self-link substitution handling
+46	merged	feat: add pinned types decorator parity
+45	merged	feat: add universal named types decorators
+44	merged	Add --export alias for LiNo output
+43	merged	Add LiNo import support for C# and Rust
+42	merged	Fix simplified changes list on update operation
+29	merged	Named links
+28	merged	Return Doublet change if source equals target
+27	completed	Missing change in the list of changes
+26	completed	Wrong simplified changes list on update operation
+25	completed	LiNo import
+24	completed	LiNo export
+23	completed	Add implementation of universal NamedTypes decorator for ILinks
+22	completed	Add implementation of universal PinnedTypes decorator for ILinks
+20	completed	Unable to substitute a link to itself + outgoing link
+19	completed	Looks like a bug with formatting of structure
+17	not_planned	Support .NET 7
+16	completed	Do not use unicode arrows in the list of changes
+15	completed	Make it impossible to make a reference to a link, that does not exists
+14	completed	`(2: 2 1) ↦ (2: 2 0)` and `(2: 1 2) ↦ (2: 2 0)`
+13	completed	Add variables support
+12	completed	Make WebAssembly version using Rust version of Doublets
+11	completed	Support full string ids
+10	completed	Support deep patterns
+9	completed	Add option `--lino` to show the final state of database after all changes
+8	completed	On option `--lino-output` write the lino the file
+7	completed	Show all atomic changes on `--changes` option
+6	completed	Rename `query` to `apply`
+5	completed	Creating links with specified index is not supported at the moment
+4	completed	Unable to create link after deletion
+3	completed	Support storable transformation patterns
+2	completed	Deletion breaks database and update fails after that
+1	completed	`dotnet run --query "(() ((1: 1 1)))"` does not work

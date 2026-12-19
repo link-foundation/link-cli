@@ -7,6 +7,7 @@
 // The durable movement intent lives in version-control-movement.js and the
 // publication intent in version-control-publication.js.
 import { trim } from './text-storage-format.js';
+import { writeDiagnostic } from './transactions-storage.js';
 import { decodeMovement, MOVEMENT_PREFIX } from './version-control-movement.js';
 import {
   decodePublication,
@@ -143,6 +144,10 @@ export class VersionControlDecorator extends VersionControlPublication {
     if (this.hasPendingPublication()) this.commit();
     this.transactions.save();
     this.branchesStore.save();
+  }
+
+  beginRequest() {
+    return this.transactions.beginRequest(this);
   }
 
   /** Opens an explicit version-control transaction: `{ id, startedMs }`. */
@@ -577,7 +582,7 @@ export class VersionControlDecorator extends VersionControlPublication {
   }
 
   traceLine(message) {
-    if (this.trace) this.stderr.write(`[VersionControl] ${message}\n`);
+    if (this.trace) writeDiagnostic(this.stderr, `[VersionControl] ${message}\n`);
   }
 
   // ----- NamedTypeLinks bridge -----------------------------------------------

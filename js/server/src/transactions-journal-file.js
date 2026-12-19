@@ -15,10 +15,12 @@
 // is converted in place the same way.
 import { closeSync, existsSync, fsyncSync, readSync, renameSync, writeFileSync } from 'node:fs';
 
+import { InvalidFormatError } from './errors.js';
+import { lockOrder } from './store-lock.js';
 import { makeNamesDatabaseFilename, NamedTypesDecorator } from './named-types.js';
 import { openFileSync } from './open-file.js';
-import { FileTransitionLog, removeFile } from './transactions-log.js';
-import { io, NamedTransitionLog } from './transactions-storage.js';
+import { compactionPath, FileTransitionLog, removeFile } from './transactions-log.js';
+import { io, NamedTransitionLog, writeDiagnostic } from './transactions-storage.js';
 import { makeLegacyTransitionsFilename, makeTransitionsLogFilename } from './transactions-types.js';
 
 /** Every journal entry starts with this, so a journal file does too. */
@@ -74,7 +76,10 @@ export function importLinksJournal(
       removeIfExists(legacy);
       removeIfExists(names);
     } else if (trace) {
-      stderr.write(`[Transactions] Kept legacy journal ${legacy}: ${target} already exists.\n`);
+      writeDiagnostic(
+        stderr,
+        `[Transactions] Kept legacy journal ${legacy}: ${target} already exists.\n`,
+      );
     }
     return false;
   }
@@ -93,7 +98,8 @@ export function importLinksJournal(
   removeIfExists(names);
   FileTransitionLog.open(target).close(); // syncs the directory entries
   if (trace) {
-    stderr.write(
+    writeDiagnostic(
+      stderr,
       `[Transactions] Imported ${entries.length} entries from legacy journal ${legacy} into ${target}.\n`,
     );
   }
@@ -108,14 +114,35 @@ export function importLinksJournal(
 export function openTransitionsJournal(database, explicit, options = {}) {
   let path;
   if (explicit != null) {
-    if (isLinksJournal(explicit)) importLinksJournal(explicit, explicit, options);
+    // Open removes a stale compaction copy. Legacy import writes a temporary
+    // file and removes the old names store after publication.
+    const legacy = isLinksJournal(explicit);
+    const paths = [
+      database,
+      makeNamesDatabaseFilename(database),
+      explicit,
+      compactionPath(explicit),
+    ];
+    if (legacy) paths.push(`${explicit}.import`, makeNamesDatabaseFilename(explicit));
+    if (lockOrder(paths).length !== paths.length) {
+      throw new InvalidFormatError('transactions file overlaps database or names store');
+    }
+    if (legacy) importLinksJournal(explicit, explicit, options);
     path = explicit;
   } else {
     path = makeTransitionsLogFilename(database);
     const legacy = makeLegacyTransitionsFilename(database);
     if (existsSync(legacy)) importLinksJournal(legacy, path, options);
   }
-  return FileTransitionLog.open(path);
+  const journal = FileTransitionLog.open(path);
+  const { trace = false, stderr = process.stderr } = options;
+  if (trace && journal.repairedBytes !== 0) {
+    writeDiagnostic(
+      stderr,
+      `[Transactions] Repaired ${path}: discarded ${journal.repairedBytes} torn bytes.\n`,
+    );
+  }
+  return journal;
 }
 
 export { makeLegacyTransitionsFilename, makeTransitionsLogFilename };

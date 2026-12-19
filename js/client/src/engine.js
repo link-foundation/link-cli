@@ -177,6 +177,24 @@ export class WasmEngine {
       this.#capabilities.lockWaits?.wakeAll();
     }
   }
+  /** Stage edits on a private memory fork, then publish once without replaying edit.
+   * Leave the session open. Use fork() to keep a branch after a conflict. */
+  async forkAndMerge(edit) {
+    const branch = this.fork();
+    try {
+      const session = branch.engine.begin();
+      try {
+        await edit(session);
+        await session.commit();
+      } finally {
+        await session.close();
+      }
+      this.#check();
+      return branch.merge();
+    } finally {
+      branch.close();
+    }
+  }
   fork(options = {}, journal = []) {
     this.#check();
     const { text, ...chosen } = selected(options, journal);

@@ -5,6 +5,19 @@ namespace Foundation.Data.Doublets.Cli.Engine;
 public sealed partial class LinksEngine<T>
     where T : struct, IBinaryInteger<T>, IUnsignedNumber<T>, IMinMaxValue<T>
 {
+    /// <summary>Stage edits on a private memory fork and merge once, using the
+    /// parent's constraints and durability. The callback must leave the session
+    /// open. It is never replayed. Use Fork to retain a conflicting branch.</summary>
+    public async Task<ulong> ForkAndMergeAsync(Func<EngineSession<T>, Task> edit)
+    {
+        ArgumentNullException.ThrowIfNull(edit);
+        var branch = Fork(new MemoryCommitLog());
+        using var session = branch.Engine.Begin();
+        await edit(session).ConfigureAwait(false);
+        session.Commit();
+        return branch.Merge();
+    }
+
     /// <summary>Seed an empty independent journal. Divergent allocation collisions conflict.</summary>
     public EngineFork<T> Fork(ICommitLog log, EngineOptions? options = null)
     {

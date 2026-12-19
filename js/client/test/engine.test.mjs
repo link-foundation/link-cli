@@ -490,3 +490,54 @@ test('internal transfers require ownership and cannot repeat', async () => {
   assert.throws(() => owned[transferHandle](), /closed or already transferred/);
   await owned.close();
 });
+
+test('forkAndMerge awaits edits and frees private handles on success, failure and conflict', async () => {
+  const events = [];
+  let conflict = false;
+  class Native {
+    fork(options, journal) {
+      assert.equal(options, '{}');
+      assert.equal(journal, '[]');
+      return {
+        engine: () => ({
+          begin: () => ({
+            request: () => '',
+            rollback() {},
+            commit() {
+              events.push('commit');
+              return 1n;
+            },
+            free: () => events.push('session freed'),
+          }),
+          free: () => events.push('engine freed'),
+        }),
+        merge() {
+          events.push('merge');
+          if (conflict) throw new Error('conflict: divergent edits');
+          return 2n;
+        },
+        free: () => events.push('branch freed'),
+      };
+    }
+    free() {}
+  }
+  const parent = new WasmEngine({ StagedEngine: Native });
+  const edit = async (tx) => {
+    await tx.requestText('()');
+    events.push('edited');
+  };
+  assert.equal(await parent.forkAndMerge(edit), 2n);
+  const completed = ['edited', 'commit', 'session freed', 'merge', 'engine freed', 'branch freed'];
+  assert.deepEqual(events.splice(0), completed);
+  await assert.rejects(
+    parent.forkAndMerge(() => {
+      throw new Error('cancel');
+    }),
+    /cancel/u,
+  );
+  assert.deepEqual(events.splice(0), ['session freed', 'engine freed', 'branch freed']);
+  conflict = true;
+  await assert.rejects(parent.forkAndMerge(edit), /conflict/u);
+  assert.deepEqual(events, completed);
+  parent.close();
+});

@@ -75,7 +75,7 @@ public sealed class CliStoreLocks
     /// <paramref name="exitCode"/>: after <c>--lock-status</c>, an invalid
     /// option, or a store that stayed locked.
     /// </summary>
-    public StoreLock? Acquire(ParseResult parsed, IReadOnlyList<string> stores, bool readOnly, bool trace, out int? exitCode, Func<bool>? needsRecovery = null)
+    public StoreLock? Acquire(ParseResult parsed, IReadOnlyList<string> stores, bool readOnly, bool trace, out int? exitCode, Func<bool>? needsRecovery = null, Func<IReadOnlyList<string>>? refresh = null)
     {
         ArgumentNullException.ThrowIfNull(parsed);
         StoreLockOptions options;
@@ -100,18 +100,35 @@ public sealed class CliStoreLocks
         try
         {
             exitCode = null;
-            var held = StoreLock.Acquire(ordered, readOnly ? LockMode.Shared : LockMode.Exclusive, options);
-            if (needsRecovery?.Invoke() != true) return held;
-            if (options.Kind == StoreLockKind.None)
+            while (true)
             {
+                var held = StoreLock.Acquire(ordered, readOnly ? LockMode.Shared : LockMode.Exclusive, options);
+                try
+                {
+                    // Reacquire from scratch if the previous writer enabled
+                    // migrations or triggers while we waited.
+                    // Exclusive holders already permit recovery. Still refresh
+                    // the paths in case the upgrade itself had to wait.
+                    var recovery = (readOnly || options.Kind == StoreLockKind.None) && needsRecovery?.Invoke() == true;
+                    if (recovery && options.Kind == StoreLockKind.None)
+                    {
+                        held.Dispose();
+                        Console.Error.WriteLine("Migrations require a store lock.");
+                        exitCode = 1;
+                        return null;
+                    }
+                    var expanded = refresh is null ? ordered : StoreLock.LockOrder(ordered.Concat(refresh()));
+                    if (expanded.Count == ordered.Count && !recovery) return held;
+                    ordered = expanded;
+                    readOnly = false;
+                }
+                catch
+                {
+                    held.Dispose();
+                    throw;
+                }
                 held.Dispose();
-                Console.Error.WriteLine("Migrations require a store lock.");
-                exitCode = 1;
-                return null;
             }
-            if (!readOnly) return held;
-            held.Dispose();
-            return StoreLock.Acquire(ordered, LockMode.Exclusive, options);
         }
         catch (StoreLockedException error)
         {

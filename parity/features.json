@@ -421,7 +421,7 @@
         "tests": [
           "js/server/test/persistent-transformations.test.mjs"
         ],
-        "fingerprint": "742cee0295885317"
+        "fingerprint": "71be36b4a6a7eddb"
       },
       "parityExceptions": [
         {
@@ -437,6 +437,13 @@
           },
           "reason": "The C# trigger decorator forwards request transactions as Rust already does in #241. Trigger syntax is unchanged.",
           "ref": "https://github.com/link-foundation/link-cli/pull/243"
+        },
+        {
+          "fingerprints": {
+            "javascript": "71be36b4a6a7eddb"
+          },
+          "reason": "Pass the request scope through the JavaScript trigger wrapper as the Rust and C# wrappers already do.",
+          "ref": "https://github.com/link-foundation/link-cli/pull/249"
         }
       ]
     },
@@ -464,7 +471,7 @@
           "csharp/Foundation.Data.Doublets.Cli.Tests/LinksFileLockTests.cs",
           "csharp/Foundation.Data.Doublets.Cli.Tests/ChunkArchiveOwnershipTests.cs"
         ],
-        "fingerprint": "0922bcbc0081f5c2"
+        "fingerprint": "48af76a35d9f620c"
       },
       "rust": {
         "status": "implemented",
@@ -477,7 +484,7 @@
           "rust/tests/transaction_*_tests.rs",
           "rust/tests/undoable_links_edges_tests.rs"
         ],
-        "fingerprint": "3feeead581787319"
+        "fingerprint": "276f63ccbd07a269"
       },
       "javascript": {
         "status": "implemented",
@@ -487,10 +494,11 @@
         ],
         "tests": [
           "js/server/test/transactions*.test.mjs",
+          "js/server/test/session-transactions.test.mjs",
           "js/server/test/undoable-links.test.mjs",
           "js/server/test/differential/transactions.test.mjs"
         ],
-        "fingerprint": "31b3439bf0c5a616"
+        "fingerprint": "d67dd0f1b92c52df"
       },
       "parityExceptions": [
         {
@@ -554,7 +562,7 @@
         "tests": [
           "js/server/test/version-control*.test.mjs"
         ],
-        "fingerprint": "5390ffafeb26f4fb"
+        "fingerprint": "e722ce73ddf6df2e"
       },
       "parityExceptions": [
         {
@@ -570,6 +578,20 @@
           },
           "reason": "C# sessions open the existing version-control transaction when that decorator owns the store. Branch operations are unchanged.",
           "ref": "https://github.com/link-foundation/link-cli/pull/243"
+        },
+        {
+          "fingerprints": {
+            "javascript": "e15acefe0a5bff12"
+          },
+          "reason": "Rust and C# already publish a branch once per committed server request. JavaScript now delegates to the same decision boundary.",
+          "ref": "https://github.com/link-foundation/link-cli/pull/249"
+        },
+        {
+          "fingerprints": {
+            "javascript": "e722ce73ddf6df2e"
+          },
+          "reason": "Match the existing Rust and C# request boundary and best-effort diagnostic writers in the JavaScript version decorator.",
+          "ref": "https://github.com/link-foundation/link-cli/pull/249"
         }
       ]
     },
@@ -971,9 +993,10 @@
           "js/client/test/utf8-preservation.test.mjs",
           "js/server/test/protocol-{binary,binary-packet,client,errors,links-operations,lino,protocols,remote-links,server,server-dispatch,server-query,sessions,store-file}.test.mjs",
           "js/server/test/protocol-server-faults.test.mjs",
+          "js/server/test/session-transactions.test.mjs",
           "js/server/test/differential/protocol.test.mjs"
         ],
-        "fingerprint": "94b983c508476cb8"
+        "fingerprint": "aa08dc102a0710ef"
       },
       "parityExceptions": [
         {
@@ -996,6 +1019,13 @@
           },
           "reason": "C# now groups wire mutations like Rust #241 while preserving the original exception behavior of nontransactional C# views. No client or wire changes are needed.",
           "ref": "https://github.com/link-foundation/link-cli/pull/243"
+        },
+        {
+          "fingerprints": {
+            "javascript": "aa08dc102a0710ef"
+          },
+          "reason": "Bring the JavaScript LiNo request boundary in line with Rust PR 241 and C# PR 243, including failure and permission handling.",
+          "ref": "https://github.com/link-foundation/link-cli/pull/249"
         }
       ]
     },
@@ -1217,7 +1247,7 @@
           "csharp/Foundation.Data.Doublets.Cli.Tests/Cli*.cs",
           "csharp/Foundation.Data.Doublets.Cli.Tests/Diagnostic*.cs"
         ],
-        "fingerprint": "3c5ba725cca11ca1"
+        "fingerprint": "ae16bbf149a5fb5c"
       },
       "rust": {
         "status": "implemented",
@@ -1233,7 +1263,7 @@
           "rust/tests/cli_*_tests.rs",
           "rust/tests/diagnostic_*.rs"
         ],
-        "fingerprint": "26ce425bfb6606d5"
+        "fingerprint": "3bf9ce2d6520dcd4"
       },
       "javascript": {
         "status": "implemented",
@@ -1254,7 +1284,7 @@
           "js/server/test/env-files.test.mjs",
           "js/server/test/differential/cli.test.mjs"
         ],
-        "fingerprint": "9bda2e4a3d296fd9"
+        "fingerprint": "0c83a592a1ee3bee"
       },
       "parityExceptions": [
         {
@@ -1327,7 +1357,7 @@
           "csharp/Foundation.Data.Doublets.Cli.Tests/StoreLockTests.cs",
           "csharp/Foundation.Data.Doublets.Cli.Tests/CliStoreLockTests.cs"
         ],
-        "fingerprint": "d6d4f62b52f23fc6"
+        "fingerprint": "6bca1f2e8e90f755"
       },
       "rust": {
         "status": "implemented",
@@ -1362,6 +1392,20 @@
           },
           "reason": "C# implements exclusive migration admission in its CLI lock helper, while Rust and JavaScript do so in their CLI entry points. JavaScript shares its existing Windows cleanup retry with text-store replacement without changing the lock protocol.",
           "ref": "https://github.com/link-foundation/link-cli/pull/212"
+        },
+        {
+          "fingerprints": {
+            "csharp": "7137fcbf799e9b1e"
+          },
+          "reason": "All three CLIs now lock the resolved paths. Rust and JavaScript reacquire in main.rs and main.js, while C# uses its separate CliStoreLocks helper.",
+          "ref": "https://github.com/link-foundation/link-cli/pull/249"
+        },
+        {
+          "fingerprints": {
+            "csharp": "6bca1f2e8e90f755"
+          },
+          "reason": "All ports recheck side stores after waiting. Only the C# acquisition helper uses a callback to upgrade a reader. Rust and JavaScript check directly in main.",
+          "ref": "https://github.com/link-foundation/link-cli/pull/249"
         }
       ]
     },
@@ -1386,7 +1430,7 @@
           "csharp/Foundation.Data.Doublets.Cli.Tests/SortedRunRowsTests.cs",
           "csharp/Foundation.Data.Doublets.Cli.Tests/JournalLiveTailTests.cs"
         ],
-        "fingerprint": "7b680883f7a6239f"
+        "fingerprint": "1ca89972aa204bab"
       },
       "rust": {
         "status": "implemented",
@@ -1401,7 +1445,7 @@
         "tests": [
           "rust/tests/engine_*_tests.rs"
         ],
-        "fingerprint": "15cc5839f313fdf8"
+        "fingerprint": "6cf5b344ab1214e2"
       },
       "javascript": {
         "status": "implemented",
@@ -1422,7 +1466,7 @@
           "js/client/test/engine-compaction*.test.mjs",
           "js/client/test/conformance/*.mjs"
         ],
-        "fingerprint": "1eeedf0a995f4dbb"
+        "fingerprint": "9505abbc5cbbc5e7"
       }
     },
     {

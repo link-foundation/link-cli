@@ -142,10 +142,16 @@ pub struct FileTransitionLog {
     file: File,
     sync_on_append: bool,
     tail_may_be_torn: bool,
+    repaired_bytes: u64,
     _lock: Option<crate::FileLock>,
 }
 
 impl FileTransitionLog {
+    /// Number of bytes removed from an incomplete or zeroed suffix on open.
+    pub fn repaired_bytes(&self) -> u64 {
+        self.repaired_bytes
+    }
+
     /// Opens (creating if needed) the log at `path`, discarding a
     /// trailing entry left half-written by a crash.
     pub fn open<P: AsRef<Path>>(path: P) -> Result<Self, LinkError> {
@@ -170,7 +176,7 @@ impl FileTransitionLog {
             .create(true)
             .truncate(false)
             .open(&path)?;
-        truncate_torn_tail(&repair)?;
+        let repaired_bytes = truncate_torn_tail(&repair)?;
         drop(repair);
         let file = OpenOptions::new().read(true).append(true).open(&path)?;
         sync_parent_directory(&path)?;
@@ -179,6 +185,7 @@ impl FileTransitionLog {
             file,
             sync_on_append: true,
             tail_may_be_torn: false,
+            repaired_bytes,
             _lock: None,
         })
     }
@@ -303,6 +310,11 @@ impl TransitionLogStore for FileTransitionLog {
         self.repair_if_needed()?;
         let mut contents = String::new();
         File::open(&self.path)?.read_to_string(&mut contents)?;
+        if contents.contains('\0') {
+            return Err(LinkError::InvalidFormat(
+                "interior NUL in transitions journal".into(),
+            ));
+        }
         // Only newline-terminated lines were fully written; a trailing
         // fragment is the torn tail of a crashed append.
         Ok(contents
@@ -334,7 +346,7 @@ impl ReplaceableTransitionLogStore for FileTransitionLog {
 }
 
 /// Temporary file a compaction writes before renaming it over the log.
-fn compaction_path(path: &Path) -> PathBuf {
+pub(super) fn compaction_path(path: &Path) -> PathBuf {
     let mut name = path.as_os_str().to_os_string();
     name.push(".compact");
     PathBuf::from(name)
@@ -369,10 +381,10 @@ fn sync_parent_directory(path: &Path) -> Result<(), LinkError> {
 /// contain NUL (appends refuse it), so trailing lines holding one are torn
 /// as well, as etcd's WAL treats a last record with a zeroed sector. A NUL
 /// before an intact line is damage; opening refuses it and repair decides.
-fn truncate_torn_tail(file: &File) -> Result<(), LinkError> {
+fn truncate_torn_tail(file: &File) -> Result<u64, LinkError> {
     let len = file.metadata()?.len();
     if len == 0 {
-        return Ok(());
+        return Ok(0);
     }
     let mut file = file;
     let mut end = len;
@@ -418,5 +430,5 @@ fn truncate_torn_tail(file: &File) -> Result<(), LinkError> {
         file.set_len(keep)?;
         file.sync_all()?;
     }
-    Ok(())
+    Ok(len - keep)
 }

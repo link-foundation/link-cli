@@ -319,9 +319,53 @@ function legacyJournal(path, entries) {
 }
 
 describe('journal file', () => {
+  it('refuses overlapping journals before in-place legacy conversion', () => {
+    const dir = scratchDirectory();
+    const db = join(dir, 'db.links');
+    for (const path of [db, join(dir, 'db.names.links')]) {
+      writeFileSync(path, '(1 1 1)\n');
+      assert.throws(() => openTransitionsJournal(db, path), /overlaps database/u);
+      assert.equal(readFileSync(path, 'utf8'), '(1 1 1)\n');
+    }
+  });
+
   it('names the journal beside the database', () => {
     assert.equal(makeTransitionsLogFilename('/d/db.links'), '/d/db.transitions.log');
     assert.equal(makeLegacyTransitionsFilename('/d/db.links'), '/d/db.transitions.links');
+  });
+
+  it('protects data from stale compact cleanup and legacy import side effects', () => {
+    const dir = scratchDirectory();
+    const path = join(dir, 'db.log');
+    const compact = compactionPath(path);
+    writeFileSync(compact, 'keep');
+    assert.throws(() => openTransitionsJournal(compact, path).close(), /overlaps database/u);
+    assert.equal(readFileSync(compact, 'utf8'), 'keep');
+    legacyJournal(path, ['__transactions:sequence:3']);
+    const names = join(dir, 'db.names.links');
+    const before = readFileSync(names);
+    for (const db of [join(dir, 'db.links'), `${path}.import`]) {
+      assert.throws(() => openTransitionsJournal(db, path).close(), /overlaps database/u);
+      assert.deepEqual(readFileSync(names), before);
+    }
+  });
+
+  it('a broken diagnostic sink cannot interrupt a successful repair', () => {
+    const dir = scratchDirectory();
+    const path = join(dir, 'db.log');
+    writeFileSync(path, '__transactions:sequence:3\nbad');
+    const stderr = {
+      write() {
+        throw new Error('closed');
+      },
+    };
+    const log = openTransitionsJournal(join(dir, 'db.links'), path, { trace: true, stderr });
+    try {
+      assert.equal(log.repairedBytes, 3);
+      assert.deepEqual(log.readLogEntries(), ['__transactions:sequence:3']);
+    } finally {
+      log.close();
+    }
   });
 
   it('tells a links store from a text journal', () => {

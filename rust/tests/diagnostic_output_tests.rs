@@ -8,7 +8,7 @@ fn failed_stderr_preserves_raw_transaction_and_version_operations() {
     let mut failures = Vec::new();
     for mode in [
         "raw", "named", "query", "record", "commit", "rollback", "sized", "chunked", "version",
-        "server",
+        "server", "repair",
     ] {
         let path = directory.path().join(mode);
         std::fs::create_dir(&path).unwrap();
@@ -54,6 +54,12 @@ fn diagnostic_failure_child() {
     let path = std::path::PathBuf::from(path);
     let mode = std::env::var("LINK_DIAGNOSTIC_MODE").unwrap();
     match mode.as_str() {
+        "repair" => {
+            std::fs::write(path.join("db.transitions.log"), b"bad").unwrap();
+            let log =
+                link_cli::open_transitions_journal(&path.join("db.links"), None, true).unwrap();
+            assert_eq!(log.repaired_bytes(), 3);
+        }
         "server" => {
             use link_cli::protocol::{
                 format_document, parse_document, LinoConnection, ServerOptions, TextLinoProtocol,

@@ -17,9 +17,9 @@ use link_cli::protocol::{
 };
 use link_cli::store_lock::{self, StoreLock, StoreLockKind, StoreLockOptions};
 use link_cli::{
-    make_triggers_database_filename, open_transitions_journal, CommitMode,
-    FileTransactionsDecorator, FileTransitionLog, FileVersionControlDecorator, LinkError,
-    LinksTokenTable, LockMode, LogRetentionPolicy, NamedTypeLinks, NamedTypesDecorator,
+    make_transitions_log_filename, make_triggers_database_filename, open_transitions_journal,
+    CommitMode, FileTransactionsDecorator, FileTransitionLog, FileVersionControlDecorator,
+    LinkError, LinksTokenTable, LockMode, LogRetentionPolicy, NamedTypeLinks, NamedTypesDecorator,
     PermissionPolicy, PermissionsDecorator, PersistentTransformationDecorator,
     PersistentTransformationKind, QueryProcessor, TriggerStore, UndoableLinksDecorator,
 };
@@ -70,20 +70,24 @@ fn main() -> Result<()> {
         trace: cli.trace,
         ..StoreLockOptions::parse(cli.lock.as_deref(), cli.lock_timeout.as_deref())?
     };
-    let stores = store_lock::lock_order(locked_stores(&cli));
+    let mut stores = store_lock::lock_order(locked_stores(&cli));
     if cli.lock_status {
         print!("{}", store_lock::lock_status(&stores));
         return Ok(());
     }
     // Held until the stores are saved: the whole read-modify-write (#194).
     let mut mode = lock_mode(&cli);
-    let mut lock = StoreLock::acquire(&stores, mode, &lock_options)?;
-    if mode == LockMode::Shared && lock_mode(&cli) == LockMode::Exclusive {
-        drop(lock);
+    let _lock = loop {
+        let held = StoreLock::acquire(&stores, mode, &lock_options)?;
+        // A previous owner may have enabled migrations or triggers while we
+        // waited. Release before expanding to preserve the global lock order.
+        let expanded = store_lock::lock_order(stores.iter().cloned().chain(locked_stores(&cli)));
+        if expanded == stores && (mode == LockMode::Exclusive || lock_mode(&cli) == mode) {
+            break held;
+        }
+        stores = expanded;
         mode = LockMode::Exclusive;
-        lock = StoreLock::acquire(&stores, mode, &lock_options)?;
-    }
-    let _lock = lock;
+    };
     if cli_migrations::enabled(&cli) && lock_options.kind == StoreLockKind::None {
         bail!("Migrations require a store lock.");
     }
@@ -101,13 +105,28 @@ fn main() -> Result<()> {
     }
 }
 
-/// The store files this run may save: the database (whose lock covers its
-/// default side stores, `<db>.*.links` and the `<db>.transitions.log` journal)
-/// and every side store named explicitly.
+/// Lock the paths the decorators actually open. An embedded client can
+/// hold a journal lock without holding the parent database lock.
 fn locked_stores(cli: &Cli) -> Vec<PathBuf> {
     let mut stores = vec![PathBuf::from(&cli.db)];
-    let side = [&cli.transactions_file, &cli.vc_file, &cli.triggers_file];
-    stores.extend(side.into_iter().flatten().map(PathBuf::from));
+    let migrations = cli_migrations::enabled(cli);
+    if cli.transactions_requested() || migrations {
+        stores.push(
+            cli.transactions_file
+                .as_ref()
+                .map(PathBuf::from)
+                .unwrap_or_else(|| make_transitions_log_filename(&cli.db)),
+        );
+    }
+    let vc = || FileVersionControlDecorator::make_version_control_database_filename(&cli.db);
+    if cli.vc_requested() || (migrations && vc().exists()) {
+        stores.push(cli.vc_file.as_ref().map(PathBuf::from).unwrap_or_else(vc));
+    }
+    if cli.triggers_file.is_some()
+        || (!cli.embed_triggers && persistent_transformations_enabled(cli))
+    {
+        stores.push(triggers_path(cli));
+    }
     let sources = [&cli.tokens, &cli.permissions];
     stores.extend(
         sources

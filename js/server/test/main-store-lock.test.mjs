@@ -6,7 +6,9 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import {
+  appendFileSync,
   chmodSync,
+  existsSync,
   mkdirSync,
   readdirSync,
   readFileSync,
@@ -255,6 +257,7 @@ function spawnClink(args) {
 
 const KINDS = [
   ['the default lock', []],
+  ['synchronous transactions', ['--transactions', '--commit-mode', 'sync']],
   ['--lock pid', ['--lock', 'pid']],
   ['--lock flock', ['--lock', 'flock'], lockBackend().unavailable],
 ];
@@ -290,3 +293,40 @@ for (const [name, lockArgs, unavailable] of KINDS) {
     },
   );
 }
+
+test('locks conventional side stores before opening the database', async () => {
+  for (const [flag, file] of [
+    ['--transactions', 's.transitions.log'],
+    ['--vc', 's.versioncontrol.links'],
+    ['--triggers', 's.triggers.links'],
+  ]) {
+    const dir = scratchDirectory();
+    const db = join(dir, 's.links');
+    const lock = lockDirPath(join(dir, file));
+    mkdirSync(lock);
+    writeFileSync(join(lock, 'owner'), LockOwner.current('held-by-test').toRecord());
+    const held = await clink(
+      ['--db', db, '--lock', 'pid', '--lock-timeout', '0', flag, '() ((1 1))'],
+      dir,
+    );
+    assert.equal(held.status, 1, held.err);
+    assert.ok(held.err.includes(lock), held.err);
+    assert.equal(existsSync(db), false);
+  }
+});
+
+test('trace reports exactly the repaired suffix on the first reopen', async () => {
+  const dir = scratchDirectory();
+  const db = join(dir, 's.links');
+  const log = join(dir, 's.transitions.log');
+  const write = await clink(['--db', db, '--transactions', '() ((1 1))'], dir);
+  assert.equal(write.status, 0, write.err);
+  const before = readFileSync(log);
+  appendFileSync(log, 'bad');
+  const reopen = () => clink(['--db', db, '--trace', '--log'], dir);
+  const result = await reopen();
+  assert.equal(result.status, 0, result.err);
+  assert.match(result.err, /Repaired .*s\.transitions\.log.*discarded 3 torn bytes/u);
+  assert.deepEqual(readFileSync(log), before);
+  assert.doesNotMatch((await reopen()).err, /Repaired/u);
+});
