@@ -145,3 +145,10 @@ CI coverage (artifact 17304619570)
 Local coverage after FailedSideStoreDiscoveryReleasesTheReaderLock
 {"catchLines":{"125":1,"127":1,"128":1},"guardHits":[97,11,11,1,10,95]}
 Passed!  - Failed:     0, Passed:    22, Skipped:     0, Total:    22, Duration: 10 s - Foundation.Data.Doublets.Cli.Tests.dll (net10.0)
+
+Dependencies-50475102884.log
+24:Dependencies are on their latest versions	Compare every dependency with its registry	2026-12-19T10:22:45.9746785Z | .github/workflows/rust.yml | taiki-e/install-action | v2.91.4 | v2.91.5 |
+25:Dependencies are on their latest versions	Compare every dependency with its registry	2026-12-19T10:22:45.9747590Z | .github/workflows/security.yml | taiki-e/install-action | v2.91.4 | v2.91.5 |
+26:Dependencies are on their latest versions	Compare every dependency with its registry	2026-12-19T10:22:45.9748341Z | .github/workflows/wasm.yml | taiki-e/install-action | v2.91.4 | v2.91.5 |
+Verified release via gh api repos/taiki-e/install-action/releases/latest and git ls-remote --tags
+v2.91.5 2026-12-19T10:14:26Z 8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112

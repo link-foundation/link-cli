@@ -160,6 +160,10 @@ the stage to run. The separate registry comparison went from 94 outdated
 entries to zero unaccounted entries. Between the first audit and
 [CI on the first implementation](https://github.com/link-foundation/link-cli/actions/runs/50470714339/job/155731162654),
 `smallvec` 1.16.7 was published. Both Cargo locks now include it.
+The [next registry check](https://github.com/link-foundation/link-cli/actions/runs/50475102884/job/155746584839)
+found `taiki-e/install-action` v2.91.5, published after the local audit.
+The Rust, security and WASM workflows now pin its commit.
+
 The exact-all-updates requirement
 remains **blocked** for WASM coverage. The latest published
 `wasm-bindgen-test` 0.3.80 pins `minicov =0.3.8`.
