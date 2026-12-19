@@ -767,7 +767,7 @@ dependencies = [
 
 [[package]]
 name = "link-cli"
-version = "3.6.4"
+version = "3.7.0"
 dependencies = [
  "anyhow",
  "base64",

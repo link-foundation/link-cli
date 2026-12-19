@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- changelog-insert-here -->
 
+## [3.7.0] - 2026-12-19
+
+Lock side stores during initialization and import. Report torn journal repairs with `--trace` and tolerate failed diagnostic writes. Refuse overlapping journals, unrecognized or partially named legacy stores and interior NUL bytes. Validate interrupted journal imports before cleanup. Add `Engine::fork_and_merge` for one-shot edits.
+
+Update `lino-arguments` to 0.6.0 and disable its startup constructor. The CLI still loads `.lenv` and `.env` before parsing arguments. Embedding the library no longer loads those files automatically.
+
+Update the direct `windows-sys` dependency to 0.101.0.
+
 ## [3.6.4] - 2026-12-14
 
 Rust links servers now commit compound LiNo requests in one transaction before replying or notifying subscribers. A rejected write rolls back the request's links and names.
