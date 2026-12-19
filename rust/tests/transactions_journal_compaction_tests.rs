@@ -259,6 +259,26 @@ fn opening_the_journal_imports_the_legacy_store_once() {
 }
 
 #[test]
+fn custom_journal_cleanup_cannot_remove_the_database_or_its_names() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("db.log");
+    let compact = dir.path().join("db.log.compact");
+    fs::write(&compact, b"keep").unwrap();
+    let refused = |db: &Path| {
+        let err = open_transitions_journal(db, Some(&path), false).unwrap_err();
+        assert!(err.to_string().contains("overlaps database"));
+    };
+    refused(&compact);
+    assert_eq!(fs::read(compact).unwrap(), b"keep");
+    legacy_journal(&path, &["__transactions:sequence:3"]);
+    let names = dir.path().join("db.names.links");
+    let before = fs::read(&names).unwrap();
+    refused(&dir.path().join("db.links"));
+    refused(&dir.path().join("db.log.import"));
+    assert_eq!(fs::read(names).unwrap(), before);
+}
+
+#[test]
 fn an_explicit_links_backed_journal_is_converted_in_place() {
     let dir = tempfile::tempdir().unwrap();
     let db = dir.path().join("db.links");

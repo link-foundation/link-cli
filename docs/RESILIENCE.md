@@ -43,8 +43,11 @@ transaction decision. Separate requests can interleave.
   runtimes default to PID directories. Choose one supported family explicitly
   across mixed runtimes. PID directories have stale-owner and namespace
   limits. Prefer one server when filesystem lock semantics are uncertain.
-  Keep .NET file locking enabled. C# uses its own mapped file format.
-  Exchange LiNo between incompatible formats.
+  Keep .NET file locking enabled. All three ports read the [standard text
+  and binary formats](DATABASE-FILES.md). C# converts text rows to binary
+  on write. Use a names sidecar when sharing files. C# rejects inline names.
+  The [mixed writer example](../examples/binary-compat/README.md#concurrent-transactional-writers)
+  checks the same journal from all three processes.
 - Before a file copy, stop all owners and copy the **whole directory** plus
   any external side stores and archives as one unit. Restore into an empty
   directory and check names, counts and recent writes there. For live staged
@@ -59,6 +62,7 @@ transaction decision. Separate requests can interleave.
    working copy. This command can repair files. Diagnostics go to stderr.
 2. An incomplete final line or a sequence of trailing zero-damaged records
    is removed and synced on open. Trace reports the path and byte count.
+   Diagnostic output failure cannot undo the repair.
    Recovery uses recorded decisions to replay committed work or undo
    unfinished changes. A second healthy open should report no tail repair.
 3. An interior NUL, invalid UTF-8 or contradicting decisions require

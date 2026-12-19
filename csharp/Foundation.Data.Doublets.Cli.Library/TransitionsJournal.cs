@@ -47,10 +47,19 @@ public static class TransitionsJournal
         string path;
         if (!string.IsNullOrWhiteSpace(explicitPath))
         {
-            var names = NamedTypesDecorator<uint>.MakeNamesDatabaseFilename(database);
-            if (StoreLock.LockOrder([database, names, explicitPath]).Count != 3)
+            // Open removes a stale compaction copy. Legacy conversion also
+            // writes an import file and deletes the old names store.
+            var legacy = IsLinksJournal(explicitPath);
+            List<string> paths = [database, NamedTypesDecorator<uint>.MakeNamesDatabaseFilename(database),
+                explicitPath, FileTransitionLog.CompactionPath(explicitPath)];
+            if (legacy)
+            {
+                paths.Add(explicitPath + ".import");
+                paths.Add(NamedTypesDecorator<uint>.MakeNamesDatabaseFilename(explicitPath));
+            }
+            if (StoreLock.LockOrder(paths).Count != paths.Count)
                 throw new InvalidDataException("transactions file overlaps database or names store");
-            if (IsLinksJournal(explicitPath)) ImportLinksJournal(explicitPath, explicitPath, trace);
+            if (legacy) ImportLinksJournal(explicitPath, explicitPath, trace);
             path = explicitPath;
         }
         else
@@ -62,7 +71,7 @@ public static class TransitionsJournal
         var journal = FileTransitionLog.Open(path);
         if (trace && journal.RepairedBytes != 0)
         {
-            Console.Error.WriteLine($"[Transactions] Repaired {path}: discarded {journal.RepairedBytes} torn bytes.");
+            DiagnosticOutput.WriteErrorLine($"[Transactions] Repaired {path}: discarded {journal.RepairedBytes} torn bytes.");
         }
         return journal;
     }

@@ -346,6 +346,22 @@ public sealed class TransactionsJournalCompactionTests : IDisposable
     }
 
     [Fact]
+    public void CustomJournalCleanupCannotRemoveTheDatabaseOrItsNames()
+    {
+        var path = At("db.log");
+        var compact = At("db.log.compact");
+        File.WriteAllText(compact, "keep");
+        Assert.Throws<InvalidDataException>(() => TransitionsJournal.Open(compact, path));
+        Assert.Equal("keep", File.ReadAllText(compact));
+        LegacyJournal(path, "__transactions:sequence:3");
+        var names = At("db.names.links");
+        var before = File.ReadAllBytes(names);
+        Assert.Throws<InvalidDataException>(() => TransitionsJournal.Open(At("db.links"), path));
+        Assert.Throws<InvalidDataException>(() => TransitionsJournal.Open(At("db.log.import"), path));
+        Assert.Equal(before, File.ReadAllBytes(names));
+    }
+
+    [Fact]
     public void AnExplicitLinksBackedJournalIsConvertedInPlace()
     {
         var db = At("db.links");

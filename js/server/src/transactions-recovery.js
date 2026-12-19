@@ -30,7 +30,7 @@ import {
   validateRecord,
 } from './transactions-types.js';
 import { compactJournalIfNeeded } from './transactions-compaction.js';
-import { io, syncParentDirectory } from './transactions-storage.js';
+import { io, syncParentDirectory, writeDiagnostic } from './transactions-storage.js';
 
 let transactionCounter = 0n;
 const U64_MASK = (1n << 64n) - 1n;
@@ -182,7 +182,7 @@ export function joinPath(directory, name, platform = process.platform) {
 export class TransactionsReplay extends NamedTypeLinks {
   /** Writes a `[Transactions]` diagnostic line when tracing. */
   traceLine(text) {
-    if (this.trace) this.stderr.write(`[Transactions] ${text}\n`);
+    if (this.trace) writeDiagnostic(this.stderr, `[Transactions] ${text}\n`);
   }
 
   writeMarker(name) {

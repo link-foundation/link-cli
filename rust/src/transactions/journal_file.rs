@@ -58,17 +58,28 @@ pub fn open_transitions_journal(
 ) -> Result<FileTransitionLog, LinkError> {
     let path = match explicit {
         Some(path) => {
-            // The browser build has no file locks or native paths.
+            let legacy = is_links_journal(path)?;
+            // Opening removes a stale compaction copy. Legacy conversion also
+            // replaces its temporary file and deletes the old names store.
             #[cfg(not(target_arch = "wasm32"))]
             {
-                let names = NamedTypesDecorator::make_names_database_filename(database);
-                if crate::store_lock::lock_order([database, &names, path]).len() != 3 {
+                let mut paths = vec![
+                    database.to_path_buf(),
+                    NamedTypesDecorator::make_names_database_filename(database),
+                    path.to_path_buf(),
+                    super::log::compaction_path(path),
+                ];
+                if legacy {
+                    paths.push(import_path(path));
+                    paths.push(NamedTypesDecorator::make_names_database_filename(path));
+                }
+                if crate::store_lock::lock_order(&paths).len() != paths.len() {
                     return Err(LinkError::InvalidFormat(
                         "transactions file overlaps database or names store".into(),
                     ));
                 }
             }
-            if is_links_journal(path)? {
+            if legacy {
                 import_links_journal(path, path, trace)?;
             }
             path.to_path_buf()
@@ -84,7 +95,7 @@ pub fn open_transitions_journal(
     };
     let journal = FileTransitionLog::open(&path)?;
     if trace && journal.repaired_bytes() != 0 {
-        eprintln!(
+        crate::diagnostics::stderr!(
             "[Transactions] Repaired {}: discarded {} torn bytes.",
             path.display(),
             journal.repaired_bytes()
@@ -138,9 +149,7 @@ pub fn import_links_journal(legacy: &Path, target: &Path, trace: bool) -> Result
         }
         return Ok(false);
     }
-    let mut temporary = target.as_os_str().to_os_string();
-    temporary.push(".import");
-    let temporary = PathBuf::from(temporary);
+    let temporary = import_path(target);
     {
         let mut file = OpenOptions::new()
             .write(true)
@@ -168,6 +177,12 @@ pub fn import_links_journal(legacy: &Path, target: &Path, trace: bool) -> Result
         );
     }
     Ok(true)
+}
+
+fn import_path(target: &Path) -> PathBuf {
+    let mut temporary = target.as_os_str().to_os_string();
+    temporary.push(".import");
+    PathBuf::from(temporary)
 }
 
 fn remove_legacy(legacy: &Path, names: &Path) -> Result<(), LinkError> {

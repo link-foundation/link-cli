@@ -346,7 +346,7 @@ impl ReplaceableTransitionLogStore for FileTransitionLog {
 }
 
 /// Temporary file a compaction writes before renaming it over the log.
-fn compaction_path(path: &Path) -> PathBuf {
+pub(super) fn compaction_path(path: &Path) -> PathBuf {
     let mut name = path.as_os_str().to_os_string();
     name.push(".compact");
     PathBuf::from(name)

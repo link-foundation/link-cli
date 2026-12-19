@@ -69,9 +69,14 @@ test('an uncertain commit suppresses notifications and finishes the same decisio
   assert.equal(tx.hasOpenTransaction(), false);
 });
 
-test('a versioned server behind a trigger decorator also owns one decision', () => {
+test('a versioned server owns one decision even if the diagnostic sink fails', () => {
   const log = memoryLog();
-  const vc = openVc({ log });
+  const stderr = {
+    write() {
+      throw new Error('closed');
+    },
+  };
+  const vc = openVc({ log, trace: true, stderr });
   const sessions = new LinksSessions(PersistentTransformationDecorator.embedded(vc, false));
   assert.equal(errorMessage(sessions.execute(sessions.open(), query)), null);
   assert.equal(entriesWith(log, commit).length, 1);
