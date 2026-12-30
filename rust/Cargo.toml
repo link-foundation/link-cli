@@ -51,7 +51,7 @@ doublets = "0.21.0"
 # js/server fail if a later release balances them differently.
 platform-trees = "0.3.7"
 # Source: http://github.com/link-foundation/links-notation
-links-notation = "0.34.0"
+links-notation = "0.35.1"
 # Source: http://github.com/link-foundation/lino-arguments
 # Cli::parse loads environment files explicitly, before starting workers.
 # Embedding link-cli must not load files from the host's working directory.
