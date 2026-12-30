@@ -30,7 +30,13 @@ const common = [
 ];
 export const STACK_PATHS = {
   rust: ['rust/**', '.github/workflows/rust.yml', ...common],
-  csharp: ['csharp/**', 'examples/*-csharp/**', '.github/workflows/csharp.yml', ...common],
+  csharp: [
+    'csharp/**',
+    'examples/*-csharp/**',
+    'examples/migrations/bootstrap.lino',
+    '.github/workflows/csharp.yml',
+    ...common,
+  ],
 };
 
 /** Returns the changed files that belong to the stack. */

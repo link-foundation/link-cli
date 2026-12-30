@@ -2,6 +2,12 @@
 
 Run from the repository root with a migration-aware `clink` on your path.
 
+Keep the outer parentheses in [bootstrap.lino](bootstrap.lino). Rust and
+JavaScript import `key: key key` and `(key: key key)` the same way, but
+C# requires parentheses around each top-level definition passed to `--in`.
+The first two links point to themselves. The third, `task`, points from
+`key` to `value`.
+
 ```sh
 dir=$(mktemp -d)
 db="$dir/state.links"

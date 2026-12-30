@@ -2,6 +2,7 @@
 // standard output, standard error, exit status and files. Set CLINK_RUST to
 // the Rust executable (`cargo build --release --bin clink`); the tests are
 // skipped without it. CLINK_DIFFERENTIAL_DEBUG=1 prints every run.
+import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { CLOCK_FILES, differential, JOURNAL_FILES, maskClock, skip } from './harness.mjs';
 
@@ -229,6 +230,17 @@ describe('differential: transactions and version control', () => {
       options,
     ),
   );
+  it('migration bootstrap without outer parentheses', { skip }, () =>
+    differential(
+      [
+        {
+          ...run('--transactions', '--in', 'plain.lino', '--after'),
+          files: { 'plain.lino': 'key: key key\nvalue: value value\ntask: key value\n' },
+        },
+      ],
+      options,
+    ),
+  );
   it('schema migrations and generated inverses', { skip }, () => {
     const db = (...args) => run('--db', 'state.links', ...args);
     const manifest = 'state.links.migrations.json';
@@ -238,7 +250,11 @@ describe('differential: transactions and version control', () => {
       [
         {
           ...db('--transactions', '--in', 'bootstrap.lino'),
-          files: { 'bootstrap.lino': '(key: key key)\n(value: value value)\n(task: key value)\n' },
+          files: {
+            'bootstrap.lino': readFileSync(
+              new URL('../../../../examples/migrations/bootstrap.lino', import.meta.url),
+            ),
+          },
         },
         {
           ...db('--migrate', 'plan'),

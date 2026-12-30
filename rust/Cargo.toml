@@ -34,14 +34,14 @@ name = "cli_environment_tests"
 harness = false
 
 [dependencies]
-thiserror = "2.0.21"
+thiserror = "2.0.27"
 anyhow = "1.0.105"
 # Native std::time semantics, JavaScript Date.now for browser/Node WASM.
 web-time = "1.1.0"
 # Optional engine strategy uses the maintained Arc-based persistent ordered map.
 rpds = "1.2.1"
 # Optional runtime object caching reuses bounded LRU ordering; std hashing only.
-lru = { version = "0.19.2", default-features = false }
+lru = { version = "0.19.3", default-features = false }
 # Issue 67 Rust basis crates:
 # Source: http://github.com/linksplatform/doublets-rs
 doublets = "0.21.0"
@@ -51,14 +51,14 @@ doublets = "0.21.0"
 # js/server fail if a later release balances them differently.
 platform-trees = "0.3.7"
 # Source: http://github.com/link-foundation/links-notation
-links-notation = "0.34.0"
+links-notation = "0.36.0"
 # Source: http://github.com/link-foundation/lino-arguments
 # Cli::parse loads environment files explicitly, before starting workers.
 # Embedding link-cli must not load files from the host's working directory.
 lino-arguments = { version = "0.6.0", default-features = false }
 # Source: https://github.com/link-foundation/lfs (issue 216, feature `lfs`)
 links-fs = { version = "0.22.0", default-features = false, optional = true }
-ureq = { version = "3.6.0", features = ["json"], optional = true }
+ureq = { version = "3.6.1", features = ["json"], optional = true }
 base64 = { version = "0.23.1", optional = true }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
@@ -87,7 +87,7 @@ rusqlite = { version = "0.44.0", default-features = false, features = ["bundled"
 [target.'cfg(unix)'.dependencies]
 # POSIX IPC transports (`protocol::ipc`): FIFOs, shared memory, signals and
 # message queues; also the native page store.
-libc = "0.2.191"
+libc = "0.2.192"
 errno = "0.3.15"
 
 [target.'cfg(windows)'.dependencies]

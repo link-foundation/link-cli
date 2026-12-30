@@ -23,6 +23,7 @@ on:
       - 'docs/protocol/**'
       - 'examples/concurrent-writers/**'
       - 'examples/embedded-store/**'
+      - 'examples/migrations/bootstrap.lino'
       - 'csharp/**'
       - 'examples/binary-compat/**'
   pull_request:
@@ -40,6 +41,7 @@ on:
       - 'docs/protocol/**'
       - 'examples/concurrent-writers/**'
       - 'examples/embedded-store/**'
+      - 'examples/migrations/bootstrap.lino'
       - 'csharp/**'
       - 'examples/binary-compat/**'
   workflow_dispatch:
@@ -158,6 +160,12 @@ jobs:
 
       - name: Install npm dependencies
         run: npm ci
+
+      # The C# --in reader requires the outer parentheses on all three lines.
+      - name: Check the migration bootstrap
+        run: >-
+          node_modules/.bin/lino-check --rule prefer-indentation=ignored
+          --rule duplicate-definition=error ../../examples/migrations/bootstrap.lino
 
       - name: Unit tests and complete production coverage
         run: npm run test:coverage

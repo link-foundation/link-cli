@@ -1778,7 +1778,7 @@
           "rust/tests/engine_reclaiming_tests.rs",
           "rust/tests/engine_chunked_tests.rs"
         ],
-        "fingerprint": "a8f2f1a6fbab968a"
+        "fingerprint": "f5441119fde3be10"
       },
       "javascript": {
         "status": "implemented",
@@ -1791,7 +1791,16 @@
           "js/client/test/partitioned-chunks.test.mjs"
         ],
         "fingerprint": "3af5a07e416d03ff"
-      }
+      },
+      "parityExceptions": [
+        {
+          "fingerprints": {
+            "rust": "f5441119fde3be10"
+          },
+          "reason": "Rust needs an explicit u64 conversion because wasm-bindgen 0.2.131 adds another comparison type. The u32 limit and journal format are unchanged.",
+          "ref": "https://github.com/link-foundation/link-cli/pull/262"
+        }
+      ]
     },
     {
       "id": "engine-sqlite",

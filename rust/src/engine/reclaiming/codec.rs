@@ -114,7 +114,7 @@ pub(super) fn pointer<D>(
     } else {
         let invalid = || error("invalid reclamation chunk manifest");
         let total = canonical(&parts[2])
-            .filter(|n| *n <= u32::MAX.into())
+            .filter(|n| *n <= u64::from(u32::MAX))
             .ok_or_else(invalid)?;
         let count = canonical(&parts[3])
             .filter(|n| *n <= 4096)

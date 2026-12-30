@@ -10,8 +10,12 @@ test('each stack keeps the inputs its old pull_request path filter listed', () =
     'rust/src/lib.rs',
   ]);
   assert.deepEqual(
-    stackFiles('csharp', ['examples/sqlite-csharp/Program.cs', 'examples/ipc/run.sh']),
-    ['examples/sqlite-csharp/Program.cs'],
+    stackFiles('csharp', [
+      'examples/sqlite-csharp/Program.cs',
+      'examples/migrations/bootstrap.lino',
+      'examples/ipc/run.sh',
+    ]),
+    ['examples/sqlite-csharp/Program.cs', 'examples/migrations/bootstrap.lino'],
   );
   for (const stack of Object.keys(STACK_PATHS)) {
     for (const shared of [
