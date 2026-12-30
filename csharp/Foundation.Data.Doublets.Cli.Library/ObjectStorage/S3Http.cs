@@ -403,10 +403,17 @@ public static class S3Http
             text.Append(CultureInfo.InvariantCulture, $"Content-Length: {length}\r\n");
         }
         text.Append(keepAlive ? "Connection: keep-alive\r\n\r\n" : "Connection: close\r\n\r\n");
-        writer.Write(Encoding.UTF8.GetBytes(text.ToString()));
-        if (!head)
+        WriteMessage(writer, text, head ? [] : response.Body);
+    }
+
+    // On Windows SslStream can encrypt even an empty write. A peer closing
+    // after Content-Length: 0 can reset the socket with that record unread.
+    internal static void WriteMessage(Stream writer, StringBuilder headers, byte[] body)
+    {
+        writer.Write(Encoding.UTF8.GetBytes(headers.ToString()));
+        if (body.Length != 0)
         {
-            writer.Write(response.Body);
+            writer.Write(body);
         }
         writer.Flush();
     }

@@ -3,7 +3,7 @@
 //! Mirrors the C# `VersionControlDecorator` in
 //! `csharp/Foundation.Data.Doublets.Cli.Library/VersionControlDecorator.cs`.
 //!
-//! Sits above the [`TransactionsDecorator`]
+//! Sits above the [`GenericTransactionsDecorator`]
 //! and adds *time travel* ([`checkout`](VersionControlDecorator::checkout)),
 //! *branching* ([`branch`](VersionControlDecorator::branch),
 //! [`switch_branch`](VersionControlDecorator::switch_branch)), and
@@ -59,7 +59,7 @@ impl BranchInfo {
 }
 
 /// Decorator that adds *time travel*, *branching*, and *tagging* over the
-/// transitions log produced by a [`TransactionsDecorator`].
+/// transitions log produced by a [`GenericTransactionsDecorator`].
 pub type VersionControlDecorator = GenericVersionControlDecorator<NamedTypesDecorator>;
 
 /// Version control over the append-only journal `clink` uses (issue #195).

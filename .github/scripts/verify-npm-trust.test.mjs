@@ -79,7 +79,13 @@ test('npm OIDC exchange distinguishes a package unavailable publicly, a missing 
   };
   const name = '@link-foundation/link-cli-server';
   for (const [exchange, metadata, expected] of [
-    [404, 404, /first public version or make the existing package public.+js-server\.yml/],
+    [
+      404,
+      404,
+      /first public version or make the existing package public.+gh workflow run js-server\.yml --ref main -f verify_trusted_publishing=true/,
+    ],
+    [401, undefined, /HTTP 401.+settings.+js-server/],
+    [403, undefined, /HTTP 403.+settings.+js-server/],
     [404, 200, /settings.+js-server\.yml.+publish directly/],
     [404, 503, /lookup was inconclusive \(503\)/],
     [429, undefined, /HTTP 429.+registry availability/],

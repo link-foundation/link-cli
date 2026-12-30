@@ -14,9 +14,9 @@ import { asOperand, gunzip, isCompressed, isTarball, readTarEntries } from './ch
 const script = new URL('./check-secrets.mjs', import.meta.url).pathname;
 const secretlint = new URL('../../js/node_modules/secretlint/bin/secretlint.js', import.meta.url)
   .pathname;
-// A GitHub token pattern the recommended preset flags, assembled at runtime
-// so this file itself does not contain one.
-const leakedToken = `ghp_${'A'.repeat(36)}`;
+// Secretlint 15 validates the checksum of classic tokens. Assemble a
+// synthetic fine-grained pattern instead, without embedding a credential.
+const leakedToken = `github_pat_${'TestFixture9Z'.repeat(7).slice(0, 82)}`;
 
 function tarball(files) {
   const dir = mkdtempSync(join(tmpdir(), 'check-secrets-test-'));
@@ -85,9 +85,14 @@ test(
       };
       assert.equal(scan('clean.tar.gz', tarball({ 'a.txt': 'nothing here' })).status, 0);
       assert.equal(scan('clean.tgz', tarball({ 'a.txt': 'nothing here' })).status, 0);
-      assert.notEqual(scan('leak.tar.gz', tarball({ 'docs/key.pem': leakedToken })).status, 0);
-      assert.notEqual(scan('leak.tgz', tarball({ 'docs/key.pem': leakedToken })).status, 0);
-      assert.notEqual(scan('leak.json.gz', gzipSync(leakedToken)).status, 0);
+      for (const result of [
+        scan('leak.tar.gz', tarball({ 'docs/key.pem': leakedToken })),
+        scan('leak.tgz', tarball({ 'docs/key.pem': leakedToken })),
+        scan('leak.json.gz', gzipSync(leakedToken)),
+      ]) {
+        assert.equal(result.status, 1);
+        assert.match(result.stdout, /secretlint-rule-github/);
+      }
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

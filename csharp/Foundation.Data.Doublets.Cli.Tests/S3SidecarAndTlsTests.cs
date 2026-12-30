@@ -74,6 +74,20 @@ public class S3SidecarAndTlsTests
     }
 
     [Fact]
+    public void TlsWithoutAPrivateKeyFailsBeforeWaitingForAPeer()
+    {
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var request = new CertificateRequest("CN=localhost", key, HashAlgorithmName.SHA256);
+        using var certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
+        using var publicOnly = X509Certificate2.CreateFromPem(certificate.ExportCertificatePem());
+        using var catalog = new TemporaryCatalog();
+        using var server = S3Server.Bind("127.0.0.1:0");
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        using var stop = deadline.Token.Register(server.Shutdown);
+        Assert.Throws<NotSupportedException>(() => server.Serve(catalog.Store, new S3Settings { Tls = publicOnly }));
+    }
+
+    [Fact]
     public void LoadsTheServerCertificateItsKeyAndTheTrustedAuthorities()
     {
         var directory = Directory.CreateTempSubdirectory("clink-tls-");

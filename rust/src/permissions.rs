@@ -8,7 +8,7 @@
 //! or a link of that type) may read, or read and write, the links of type
 //! `Object` -- its values and sub-types, not the link of `Object` itself.
 //! `Anything` in either place matches every subject or every link. Types are
-//! those of [`Types`](crate::types::Types) (issue #148).
+//! those of [`Types`] (issue #148).
 //!
 //! Referring to a link is a right of its own (issue #161). Without it an
 //! address the subject may not read answers `Link not found`, exactly as a

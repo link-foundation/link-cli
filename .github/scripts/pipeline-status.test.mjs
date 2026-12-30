@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { readFileSync, readdirSync } from 'node:fs';
 import test from 'node:test';
 import { checkPipeline } from './pipeline-status.mjs';
@@ -33,6 +35,7 @@ test('every workflow terminal gate depends on every other job and executes after
       (m) => m[1],
     );
     const gate = text.slice(text.indexOf('\n  pipeline-status:'));
+    assert.match(gate, /- name: Check every prerequisite/);
     assert.ok(jobs.includes('pipeline-status'), `${name}: missing gate`);
     for (const job of jobs.filter((job) => job !== 'pipeline-status'))
       assert.ok(gate.includes(`      - ${job}\n`), `${name}: unguarded ${job}`);
@@ -60,4 +63,17 @@ test('infrastructure reruns watch every workflow with a terminal gate (issue #17
     .filter((text) => text.includes('\n  pipeline-status:'))
     .map((text) => /^name: (.+)$/m.exec(text)[1].trim());
   assert.deepEqual([...watched].sort(), [...gated].sort());
+});
+
+test('the prerequisite failure annotation identifies the status gate for runner recovery', () => {
+  const script = fileURLToPath(new URL('./pipeline-status.mjs', import.meta.url));
+  const run = spawnSync(process.execPath, [script], {
+    env: { ...process.env, NEEDS_JSON: JSON.stringify({ portability: { result: 'cancelled' } }) },
+    encoding: 'utf8',
+  });
+  assert.equal(run.status, 1);
+  assert.equal(
+    run.stderr.trim(),
+    '::error::Pipeline jobs did not succeed: portability (cancelled)',
+  );
 });

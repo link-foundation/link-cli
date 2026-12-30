@@ -148,3 +148,40 @@ test('jobs that push a version commit to main use the release deploy key (issue 
     assert.doesNotMatch(checkout, /^ {10}token:/m, `${where} must not push with a token`);
   }
 });
+
+test('repeat CodeQL scans cannot reserve the same immutable cache', () => {
+  const { text } = workflows.find(({ name }) => name === 'security.yml');
+  const { body } = readJobs(text).find(({ name }) => name === 'codeql');
+  assert.match(
+    body,
+    /codeql-action\/init@[^\n]+\n +with:\n(?: +[^\n]+\n)*? +trap-caching: false\n/,
+  );
+});
+
+test('documented APIs and pinned wasm-pack binaries stay warning-free', () => {
+  const docs = workflows.find(({ name }) => name === 'docs.yml');
+  assert.match(docs.text, /RUSTDOCFLAGS: -D warnings\s+run: cargo doc /);
+  for (const workflow of ['docs', 'crash', 'js-client', 'wasm']) {
+    const { text } = workflows.find(({ name }) => name === workflow + '.yml');
+    assert.match(
+      text,
+      /taiki-e\/install-action@[a-f0-9]{40}[^\n]*\n +with:\n +tool: wasm-pack@\d+\.\d+\.\d+\s/,
+    );
+  }
+});
+
+test('server portability keeps every runtime on one macOS runner', () => {
+  const { text } = workflows.find(({ name }) => name === 'js-server.yml');
+  const { body } = readJobs(text).find(({ name }) => name === 'portability');
+  assert.match(body, /node: \['20.x', '22.x', '26.x'\]/);
+  assert.match(body, /os: \[ubuntu-[\d.]+, windows-\d+\]/);
+  assert.match(body, /node-version: \$\{\{ matrix.node \}\}[\s\S]+run: npm test/);
+  assert.match(body, /include:\s+# [^\n]+\s+- os: macos-\d+\s+node: '26\.x'/);
+  for (const node of ['20', '22']) {
+    const setup = body.split('id: mac' + node)[1].split('run: npm ci && npm test');
+    assert.ok(setup.length > 1);
+    assert.ok(body.includes('compat' + node + ": '" + node + ".x'"));
+    assert.ok(setup[0].includes('node-version: ${{ matrix.compat' + node + ' }}'));
+    assert.ok(setup[0].includes('steps.mac' + node + ".outcome == 'success'"));
+  }
+});

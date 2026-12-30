@@ -1,7 +1,7 @@
 //! The client-facing part of the S3 API (`docs/case-studies/issue-216/features-spec.md`,
 //! sections 1.2, 2 and 4): replicated requests, reserved keys and metadata,
 //! the bucket policy, CORS, and the operations of
-//! [`api_features`](super::api_features) in front of [`api`](super::api).
+//! [`api_features`](super::api_features) in front of [`api`].
 
 use super::api::{self, address, error_response, ApiSettings};
 use super::api_features::{self as ops, method_not_allowed, CONFIGS, UNSUPPORTED};

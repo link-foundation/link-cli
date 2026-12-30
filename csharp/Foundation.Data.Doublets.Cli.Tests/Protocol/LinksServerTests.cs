@@ -197,11 +197,16 @@ public sealed class LinksServerTests
     [Fact]
     public void ConnectingToAClosedPortIsAnIoError()
     {
-        int port;
-        using (var server = LinksServer.Bind("127.0.0.1", 0))
-        {
-            port = server.LocalEndPoint.Port;
-        }
+        // Use the client end of a live connection. Closing a temporary
+        // listener frees the port, and .NET can reuse bound ports on Unix.
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        using var reservation = new TcpClient(AddressFamily.InterNetwork);
+        reservation.Connect(Assert.IsType<IPEndPoint>(listener.LocalEndpoint));
+        using var peer = listener.AcceptTcpClient();
+        var port = Assert.IsType<IPEndPoint>(reservation.Client.LocalEndPoint).Port;
+        using var competitor = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+        Assert.Throws<SocketException>(() => competitor.Bind(new IPEndPoint(IPAddress.Loopback, port)));
 
         var error = Assert.Throws<LinoProtocolException>(() => LinksClient.Connect("127.0.0.1", port, new TextLinoProtocol()));
         Assert.Equal(LinoProtocolErrorKind.Io, error.Kind);
