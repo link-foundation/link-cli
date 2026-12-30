@@ -1,0 +1,10 @@
+✔ tcp: connects to the first address that answers (9.918584ms)
+✔ connectIpc verifies the protocol and takes a TCP address (6.364542ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 63.548166

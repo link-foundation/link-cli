@@ -1,0 +1,38 @@
+✖ language code package manifests and generated evidence stay out of the root folder (0.74375ms)
+✔ the browser-only WebAssembly wrapper opts out of crates.io publishing (0.247667ms)
+✔ JavaScript package scripts target the relocated WebAssembly crate and split script trees (0.184125ms)
+✔ WebAssembly workflow uses the JavaScript package lockfile from js (0.204041ms)
+✔ the documentation workflow deploys GitHub Pages automatically on push to main (0.563041ms)
+✔ CSharp release workflow attaches NuGet packages to GitHub Releases (0.130125ms)
+✔ CSharp release workflow includes self-healing release gates (0.09375ms)
+✔ CSharp and Rust release workflows are scheduled on every push to main (0.297333ms)
+✔ GitHub workflows avoid Node 20 action major versions that are being retired (0.272458ms)
+ℹ tests 9
+ℹ suites 0
+ℹ pass 8
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 28.833083
+
+✖ failing tests:
+
+test at js/test/repositoryLayout.test.mjs:27:1
+✖ language code package manifests and generated evidence stay out of the root folder (0.74375ms)
+  AssertionError [ERR_ASSERTION]: .gitkeep should live under the package-specific project tree or case-study evidence
+
+  true !== false
+
+      at TestContext.<anonymous> (file:///tmp/gh-issue-solver-1798618124178/js/test/repositoryLayout.test.mjs:42:12)
+      at Test.runInAsyncScope (node:internal/test_runner/test:896:14)
+      at Test.run (node:internal/test_runner/test:1446:25)
+      at Test.start (node:internal/test_runner/test:1306:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:363:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: true,
+    expected: false,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

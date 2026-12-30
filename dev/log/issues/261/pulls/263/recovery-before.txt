@@ -1,0 +1,48 @@
+E...EF.F
+======================================================================
+ERROR: test_a_manual_restart_invalidates_the_completed_event (__main__.RecoveryTests.test_a_manual_restart_invalidates_the_completed_event)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/gh-issue-solver-1798618124178/.github/scripts/unacquired_jobs_test.py", line 118, in test_a_manual_restart_invalidates_the_completed_event
+    self.assertFalse(recovery.is_newest_run("owner/repo", 10, 1))
+                     ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^
+TypeError: is_newest_run() takes 2 positional arguments but 3 were given
+
+======================================================================
+ERROR: test_newest_run_matches_branch_and_event (__main__.RecoveryTests.test_newest_run_matches_branch_and_event)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/gh-issue-solver-1798618124178/.github/scripts/unacquired_jobs_test.py", line 135, in test_newest_run_matches_branch_and_event
+    self.assertFalse(recovery.is_newest_run("owner/repo", 10, 1))
+                     ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^
+TypeError: is_newest_run() takes 2 positional arguments but 3 were given
+
+======================================================================
+FAIL: test_only_a_confirmed_aggregate_gate_can_accompany_capacity_failure (__main__.RecoveryTests.test_only_a_confirmed_aggregate_gate_can_accompany_capacity_failure)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/gh-issue-solver-1798618124178/.github/scripts/unacquired_jobs_test.py", line 112, in test_only_a_confirmed_aggregate_gate_can_accompany_capacity_failure
+    self.assertEqual(recovery.fetch_unacquired("owner/repo", 10, 1), expected)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Lists differ: ['macOS'] != []
+
+First list contains 1 additional elements.
+First extra element 0:
+'macOS'
+
+- ['macOS']
++ []
+
+======================================================================
+FAIL: test_refuse_incomplete_jobs_and_unexplained_cancellations (__main__.RecoveryTests.test_refuse_incomplete_jobs_and_unexplained_cancellations)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/gh-issue-solver-1798618124178/.github/scripts/unacquired_jobs_test.py", line 91, in test_refuse_incomplete_jobs_and_unexplained_cancellations
+    with self.assertRaisesRegex(ValueError, "Incomplete"):
+         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ValueError not raised
+
+----------------------------------------------------------------------
+Ran 8 tests in 0.002s
+
+FAILED (failures=2, errors=2)
