@@ -5,6 +5,10 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.7.1] - 2026-12-30
+
+Update links-notation to 0.36.0, avoid empty S3 TLS records on Windows, improve TLS diagnostics and prevent port reuse in the connection refusal test.
+
 ## [5.7.0] - 2026-12-19
 
 Lock side stores during initialization and import. Report torn journal repairs with `--trace` and tolerate failed diagnostic writes. Refuse overlapping journals, unrecognized or partially named legacy stores and interior NUL bytes. Validate interrupted journal imports before cleanup. Add `ForkAndMergeAsync` for one-shot edits.
