@@ -18,8 +18,7 @@ public class CliMigrationsTests
 
         internal async Task Seed()
         {
-            var input = Path.Combine(_directory.FullName, "bootstrap.lino");
-            await File.WriteAllTextAsync(input, "(key: key key)\n(value: value value)\n(task: key value)\n");
+            var input = Path.Combine(AppContext.BaseDirectory, "bootstrap.lino");
             await Ok("--transactions", "--in", input);
         }
 
@@ -41,6 +40,15 @@ public class CliMigrationsTests
         }
 
         public void Dispose() => _directory.Delete(recursive: true);
+    }
+
+    [Fact]
+    public async Task BootstrapExampleResolvesBothPointsAndTheTask()
+    {
+        using var store = new Store();
+        await store.Seed();
+        var links = await store.Ok("--after");
+        Assert.Equal("(key: key key)\n(value: value value)\n(task: key value)", links.Trim());
     }
 
     [Fact]

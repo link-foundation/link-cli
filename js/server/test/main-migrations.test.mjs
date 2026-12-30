@@ -10,6 +10,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 
 import { main, openNamedStorage } from '../src/main.js';
 import { TransactionsDecorator } from '../src/transactions.js';
@@ -35,8 +36,9 @@ function sandbox(t) {
   const db = join(dir, 'state.links');
   const manifest = `${db}.migrations.json`;
   const log = makeTransitionsLogFilename(db);
-  const input = join(dir, 'bootstrap.lino');
-  writeFileSync(input, '(key: key key)\n(value: value value)\n(task: key value)\n');
+  const input = fileURLToPath(
+    new URL('../../../examples/migrations/bootstrap.lino', import.meta.url),
+  );
 
   async function run(...args) {
     let out = '';
@@ -76,6 +78,19 @@ const statuses = (lines) =>
     .split('\n')
     .map((line) => line.split('\t').slice(0, 2));
 const row = (name) => new RegExp(`\\(${name}:`);
+
+test('both bootstrap spellings resolve the same two points and task', async (t) => {
+  const example = sandbox(t);
+  const plain = sandbox(t);
+  const input = join(plain.dir, 'plain.lino');
+  writeFileSync(input, 'key: key key\nvalue: value value\ntask: key value\n');
+  const { result, err } = await example.seed();
+  assert.equal(result, 0, err);
+  await plain.ok('--in', input, '--transactions');
+  const links = await example.ok('--after');
+  assert.equal(links.trim(), '(key: key key)\n(value: value value)\n(task: key value)');
+  assert.equal(await plain.ok('--after'), links);
+});
 
 test('manual and automatic opens preserve later writes and work with an older manifest', async (t) => {
   const box = sandbox(t);
