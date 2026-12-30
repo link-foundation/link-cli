@@ -20,7 +20,7 @@ use crate::named_type_links::NamedTypeLinks;
 use crate::storage::traits::LinksStorage;
 
 /// A [`NamedTypeLinks`] layer seen as a [`LinksStorage`]; see the
-/// [module documentation](self).
+/// module documentation.
 pub struct NamedLinksStorage<L: NamedTypeLinks> {
     links: RefCell<L>,
 }

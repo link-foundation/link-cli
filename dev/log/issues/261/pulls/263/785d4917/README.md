@@ -1,0 +1,18 @@
+# Swarm deployment failure on 785d4917
+
+[PR 263](https://github.com/link-foundation/link-cli/pull/263) · [Run inventory](runs.json) · [Per-run log counts](diagnostics.tsv) · [Full affected log](../../../../../../../docs/case-studies/issue-261/archives/runs/52750466888.log.gz) · [Issue requirements and six-template review](../../../../../../../docs/case-studies/issue-261/README.md)
+
+## Timeline on December 30, 2026 (UTC)
+
+- From 10:30 through 12:23 [six IPC attempts](previous-ipc.tsv) on 4dd297af never started a macOS ARM step. On 785d4917, IPC ran successfully. That older capacity problem does not explain this failure.
+- The [PR snapshot](pr.json) and the first 15 entries in the run inventory belong to 785d4917, committed at 12:30:02. Fourteen workflows passed. The Intel checkout transfer in 52750466882 ended early at lines 52428–52433. Checkout successfully retried at lines 52434–52437. Security 52750466935 line 471 retained the Scorecard advisory documented in the case study.
+- [Job 163268677092](object-storage.json) began at 12:38:05. The image built successfully. Lines 4493–4523 show deployment starting at 12:40:11 and the last service being created at 12:40:14. The old init command also printed a temporary join token. The archive redacts that token. Init now discards standard output and retains errors.
+- At 13:08:18 line 4524 reports cancellation. [Annotations](swarm-annotations.json) confirm the job hit 30 minutes. The gate correctly failed on image cancellation at lines 8734–8735. On the preceding commit, run 52731194593 lines 6534–6605 took about seven seconds from service creation to smoke success.
+
+## Failure mechanism and verification
+
+[Docker stack deploy](https://docs.docker.com/reference/cli/docker/stack/deploy/) starts services asynchronously. The script counted 120 readiness attempts, but [curl has no overall transfer deadline by default](https://everything.curl.dev/usingcurl/timeouts.html). A single connection could consume the job. Ignoring curl's exit code also accepted a truncated HTTP error as ready. Python buffered progress and two direct [urllib requests](https://docs.python.org/3/library/urllib.request.html#urllib.request.urlopen) had no explicit timeout. The historical log cannot identify the blocked call. No evidence establishes a Docker defect.
+
+Run `python experiments/issue-261/stalled-probe.py` with commit 785d4917 available. The loopback peer sends a 403 header and withholds its one-byte body for four seconds. [Real curl results](stall.log) show the old script accepting the incomplete transfer. The new probe times out after two seconds, retries and accepts only the complete response. The deployment loop has a 120-second startup budget per endpoint. The two Python calls use 60-second socket timeouts. The job limit remains unchanged.
+
+[wait-on](https://github.com/jeffbski/wait-on) supports configurable HTTP checks. Using curl keeps the deployment example independent of Node.js. The shared probe covers Compose, Swarm and Kubernetes. The image jobs now flush Python progress immediately. Set the Actions variable `CI_VERBOSE=true` for per-probe endpoint, curl exit status and HTTP code. Never print keys. The [regression](../../../../../../../.github/scripts/smoke-deploy.test.mjs) checks retry, both replica reads, cleanup, token suppression and opt-in output. See [before](probe-before.log) and [after](probe-after.log). The JavaScript stage passed 474 tests, 41 golden fixtures and parity against main. Python quality, Bash syntax and actionlint passed. The hosted workflow runs the real deployments because this environment lacks a Docker daemon.

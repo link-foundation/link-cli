@@ -36,6 +36,11 @@ public sealed record S3Settings
 
     /// <summary>The intermediate certificates sent after <see cref="Tls"/>.</summary>
     public X509Certificate2Collection? TlsChain { get; init; }
+
+    internal Action<string>? TlsTrace { get; init; } =
+        TlsTraceFor(Environment.GetEnvironmentVariable("LINK_S3_TLS_TRACE"));
+
+    internal static Action<string>? TlsTraceFor(string? value) => value == "1" ? Console.Error.WriteLine : null;
 }
 
 /// <summary>
@@ -94,7 +99,12 @@ public sealed class S3Server : IDisposable
     {
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(settings);
-        new Thread(() => Accept(settings)) { IsBackground = true, Name = "clink S3 accept" }.Start();
+        // Prepare the chain once, before the accept loop. A bad credential
+        // must fail startup instead of resetting each new peer's connection.
+        var context = settings.Tls is { } certificate
+            ? SslStreamCertificateContext.Create(certificate, settings.TlsChain, offline: true)
+            : null;
+        new Thread(() => Accept(settings, context)) { IsBackground = true, Name = "clink S3 accept" }.Start();
         try
         {
             RunJobs(store, settings);
@@ -163,7 +173,7 @@ public sealed class S3Server : IDisposable
         _clients.Clear();
     }
 
-    private void Accept(S3Settings settings)
+    private void Accept(S3Settings settings, SslStreamCertificateContext? context)
     {
         while (!_stopping)
         {
@@ -184,12 +194,13 @@ public sealed class S3Server : IDisposable
             }
             var connection = Interlocked.Increment(ref _connections);
             _clients[connection] = client;
-            new Thread(() => Connection(client, connection, settings)) { IsBackground = true }.Start();
+            new Thread(() => Connection(client, connection, settings, context)) { IsBackground = true }.Start();
         }
     }
 
-    private void Connection(TcpClient client, long connection, S3Settings settings)
+    private void Connection(TcpClient client, long connection, S3Settings settings, SslStreamCertificateContext? context)
     {
+        var phase = "open";
         try
         {
             using (client)
@@ -199,13 +210,13 @@ public sealed class S3Server : IDisposable
                 var network = client.GetStream();
                 network.ReadTimeout = (int)Math.Min(int.MaxValue, settings.IdleTimeout.TotalMilliseconds);
                 var remote = (client.Client.RemoteEndPoint as IPEndPoint)?.Address;
-                if (settings.Tls is not { } certificate)
+                if (context is null)
                 {
                     Converse(network, settings, remote, false);
                     return;
                 }
                 using var secure = new SslStream(network, false);
-                var context = SslStreamCertificateContext.Create(certificate, settings.TlsChain, offline: true);
+                phase = "handshake";
                 var options = new SslServerAuthenticationOptions
                 {
                     ServerCertificateContext = context,
@@ -215,12 +226,18 @@ public sealed class S3Server : IDisposable
                 {
                     secure.AuthenticateAsServerAsync(options, handshake.Token).GetAwaiter().GetResult();
                 }
+                phase = "HTTP";
                 Converse(secure, settings, remote, true);
             }
         }
         catch (Exception error) when (error is IOException or SocketException or ObjectDisposedException or OperationCanceledException or InvalidOperationException or System.Security.Authentication.AuthenticationException)
         {
-            // The peer went away or the server stopped.
+            // Do not include request data, certificate paths or keys.
+            if (context is not null && settings.TlsTrace is { } trace)
+            {
+                var cause = error.GetBaseException();
+                trace($"S3 TLS connection {connection} ({phase}): {error.GetType().Name}, {cause.GetType().Name} 0x{cause.HResult:X8}");
+            }
         }
         finally
         {

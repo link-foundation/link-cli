@@ -14,7 +14,6 @@
 //! ```
 
 use regex::Regex;
-#[cfg(not(test))]
 use serde::Serialize;
 #[cfg(not(test))]
 use std::env;
@@ -208,8 +207,7 @@ fn get_changelog_for_version(version: &str, rust_root: &str) -> String {
     }
 }
 
-#[cfg_attr(not(test), derive(Serialize))]
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Serialize, Debug, PartialEq, Eq)]
 struct ReleasePayload {
     tag_name: String,
     name: String,
@@ -388,6 +386,14 @@ mod tests {
     fn release_payload_keeps_tag_prefix_out_of_release_name() {
         let payload =
             build_release_payload("rust-v", "0.2.1", "Rust", None, "release notes".to_string());
+        assert_eq!(
+            serde_json::to_value(&payload).unwrap(),
+            serde_json::json!({
+                "tag_name": "rust-v0.2.1",
+                "name": "[Rust] 0.2.1",
+                "body": "release notes",
+            })
+        );
 
         assert_eq!(
             payload,

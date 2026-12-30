@@ -17,6 +17,7 @@
 # -t clink-s3:local .); the k8s targets also need it inside the cluster
 # (`kind load docker-image clink-s3:local` or `minikube image load clink-s3:local`).
 # PYTHON names an interpreter with boto3 (default python3).
+# CI_VERBOSE=true prints each readiness result, without credentials.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 examples="$(cd "$here/.." && pwd)"
@@ -31,15 +32,23 @@ undo() {
 }
 trap undo EXIT
 
-# Waits until an S3 server answers on the URL (a docker port proxy accepts
-# TCP before the container listens, so this asks for an HTTP status).
+# A published port can accept TCP before the service answers. Bound the
+# entire transfer, including the body, as well as the overall startup wait.
 wait_http() {
-  for _ in $(seq 1 120); do
-    code="$(curl -s -o /dev/null -w '%{http_code}' "$1/" || true)"
-    [ "$code" != 000 ] && return 0
+  local deadline=$((SECONDS + 120)) code status
+  echo "Waiting for S3 at $1"
+  while ((SECONDS < deadline)); do
+    status=0
+    code="$(curl -s --max-time 2 -o /dev/null -w '%{http_code}' "$1/")" || status=$?
+    if [[ ${CI_VERBOSE:-} == true ]]; then
+      echo "$1 curl=$status http=$code" >&2
+    fi
+    # The unsigned request normally gets AccessDenied. A partial reply
+    # can also have a status code, so require curl to complete successfully.
+    if [[ $status == 0 && ( $code == 403 || $code == 200 ) ]]; then return 0; fi
     sleep 1
   done
-  echo "nothing answers on $1" >&2
+  echo "S3 not ready at $1 after 120s (curl=$status http=$code)" >&2
   return 1
 }
 
@@ -99,14 +108,15 @@ replicated)
   ;;
 swarm)
   if [ "$(docker info --format '{{.Swarm.LocalNodeState}}')" != active ]; then
-    docker swarm init --advertise-addr 127.0.0.1
+    # The normal output includes a worker join token.
+    docker swarm init --advertise-addr 127.0.0.1 >/dev/null
     cleanup+=("docker swarm leave --force")
   fi
   printf %s "$access" | docker secret create clink_s3_access_key -
   printf %s "$secret" | docker secret create clink_s3_secret_key -
   cleanup+=("docker secret rm clink_s3_access_key clink_s3_secret_key")
   cleanup+=("docker service ls; docker service logs clink-smoke_primary --tail 50; docker stack rm clink-smoke; sleep 10")
-  docker stack deploy -c "$here/stack.yml" clink-smoke
+  docker stack deploy --detach=true -c "$here/stack.yml" clink-smoke
   for port in 9000 9011 9012; do wait_http "http://127.0.0.1:$port"; done
   smoke http://127.0.0.1:9000
   kv http://127.0.0.1:9000 put mirrored doc "replicated across a swarm"

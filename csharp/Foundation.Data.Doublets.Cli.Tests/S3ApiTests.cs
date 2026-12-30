@@ -300,6 +300,26 @@ public class S3ApiTests
         Assert.ThrowsAny<Exception>(() => S3Http.ReadRequest(big, Stream.Null, 5));
     }
 
+    private sealed class RecordingStream : MemoryStream
+    {
+        public List<int> Writes { get; } = [];
+
+        public override void Write(ReadOnlySpan<byte> buffer)
+        {
+            Writes.Add(buffer.Length);
+            base.Write(buffer);
+        }
+    }
+
+    [Fact]
+    public void EmptyResponseEndsWithTheHeadersWithoutAnEmptyTlsRecord()
+    {
+        using var wire = new RecordingStream();
+        S3Http.WriteResponse(wire, new S3Response(200), head: false, keepAlive: false);
+        Assert.Equal(wire.Length, Assert.Single(wire.Writes));
+        Assert.Contains("Content-Length: 0\r\n", Encoding.ASCII.GetString(wire.ToArray()), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void WritesAndReadsResponses()
     {

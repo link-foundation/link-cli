@@ -172,9 +172,7 @@ public sealed class S3ClientStore : IObjectStore
             }
             client.NoDelay = true;
             using var stream = Open(client, host, timeout);
-            stream.Write(Encoding.UTF8.GetBytes(text.ToString()));
-            stream.Write(body);
-            stream.Flush();
+            S3Http.WriteMessage(stream, text, body);
             response = S3Http.ReadResponse(new HttpReader(stream), method == "HEAD", MaxResponse);
         }
         catch (Exception error) when (error is IOException or SocketException or InvalidDataException or AggregateException)

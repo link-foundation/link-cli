@@ -6,6 +6,10 @@ runs the real `DeepClient` of `@deep-foundation/deeplinks` against it: it logs
 in as a guest, selects, inserts, updates a value, receives a subscription
 update and deletes links. It ends with `E2E OK`.
 
+The script installs the client in a temporary directory before starting
+the server. Install errors go to stderr. Set `CI_VERBOSE=true` locally or
+as an Actions variable to include npm's request diagnostics.
+
 ```sh
 cargo build --release --manifest-path rust/Cargo.toml
 examples/deep-client/run.sh rust/target/release/clink

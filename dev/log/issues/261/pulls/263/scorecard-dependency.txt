@@ -1,0 +1,22 @@
+fast-deep-equal@3.1.5 dev
+node_modules/fast-deep-equal
+  fast-deep-equal@"^3.1.1" from ajv@6.15.1
+  node_modules/ajv
+    ajv@"^6.14.0" from eslint@10.17.0
+    node_modules/eslint
+      dev eslint@"^10.17.0" from the root project
+      peer eslint@"^6.0.0 || ^7.0.0 || >=8.0.0" from @eslint-community/eslint-utils@4.10.1
+      node_modules/@eslint-community/eslint-utils
+        @eslint-community/eslint-utils@"^4.8.0" from eslint@10.17.0
+      peerOptional eslint@"^10.0.0" from @eslint/js@10.0.1
+      node_modules/@eslint/js
+        dev @eslint/js@"^10.0.1" from the root project
+  fast-deep-equal@"^3.1.3" from eslint@10.17.0
+  node_modules/eslint
+    dev eslint@"^10.17.0" from the root project
+    peer eslint@"^6.0.0 || ^7.0.0 || >=8.0.0" from @eslint-community/eslint-utils@4.10.1
+    node_modules/@eslint-community/eslint-utils
+      @eslint-community/eslint-utils@"^4.8.0" from eslint@10.17.0
+    peerOptional eslint@"^10.0.0" from @eslint/js@10.0.1
+    node_modules/@eslint/js
+      dev @eslint/js@"^10.0.1" from the root project

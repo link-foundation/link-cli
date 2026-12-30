@@ -42,8 +42,12 @@ export async function verifyNpmTrust(
         { signal: AbortSignal.timeout(15_000) },
       ).catch(() => null);
       if (packument?.status === 404) {
+        const workflow = NPM_WORKFLOWS[packageName];
+        const verify = workflow
+          ? `gh workflow run ${workflow} --ref main -f verify_trusted_publishing=true`
+          : 'the authentication-only workflow on main';
         throw new Error(
-          `${context}. The package is unavailable publicly. A maintainer must publish the first public version or make the existing package public, then configure ${NPM_WORKFLOWS[packageName] ?? 'the release workflow'} as its trusted publisher and rerun authentication-only verification on main.`,
+          `${context}. The package is unavailable publicly. A maintainer must publish the first public version or make the existing package public, then configure ${workflow ?? 'the release workflow'} in link-foundation/link-cli as its trusted publisher. Verify without publishing using ${verify}.`,
         );
       }
       if (!packument?.ok) {

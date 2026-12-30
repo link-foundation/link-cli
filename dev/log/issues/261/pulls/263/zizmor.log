@@ -1,0 +1,19 @@
+ INFO zizmor: 🌈 zizmor v1.34.0
+ INFO audit: zizmor: 🌈 completed .github/dependabot.yml
+ INFO audit: zizmor: 🌈 completed .github/workflows/crash.yml
+ INFO audit: zizmor: 🌈 completed .github/workflows/csharp.yml
+ INFO audit: zizmor: 🌈 completed .github/workflows/deep-client.yml
+ INFO audit: zizmor: 🌈 completed .github/workflows/dependencies.yml
+ INFO audit: zizmor: 🌈 completed .github/workflows/docs.yml
+ INFO audit: zizmor: 🌈 completed .github/workflows/ipc.yml
+ INFO audit: zizmor: 🌈 completed .github/workflows/javascript-stage.yml
+ INFO audit: zizmor: 🌈 completed .github/workflows/javascript.yml
+ INFO audit: zizmor: 🌈 completed .github/workflows/js-client.yml
+ INFO audit: zizmor: 🌈 completed .github/workflows/js-server.yml
+ INFO audit: zizmor: 🌈 completed .github/workflows/links.yml
+ INFO audit: zizmor: 🌈 completed .github/workflows/object-storage.yml
+ INFO audit: zizmor: 🌈 completed .github/workflows/rerun-infrastructure-failures.yml
+ INFO audit: zizmor: 🌈 completed .github/workflows/rust.yml
+ INFO audit: zizmor: 🌈 completed .github/workflows/security.yml
+ INFO audit: zizmor: 🌈 completed .github/workflows/wasm.yml
+ INFO audit: zizmor: 🌈 completed .github/workflows/workflows.yml

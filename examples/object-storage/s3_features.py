@@ -66,7 +66,7 @@ def raw_request(url, method, headers):
         context = ssl.create_default_context(cafile=bundle)
     request = urllib.request.Request(url, method=method, headers=headers)
     try:
-        with urllib.request.urlopen(request, context=context) as response:
+        with urllib.request.urlopen(request, context=context, timeout=60) as response:
             return response.status, response.headers, response.read()
     except urllib.error.HTTPError as error:
         return error.code, error.headers, error.read()

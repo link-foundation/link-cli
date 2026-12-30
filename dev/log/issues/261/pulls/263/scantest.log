@@ -1,0 +1,11 @@
+✔ every gzip archive is decompressed and tarballs are unpacked (15.997417ms)
+✔ a malformed gzip reports its path and fails the scan (102.493ms)
+✔ a secret inside a compressed archive fails the scan (506.060292ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 679.854084

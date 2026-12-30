@@ -1,0 +1,5 @@
+before 1 request(s) 4.02 seconds
+Waiting for S3 at http://127.0.0.1:38109
+http://127.0.0.1:38109 curl=28 http=403
+http://127.0.0.1:38109 curl=0 http=403
+after 2 request(s) 3.03 seconds

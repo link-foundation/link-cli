@@ -1,0 +1,36 @@
+
+X issue-261-5c258404ce22 JavaScript link-foundation/link-cli#263 · 52709602620
+Triggered via pull_request about 2 minutes ago
+
+JOBS
+X javascript / JavaScript stage in 31s (ID 163128298761)
+  ✓ Set up job
+  ✓ Run actions/checkout@v7
+  ✓ Setup Node.js
+  ✓ Install npm dependencies
+  ✓ Lint and format check
+  X Test JavaScript
+  - Check that the JavaScript suite loaded every golden fixture
+  - Check cross-language parity
+  - Post Setup Node.js
+  ✓ Post Run actions/checkout@v7
+  ✓ Complete job
+X Pipeline Status (javascript) in 9s (ID 163128606262)
+  ✓ Set up job
+  ✓ Run actions/checkout@v7
+  ✓ Run actions/setup-node@v7
+  X Check every prerequisite
+  - Post Run actions/setup-node@v7
+  ✓ Post Run actions/checkout@v7
+  ✓ Complete job
+
+ANNOTATIONS
+X Process completed with exit code 1.
+javascript / JavaScript stage: .github#523
+
+X Process completed with exit code 1.
+Pipeline Status (javascript): .github#16
+
+
+To see what failed, try: gh run view 52709602620 --log-failed
+View this run on GitHub: https://github.com/link-foundation/link-cli/actions/runs/52709602620

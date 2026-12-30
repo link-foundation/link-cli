@@ -1,0 +1,18 @@
+163009569188	Unit tests on Node.js, Bun and Deno	success	GitHub Actions 1000466984	16
+163009569440	javascript / JavaScript stage	success	GitHub Actions 1000467061	11
+163009569448	Unit tests on macos-26 with Node.js 22.x	success	GitHub Actions 1000466972	8
+163009569462	Validate npm tarball	success	GitHub Actions 1000467013	7
+163009569487	Unit tests on windows-2025 with Node.js 26.x	success	GitHub Actions 1000466971	8
+163009569561	Unit tests on windows-2025 with Node.js 22.x	success	GitHub Actions 1000466982	8
+163009569593	Unit tests on windows-2025 with Node.js 20.x	success	GitHub Actions 1000466973	8
+163009569633	Unit tests on macos-26 with Node.js 20.x	cancelled		0
+163009569635	Unit tests on ubuntu-26.04 with Node.js 20.x	success	GitHub Actions 1000467036	8
+163009569751	Unit tests on macos-26 with Node.js 26.x	success	GitHub Actions 1000467048	8
+163009569915	Unit tests on ubuntu-26.04 with Node.js 22.x	success	GitHub Actions 1000467067	8
+163009570963	Verify npm trusted publishing	skipped		0
+163009571020	Release authentication preflight	skipped		0
+163011471717	Database files across the Rust, C# and JavaScript clink	success	GitHub Actions 1000467154	16
+163011618804	Differential runs against the Rust clink and client conformance	success	GitHub Actions 1000467161	14
+163017387495	Pipeline Status (js-server)	failure	GitHub Actions 1000467202	7
+163017387574	Release to npm	skipped		0
+163017389109	Verify published npm tarball anonymously	skipped		0

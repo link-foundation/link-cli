@@ -22,6 +22,23 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# Resolve the client before opening a database or leaving a server idle.
+# Keep npm's HTTP retries, including their final diagnostic (issue #261).
+(
+  cd "$dir"
+  level=error
+  if [[ ${CI_VERBOSE:-false} == true ]]; then level=verbose; fi
+  echo 'Installing DeepClient dependencies' >&2
+  npm init -y >/dev/null
+  npm install --loglevel="$level" --prefer-offline --no-audit --no-fund --legacy-peer-deps --ignore-scripts \
+    @deep-foundation/deeplinks@0.0.620 @deep-foundation/materialized-path@0.0.35 \
+    @deep-foundation/react-hasura@0.0.29 @deep-foundation/store@0.0.32 \
+    @apollo/client@3 @apollo/react-hooks@4 apollo-boost@0.4 apollo-link@1 \
+    apollo-link-ws@1 graphql@15 graphql-tag@2 react@18 react-dom@18 \
+    react-cookie@8 subscriptions-transport-ws@0.11
+)
+cp "$here/deep-client.cjs" "$dir/"
+
 gunzip -c "$root/docs/protocol/graphql/deep-fresh.json.gz" >"$dir/fresh.json"
 "$@" --db "$dir/deep.links" --serve 127.0.0.1:0 --graphql --jwt-secret example \
   --deep-package "$dir/fresh.json" >"$log" 2>&1 &
@@ -36,12 +53,4 @@ done
 [ -n "$address" ] || { echo "the server did not start"; cat "$log"; exit 1; }
 
 cd "$dir"
-npm init -y >/dev/null
-npm install --silent --no-audit --no-fund --legacy-peer-deps --ignore-scripts \
-  @deep-foundation/deeplinks@0.0.620 @deep-foundation/materialized-path@0.0.35 \
-  @deep-foundation/react-hasura@0.0.29 @deep-foundation/store@0.0.32 \
-  @apollo/client@3 @apollo/react-hooks@4 apollo-boost@0.4 apollo-link@1 \
-  apollo-link-ws@1 graphql@15 graphql-tag@2 react@18 react-dom@18 \
-  react-cookie@8 subscriptions-transport-ws@0.11
-cp "$here/deep-client.cjs" .
 node deep-client.cjs "$address/v1/graphql"

@@ -1,0 +1,15 @@
+Checked 272 declared versions and the Cargo.lock and package-lock.json files.
+
+2 dependencies are held back by open issues:
+
+| File | Dependency | Used | Latest | Held back by |
+|---|---|---|---|---|
+| .github/workflows/wasm.yml | Rust | 1.98.1 | 1.101.0 | https://github.com/wasm-bindgen/wasm-bindgen/issues/5496 |
+| rust/wasm/Cargo.toml | minicov | =0.3.8 | 0.3.9 | https://github.com/wasm-bindgen/wasm-bindgen/issues/5496 |
+
+2 dependencies are behind their latest release:
+
+| File | Dependency | Used | Latest |
+|---|---|---|---|
+| .github/workflows/js-server.yml | Node.js | 20.x | v26.15.1 |
+| .github/workflows/js-server.yml | Node.js | 22.x | v26.15.1 |

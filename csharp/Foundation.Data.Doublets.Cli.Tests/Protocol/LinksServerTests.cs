@@ -197,11 +197,18 @@ public sealed class LinksServerTests
     [Fact]
     public void ConnectingToAClosedPortIsAnIoError()
     {
-        int port;
-        using (var server = LinksServer.Bind("127.0.0.1", 0))
+        // Hold the endpoint without listening. Winsock requires exclusivity
+        // before Bind. On Unix .NET enables SO_REUSEADDR during TCP Bind,
+        // so turn reuse back off before attempting the competing bind.
+        using var reservation = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp) { ExclusiveAddressUse = true };
+        reservation.Bind(new IPEndPoint(IPAddress.Loopback, 0));
+        if (!OperatingSystem.IsWindows())
         {
-            port = server.LocalEndPoint.Port;
+            reservation.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, false);
         }
+        var port = Assert.IsType<IPEndPoint>(reservation.LocalEndPoint).Port;
+        using var competitor = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+        Assert.Throws<SocketException>(() => competitor.Bind(new IPEndPoint(IPAddress.Loopback, port)));
 
         var error = Assert.Throws<LinoProtocolException>(() => LinksClient.Connect("127.0.0.1", port, new TextLinoProtocol()));
         Assert.Equal(LinoProtocolErrorKind.Io, error.Kind);

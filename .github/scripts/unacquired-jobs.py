@@ -14,10 +14,10 @@ The annotation is required so that a queued job cancelled by a supersede, which
 also has no runner and no steps, is never mistaken for a capacity failure.
 
 Subcommands:
-  list   print the unacquired jobs of one run attempt (used by
-         check-pipeline-status.sh to name the cause; never fails the caller)
+  list   print the unacquired jobs of one run attempt, even while other
+         jobs are running (best effort; never fails the caller)
   rerun  rerun the failed jobs of a completed run when, and only when, its
-         failure includes an unacquired job, the run is still the newest run of
+         failure is fully explained by unacquired jobs, the run is the newest of
          its workflow for that branch and event, and fewer than --max-attempts
          attempts were made (used by rerun-infrastructure-failures.yml)
 
@@ -32,7 +32,7 @@ import subprocess
 import sys
 from typing import Any
 
-NOT_ACQUIRED = "was not acquired by Runner"
+NOT_ACQUIRED = "was not acquired by Runner of type hosted"
 MAX_ATTEMPTS = 3
 
 
@@ -58,8 +58,8 @@ def never_started(job: dict[str, Any]) -> bool:
     """Structural signal: a finished job with no runner and no steps."""
     return (
         job.get("conclusion") in ("cancelled", "failure")
-        and not (job.get("runner_name") or "")
-        and not job.get("steps")
+        and job["runner_name"] in (None, "")
+        and job["steps"] == []
     )
 
 
@@ -89,47 +89,77 @@ def decide(
     return "rerun" if attempt < max_attempts else "give-up"
 
 
-def fetch_unacquired(repository: str, run_id: int, attempt: int) -> list[str]:
+def fetch_unacquired(
+    repository: str, run_id: int, attempt: int, *, report_only: bool = False
+) -> list[str]:
     pages = gh_json(
         "api",
         "--paginate",
         "--slurp",
         f"repos/{repository}/actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100",
     )
-    jobs = [job for page in pages or [] for job in page.get("jobs", [])]
-    # --failed also reruns ordinary failed tests. Never turn a mixed failure
-    # into a passing retry; only the terminal gate may have failed as a result.
-    if any(
-        job.get("conclusion") in ("failure", "cancelled", "timed_out")
-        and not never_started(job)
-        and not job.get("name", "").startswith("Pipeline Status (")
-        for job in jobs
+    jobs = [job for page in pages for job in page["jobs"]]
+    if (
+        not jobs
+        or len({job["id"] for job in jobs}) != len(jobs)
+        or any(page["total_count"] != len(jobs) for page in pages)
     ):
-        trace("ordinary failure present; no automatic retry")
+        raise ValueError("Incomplete job pages")
+
+    # --failed replays every failed job. Only let through a status gate
+    # that actually ran the aggregation step and reported its prerequisites.
+    candidates = []
+    for job in [] if report_only else jobs:
+        if job["conclusion"] in ("success", "skipped", "neutral") or never_started(job):
+            continue
+        failed = [
+            step.get("name")
+            for step in job.get("steps", [])
+            if step.get("conclusion") not in ("success", "skipped")
+        ]
+        if (
+            job["conclusion"] != "failure"
+            or not job["name"].startswith("Pipeline Status (")
+            or failed != ["Check every prerequisite"]
+        ):
+            trace(f"unrelated failure in {job['name']}; no automatic retry")
+            return []
+        candidates.append(job)
+
+    missing = [job for job in jobs if never_started(job)]
+    if not missing:
         return []
     annotations = {}
-    for job in jobs:
+    for job in missing + candidates:
+        pages = gh_json(
+            "api",
+            "--paginate",
+            "--slurp",
+            f"repos/{repository}/check-runs/{job['id']}/annotations?per_page=100",
+        )
+        messages = [item["message"] for page in pages for item in page]
+        trace(f"{job['name']}: {messages}")
         if never_started(job):
-            pages = gh_json(
-                "api",
-                "--paginate",
-                "--slurp",
-                f"repos/{repository}/check-runs/{job['id']}/annotations?per_page=100",
-            )
-            annotations[job["id"]] = [
-                item.get("message", "") for page in pages or [] for item in page
-            ]
-            trace(f"{job['name']}: {annotations[job['id']]}")
-    return unacquired(jobs, annotations)
+            annotations[job["id"]] = messages
+        elif not any(
+            message.startswith("Pipeline jobs did not succeed: ")
+            for message in messages
+        ):
+            return []
+    names = unacquired(missing, annotations)
+    return names if report_only or len(names) == len(missing) else []
 
 
-def is_newest_run(repository: str, run_id: int) -> bool:
-    """True when no later run of the same workflow exists for its branch and event.
-
-    Rerunning an older run on main could release a commit that a newer push
-    has already replaced, so a superseded run is left alone.
-    """
+def is_newest_run(repository: str, run_id: int, attempt: int) -> bool:
+    """Check both the live attempt and its branch before requesting a rerun."""
     run = gh_json("api", f"repos/{repository}/actions/runs/{run_id}")
+    if (
+        run["status"] != "completed"
+        or run["conclusion"] != "failure"
+        or run["run_attempt"] != attempt
+    ):
+        trace("the triggering attempt is no longer current")
+        return False
     latest = gh_json(
         "api",
         "-X",
@@ -151,7 +181,9 @@ def is_newest_run(repository: str, run_id: int) -> bool:
 
 def command_list(options: argparse.Namespace) -> int:
     try:
-        names = fetch_unacquired(options.repository, options.run_id, options.attempt)
+        names = fetch_unacquired(
+            options.repository, options.run_id, options.attempt, report_only=True
+        )
     except (RuntimeError, ValueError, KeyError, TypeError) as error:
         # Reporting is best effort: the gate already fails on the job result.
         print(
@@ -165,7 +197,9 @@ def command_list(options: argparse.Namespace) -> int:
 
 def command_rerun(options: argparse.Namespace) -> int:
     names = fetch_unacquired(options.repository, options.run_id, options.attempt)
-    newest = bool(names) and is_newest_run(options.repository, options.run_id)
+    newest = bool(names) and is_newest_run(
+        options.repository, options.run_id, options.attempt
+    )
     verdict = decide(names, options.attempt, newest, options.max_attempts)
     listed = ", ".join(names)
     manual = f"gh run rerun {options.run_id} --failed --repo {options.repository}"
@@ -177,7 +211,7 @@ def command_rerun(options: argparse.Namespace) -> int:
     elif verdict == "superseded":
         print(
             f"::notice title=Hosted runner not acquired::{listed} (attempt {options.attempt}); "
-            "a newer run of this workflow exists for the same branch, so this run is not rerun."
+            "the run or attempt is no longer current, so it is not rerun."
         )
     elif verdict == "give-up":
         print(

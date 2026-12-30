@@ -58,3 +58,9 @@ test('the npm tarball size check requires a report and identifies the largest fi
   assert.equal(missing.status, 1);
   assert.match(missing.stderr, /Expected one npm pack report/);
 });
+
+test('server publication waits for cross-language database compatibility', () => {
+  const { text } = workflows.find((workflow) => workflow.name === 'js-server.yml');
+  const release = readJobs(text).find((job) => job.name === 'release');
+  assert.match(release.body, /needs: \[.*\bbinary-compat\b.*\]/);
+});

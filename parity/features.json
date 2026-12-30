@@ -575,7 +575,7 @@
         "tests": [
           "rust/tests/version_*_tests.rs"
         ],
-        "fingerprint": "871a9d5bc6e11812"
+        "fingerprint": "d6c1805ccfb2b4a1"
       },
       "javascript": {
         "status": "implemented",
@@ -622,6 +622,13 @@
           },
           "reason": "Branch and tag CLI diagnostics changed in all three ports. Only JavaScript needed the decorator to use a writer that also handles asynchronous process stream errors.",
           "ref": "https://github.com/link-foundation/link-cli/pull/249"
+        },
+        {
+          "fingerprints": {
+            "rust": "d6c1805ccfb2b4a1"
+          },
+          "reason": "Repair Rust intra-doc links only. This does not change the version-control API or behavior in any implementation.",
+          "ref": "https://github.com/link-foundation/link-cli/pull/263"
         }
       ]
     },
@@ -694,7 +701,7 @@
           "rust/tests/permissions_*_tests.rs",
           "rust/tests/cli_permissions_tests.rs"
         ],
-        "fingerprint": "6e067e7389d7e4fe"
+        "fingerprint": "e9748e617317b8a4"
       },
       "javascript": {
         "status": "implemented",
@@ -714,6 +721,13 @@
           },
           "reason": "Native rollback restores C# session ownership without replaying permission undo writes, matching Rust #241. Permission rules are unchanged.",
           "ref": "https://github.com/link-foundation/link-cli/pull/243"
+        },
+        {
+          "fingerprints": {
+            "rust": "e9748e617317b8a4"
+          },
+          "reason": "Repair Rust intra-doc links only. This does not change the permissions API or behavior in any implementation.",
+          "ref": "https://github.com/link-foundation/link-cli/pull/263"
         }
       ]
     },
@@ -865,7 +879,7 @@
           "rust/tests/storage_*_tests.rs",
           "rust/examples/unit_store_trace.rs"
         ],
-        "fingerprint": "73c6ccfde34b0b66"
+        "fingerprint": "0ff89fe0fe2e9002"
       },
       "javascript": {
         "status": "implemented",
@@ -936,6 +950,13 @@
           },
           "reason": "Rust only moves display and LiNo export methods into link_storage/display.rs. The JavaScript store now handles failed trace writes as the C# named store already does.",
           "ref": "https://github.com/link-foundation/link-cli/pull/249"
+        },
+        {
+          "fingerprints": {
+            "rust": "0ff89fe0fe2e9002"
+          },
+          "reason": "Repair Rust intra-doc links only. This does not change the doublets-storage API or behavior in any implementation.",
+          "ref": "https://github.com/link-foundation/link-cli/pull/263"
         }
       ]
     },
@@ -1182,7 +1203,7 @@
           "csharp/Foundation.Data.Doublets.Cli.Tests/S3*Tests.cs",
           "csharp/Foundation.Data.Doublets.Cli.Tests/CliS3Tests.cs"
         ],
-        "fingerprint": "f11e8a4a5a840a9d"
+        "fingerprint": "8baf24b7fe3ec0fa"
       },
       "rust": {
         "status": "implemented",
@@ -1230,7 +1251,7 @@
           "rust/src/object_storage/multiprimary_tests.rs",
           "rust/tests/cli_s3_tests.rs"
         ],
-        "fingerprint": "c1c8bd999e9df8e8"
+        "fingerprint": "68c50bf83b74f014"
       },
       "javascript": {
         "status": "implemented",
@@ -1259,6 +1280,14 @@
           },
           "reason": "Move the existing Rust API unit tests to api/tests.rs and the LFS blob implementation to lfs/blobs.rs. No API or behavior changed in any port.",
           "ref": "https://github.com/link-foundation/link-cli/pull/249"
+        },
+        {
+          "fingerprints": {
+            "csharp": "8baf24b7fe3ec0fa",
+            "rust": "68c50bf83b74f014"
+          },
+          "reason": "Repair Rust intra-doc links. The C# SslStream transport alone needs to avoid empty TLS records on Windows, reuse its certificate context and trace resets. S3 messages and trust rules are unchanged.",
+          "ref": "https://github.com/link-foundation/link-cli/pull/263"
         }
       ]
     },
@@ -1778,7 +1807,7 @@
           "rust/tests/engine_reclaiming_tests.rs",
           "rust/tests/engine_chunked_tests.rs"
         ],
-        "fingerprint": "a8f2f1a6fbab968a"
+        "fingerprint": "f5441119fde3be10"
       },
       "javascript": {
         "status": "implemented",
@@ -1791,7 +1820,16 @@
           "js/client/test/partitioned-chunks.test.mjs"
         ],
         "fingerprint": "3af5a07e416d03ff"
-      }
+      },
+      "parityExceptions": [
+        {
+          "fingerprints": {
+            "rust": "f5441119fde3be10"
+          },
+          "reason": "Use an explicit u64 conversion for Rust's existing u32 manifest limit. wasm-bindgen 0.2.131 makes the inferred conversion ambiguous. All ports keep the same limit and vectors.",
+          "ref": "https://github.com/link-foundation/link-cli/pull/263"
+        }
+      ]
     },
     {
       "id": "engine-sqlite",

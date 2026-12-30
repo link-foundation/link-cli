@@ -111,6 +111,8 @@ jobs:
       # pass to high severity and high confidence keeps that enforcement
       # without the stylistic noise of the pedantic persona.
       - name: Audit for pedantic-only high-severity findings
+        env:
+          GH_TOKEN: ${{ github.token }}
         timeout-minutes: 5
         run: |
           "$RUNNER_TEMP/zizmor/bin/zizmor" --config .github/zizmor.yml \

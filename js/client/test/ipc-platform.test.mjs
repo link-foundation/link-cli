@@ -69,12 +69,14 @@ const server = async (t, where, onSocket = (socket) => socket.pipe(socket)) => {
   return created;
 };
 
-const freePort = async () => {
-  const probe = net.createServer();
-  await new Promise((resolve) => probe.listen(0, '127.0.0.1', resolve));
-  const { port } = probe.address();
-  await new Promise((resolve) => probe.close(resolve));
-  return port;
+// The source port of an established connection is bound but cannot accept
+// connections. Closing a probe listener first would let another test take it.
+const nonListeningPort = async (t, host) => {
+  const listener = await server(t, { host, port: 0 });
+  const socket = net.connect({ host, port: listener.address().port });
+  t.after(() => socket.destroy());
+  await new Promise((resolve, reject) => socket.once('connect', resolve).once('error', reject));
+  return socket.localPort;
 };
 
 const echoed = async (stream, text = 'hello') => {
@@ -148,7 +150,7 @@ test('tcp: connects to the first address that answers', async (t) => {
     { address: '127.0.0.1', family: 4 },
   ]);
   await echoed(await connectStream(`tcp:two.test:${port}`));
-  await assert.rejects(connectStream(`tcp:127.0.0.1:${await freePort()}`), {
+  await assert.rejects(connectStream(`tcp:127.0.0.1:${await nonListeningPort(t, '127.0.0.1')}`), {
     code: 'ECONNREFUSED',
   });
 });
@@ -397,11 +399,14 @@ test('connectIpc verifies the protocol and takes a TCP address', async (t) => {
   await assert.rejects(connectIpc(`127.0.0.1:${bad}`), ProtocolMismatchError);
   const unverified = await connectIpc(`127.0.0.1:${bad}`, { verify: false });
   await unverified.close();
-  await assert.rejects(connectIpc({ host: '::1', port: await freePort() }), (error) => {
-    assert.ok(error instanceof ConnectionClosedError);
-    assert.match(error.message, /cannot connect to tcp:\[::1\]:\d+/);
-    return true;
-  });
+  await assert.rejects(
+    connectIpc({ host: '::1', port: await nonListeningPort(t, '::1') }),
+    (error) => {
+      assert.ok(error instanceof ConnectionClosedError);
+      assert.match(error.message, /cannot connect to tcp:\[::1\]:\d+/);
+      return true;
+    },
+  );
   await assert.rejects(connectIpc(null), TypeError);
   await assert.rejects(
     IpcTransport.connect('tcp:127.0.0.1:1', { signal: AbortSignal.abort() }),

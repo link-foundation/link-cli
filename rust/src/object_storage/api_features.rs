@@ -1,4 +1,4 @@
-//! The S3 operations of [`features`](super::features): bucket
+//! The S3 operations of [`features`]: bucket
 //! configuration sub-resources, ACLs, object tagging, ListObjectVersions and
 //! versioned deletes (`docs/case-studies/issue-216/features-spec.md`,
 //! sections 2.1 to 2.3). The [`front`](super::front) calls them with the

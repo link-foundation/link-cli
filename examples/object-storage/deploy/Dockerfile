@@ -15,7 +15,7 @@ RUN cargo build --release --locked --bin clink \
  && strip target/release/clink
 
 FROM debian:trixie-slim
-RUN useradd --system --uid 10001 --home-dir /data --create-home clink
+RUN useradd --uid 10001 --no-log-init --shell /usr/sbin/nologin --home-dir /data --create-home clink
 COPY --from=build /src/target/release/clink /usr/local/bin/clink
 COPY examples/object-storage/deploy/docker-entrypoint.sh /usr/local/bin/clink-s3
 USER 10001

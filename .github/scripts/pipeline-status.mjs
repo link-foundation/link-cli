@@ -29,7 +29,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       );
     console.log('All executed pipeline jobs succeeded.');
   } catch (error) {
-    console.error(error.message);
+    console.error(`::error::${error.message}`);
     process.exitCode = 1;
   }
 }
