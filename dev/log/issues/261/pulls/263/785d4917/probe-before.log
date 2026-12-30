@@ -1,0 +1,57 @@
+✖ Swarm retries incomplete HTTP responses before checking both replicas (24.680458ms)
+✖ verbose deployment identifies the failed endpoint without exposing keys (18.06725ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 0
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 81.758958
+
+✖ failing tests:
+
+test at .github/scripts/smoke-deploy.test.mjs:49:1
+✖ Swarm retries incomplete HTTP responses before checking both replicas (24.680458ms)
+  AssertionError [ERR_ASSERTION]: probe -s -o /dev/null -w %{http_code} http://127.0.0.1:9000/
+  probe -s -o /dev/null -w %{http_code} http://127.0.0.1:9011/
+  probe -s -o /dev/null -w %{http_code} http://127.0.0.1:9012/
+
+
+  3 !== 4
+
+      at TestContext.<anonymous> (file:///tmp/gh-issue-solver-1798618124178/.github/scripts/smoke-deploy.test.mjs:53:10)
+      at Test.runInAsyncScope (node:internal/test_runner/test:896:14)
+      at Test.run (node:internal/test_runner/test:1446:25)
+      at Test.start (node:internal/test_runner/test:1306:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:363:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 3,
+    expected: 4,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at .github/scripts/smoke-deploy.test.mjs:63:1
+✖ verbose deployment identifies the failed endpoint without exposing keys (18.06725ms)
+  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /127\.0\.0\.1:9000 .*curl=28/. Input:
+
+  'probe -s -o /dev/null -w %{http_code} http://127.0.0.1:9000/\n' +
+    'probe -s -o /dev/null -w %{http_code} http://127.0.0.1:9011/\n' +
+    'probe -s -o /dev/null -w %{http_code} http://127.0.0.1:9012/\n'
+
+      at TestContext.<anonymous> (file:///tmp/gh-issue-solver-1798618124178/.github/scripts/smoke-deploy.test.mjs:66:10)
+      at Test.runInAsyncScope (node:internal/test_runner/test:896:14)
+      at Test.run (node:internal/test_runner/test:1446:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:1018:18)
+      at Test.postRun (node:internal/test_runner/test:1588:19)
+      at Test.run (node:internal/test_runner/test:1511:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:363:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'probe -s -o /dev/null -w %{http_code} http://127.0.0.1:9000/\nprobe -s -o /dev/null -w %{http_code} http://127.0.0.1:9011/\nprobe -s -o /dev/null -w %{http_code} http://127.0.0.1:9012/\n',
+    expected: /127\.0\.0\.1:9000 .*curl=28/,
+    operator: 'match',
+    diff: 'simple'
+  }

@@ -1,0 +1,14 @@
+✔ terminal gate fails on cancelled, timed out, failed, missing and wholly skipped prerequisites (0.948625ms)
+✔ every workflow terminal gate depends on every other job and executes after failed prerequisites (3.429542ms)
+✔ infrastructure reruns watch every workflow with a terminal gate (issue #172) (1.221167ms)
+✔ the prerequisite failure annotation identifies the status gate for runner recovery (21.284125ms)
+✔ Swarm retries incomplete HTTP responses before checking both replicas (24.806417ms)
+✔ verbose deployment identifies the failed endpoint without exposing keys (20.027208ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 6
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 78.2425
