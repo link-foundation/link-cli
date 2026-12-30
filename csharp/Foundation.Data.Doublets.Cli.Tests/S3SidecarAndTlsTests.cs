@@ -75,6 +75,15 @@ public class S3SidecarAndTlsTests
     }
 
     [Fact]
+    public void TlsDiagnosticsRequireExplicitOptIn()
+    {
+        Assert.Null(S3Settings.TlsTraceFor(null));
+        Assert.Null(S3Settings.TlsTraceFor("0"));
+        Assert.Null(S3Settings.TlsTraceFor("true"));
+        Assert.Equal((Action<string>)Console.Error.WriteLine, S3Settings.TlsTraceFor("1"));
+    }
+
+    [Fact]
     public async Task TlsHandshakeTraceReportsThePhaseWithoutPeerData()
     {
         using var catalog = new TemporaryCatalog();

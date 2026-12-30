@@ -1203,7 +1203,7 @@
           "csharp/Foundation.Data.Doublets.Cli.Tests/S3*Tests.cs",
           "csharp/Foundation.Data.Doublets.Cli.Tests/CliS3Tests.cs"
         ],
-        "fingerprint": "db02dbf58e0d79ba"
+        "fingerprint": "8baf24b7fe3ec0fa"
       },
       "rust": {
         "status": "implemented",
@@ -1283,7 +1283,7 @@
         },
         {
           "fingerprints": {
-            "csharp": "db02dbf58e0d79ba",
+            "csharp": "8baf24b7fe3ec0fa",
             "rust": "68c50bf83b74f014"
           },
           "reason": "Repair Rust intra-doc links. The C# SslStream transport alone needs to avoid empty TLS records on Windows, reuse its certificate context and trace resets. S3 messages and trust rules are unchanged.",

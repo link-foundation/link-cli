@@ -38,7 +38,9 @@ public sealed record S3Settings
     public X509Certificate2Collection? TlsChain { get; init; }
 
     internal Action<string>? TlsTrace { get; init; } =
-        Environment.GetEnvironmentVariable("LINK_S3_TLS_TRACE") == "1" ? Console.Error.WriteLine : null;
+        TlsTraceFor(Environment.GetEnvironmentVariable("LINK_S3_TLS_TRACE"));
+
+    internal static Action<string>? TlsTraceFor(string? value) => value == "1" ? Console.Error.WriteLine : null;
 }
 
 /// <summary>
