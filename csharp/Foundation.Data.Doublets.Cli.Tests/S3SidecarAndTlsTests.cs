@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using Foundation.Data.Doublets.Cli.ObjectStorage;
@@ -71,6 +72,32 @@ public class S3SidecarAndTlsTests
         Assert.Matches("^lfs-[0-9a-f]{16}$", first.AccessKey);
         Assert.Matches("^[0-9a-f]{48}$", first.SecretKey);
         Assert.NotEqual(first, LfsSidecar.RandomCredentials());
+    }
+
+    [Fact]
+    public async Task TlsHandshakeTraceReportsThePhaseWithoutPeerData()
+    {
+        using var catalog = new TemporaryCatalog();
+        var (certificatePath, keyPath) = TestCertificates.Write(catalog.Directory);
+        using var certificate = TlsFiles.LoadServer(certificatePath, keyPath).Certificate;
+        using var server = S3Server.Bind("127.0.0.1:0");
+        var trace = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var settings = new S3Settings { Tls = certificate, TlsTrace = message => trace.TrySetResult(message) };
+        var serving = Task.Run(() => server.Serve(catalog.Store, settings));
+        try
+        {
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            using var peer = new TcpClient(AddressFamily.InterNetwork);
+            await peer.ConnectAsync(server.LocalEndpoint, deadline.Token);
+            peer.GetStream().Write("GET /private HTTP/1.1\r\n\r\n"u8);
+            var message = await trace.Task.WaitAsync(deadline.Token);
+            Assert.Matches(@"^S3 TLS connection 1 \(handshake\): \w+, \w+ 0x[0-9A-F]{8}$", message);
+        }
+        finally
+        {
+            server.Shutdown();
+            await serving.WaitAsync(TimeSpan.FromSeconds(10));
+        }
     }
 
     [Fact]

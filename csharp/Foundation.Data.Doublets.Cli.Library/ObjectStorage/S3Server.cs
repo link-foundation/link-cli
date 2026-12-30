@@ -36,6 +36,9 @@ public sealed record S3Settings
 
     /// <summary>The intermediate certificates sent after <see cref="Tls"/>.</summary>
     public X509Certificate2Collection? TlsChain { get; init; }
+
+    internal Action<string>? TlsTrace { get; init; } =
+        Environment.GetEnvironmentVariable("LINK_S3_TLS_TRACE") == "1" ? Console.Error.WriteLine : null;
 }
 
 /// <summary>
@@ -228,10 +231,10 @@ public sealed class S3Server : IDisposable
         catch (Exception error) when (error is IOException or SocketException or ObjectDisposedException or OperationCanceledException or InvalidOperationException or System.Security.Authentication.AuthenticationException)
         {
             // Do not include request data, certificate paths or keys.
-            if (context is not null && Environment.GetEnvironmentVariable("LINK_S3_TLS_TRACE") == "1")
+            if (context is not null && settings.TlsTrace is { } trace)
             {
                 var cause = error.GetBaseException();
-                Console.Error.WriteLine($"S3 TLS connection {connection} ({phase}): {error.GetType().Name}, {cause.GetType().Name} 0x{cause.HResult:X8}");
+                trace($"S3 TLS connection {connection} ({phase}): {error.GetType().Name}, {cause.GetType().Name} 0x{cause.HResult:X8}");
             }
         }
         finally

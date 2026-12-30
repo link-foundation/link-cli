@@ -197,14 +197,16 @@ public sealed class LinksServerTests
     [Fact]
     public void ConnectingToAClosedPortIsAnIoError()
     {
-        // Use the client end of a live connection. Closing a temporary
-        // listener frees the port, and .NET can reuse bound ports on Unix.
-        using var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        using var reservation = new TcpClient(AddressFamily.InterNetwork);
-        reservation.Connect(Assert.IsType<IPEndPoint>(listener.LocalEndpoint));
-        using var peer = listener.AcceptTcpClient();
-        var port = Assert.IsType<IPEndPoint>(reservation.Client.LocalEndPoint).Port;
+        // Hold the endpoint without listening. Winsock requires exclusivity
+        // before Bind. On Unix .NET enables SO_REUSEADDR during TCP Bind,
+        // so turn reuse back off before attempting the competing bind.
+        using var reservation = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp) { ExclusiveAddressUse = true };
+        reservation.Bind(new IPEndPoint(IPAddress.Loopback, 0));
+        if (!OperatingSystem.IsWindows())
+        {
+            reservation.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, false);
+        }
+        var port = Assert.IsType<IPEndPoint>(reservation.LocalEndPoint).Port;
         using var competitor = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
         Assert.Throws<SocketException>(() => competitor.Bind(new IPEndPoint(IPAddress.Loopback, port)));
 

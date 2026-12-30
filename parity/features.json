@@ -1203,7 +1203,7 @@
           "csharp/Foundation.Data.Doublets.Cli.Tests/S3*Tests.cs",
           "csharp/Foundation.Data.Doublets.Cli.Tests/CliS3Tests.cs"
         ],
-        "fingerprint": "e7cb3aefc78baa53"
+        "fingerprint": "db02dbf58e0d79ba"
       },
       "rust": {
         "status": "implemented",
@@ -1283,7 +1283,7 @@
         },
         {
           "fingerprints": {
-            "csharp": "e7cb3aefc78baa53",
+            "csharp": "db02dbf58e0d79ba",
             "rust": "68c50bf83b74f014"
           },
           "reason": "Repair Rust intra-doc links. The C# SslStream transport alone needs to avoid empty TLS records on Windows, reuse its certificate context and trace resets. S3 messages and trust rules are unchanged.",
@@ -1807,7 +1807,7 @@
           "rust/tests/engine_reclaiming_tests.rs",
           "rust/tests/engine_chunked_tests.rs"
         ],
-        "fingerprint": "a8f2f1a6fbab968a"
+        "fingerprint": "f5441119fde3be10"
       },
       "javascript": {
         "status": "implemented",
@@ -1820,7 +1820,16 @@
           "js/client/test/partitioned-chunks.test.mjs"
         ],
         "fingerprint": "3af5a07e416d03ff"
-      }
+      },
+      "parityExceptions": [
+        {
+          "fingerprints": {
+            "rust": "f5441119fde3be10"
+          },
+          "reason": "Use an explicit u64 conversion for Rust's existing u32 manifest limit. wasm-bindgen 0.2.131 makes the inferred conversion ambiguous. All ports keep the same limit and vectors.",
+          "ref": "https://github.com/link-foundation/link-cli/pull/263"
+        }
+      ]
     },
     {
       "id": "engine-sqlite",
