@@ -64,3 +64,43 @@ test('server publication waits for cross-language database compatibility', () =>
   const release = readJobs(text).find((job) => job.name === 'release');
   assert.match(release.body, /needs: \[.*\bbinary-compat\b.*\]/);
 });
+
+test('server release skips existing versions and publishes only a missing version via OIDC', () => {
+  const { text } = workflows.find((workflow) => workflow.name === 'js-server.yml');
+  const { body } = readJobs(text).find((job) => job.name === 'release');
+  assert.match(body, /id-token: write/);
+  assert.doesNotMatch(body, /secrets\.|NODE_AUTH_TOKEN|NPM_TOKEN/);
+  assert.match(body, /- name: Publish to npm\n +if: steps\.check\.outputs\.published == 'false'/);
+  assert.match(body, /npm publish --access public --provenance/);
+  const lookup = /id: check\n +run: \|\n((?: {10}.*\n)+)/.exec(body)[1];
+  for (const [code, expected] of [
+    ['', 'true'],
+    ['E404', 'false'],
+    ['E503', null],
+  ]) {
+    const result = spawnSync(
+      'bash',
+      [
+        '-e',
+        '-c',
+        `
+      npm() {
+        [[ "$1" == view && "$2" == @link-foundation/link-cli-server@* ]] || return 1
+        if [[ -n "$CODE" ]]; then echo "npm error code $CODE"; return 1; fi
+      }
+      GITHUB_OUTPUT=$(mktemp)
+      trap 'cat "$GITHUB_OUTPUT"; rm -f "$GITHUB_OUTPUT"' EXIT
+      ${lookup}
+    `,
+      ],
+      {
+        cwd: new URL('../../js/server/', import.meta.url),
+        env: { PATH: process.env.PATH, CODE: code },
+        encoding: 'utf8',
+      },
+    );
+    assert.equal(result.status, expected === null ? 1 : 0, result.stderr);
+    if (expected === null) assert.doesNotMatch(result.stdout, /published=/);
+    else assert.ok(result.stdout.includes(`published=${expected}`));
+  }
+});

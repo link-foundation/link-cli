@@ -63,9 +63,33 @@ jobs:
     if: inputs.release_mode != 'verify-trusted-publishing'
     uses: ./.github/workflows/javascript-stage.yml
 
+  release-advisory:
+    name: Release advisory
+    if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.release_mode == 'changelog-pr')
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    concurrency:
+      group: check-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' && github.ref || github.event_name == 'push' && github.sha || github.run_id }}-release-advisory
+      cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '26.x'
+      - name: Explain when registry credentials are required
+        env:
+          RELEASE_MODE: ${{ inputs.release_mode }}
+        run: node .github/scripts/release-preflight.mjs crates
+
+  # The crates.io publisher and its enable switch both require release.
   release-preflight:
     name: Release authentication preflight
-    if: inputs.release_mode != 'verify-trusted-publishing'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.release_mode == 'instant'))
+    environment: release
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
@@ -82,21 +106,22 @@ jobs:
         with:
           node-version: '26.x'
       - name: Authenticate preflight with crates.io
-        if: vars.CRATES_IO_TRUSTED_PUBLISHING == 'true' && github.event_name != 'pull_request' && inputs.release_mode != 'changelog-pr' && inputs.release_mode != 'changeset-pr'
+        if: vars.CRATES_IO_TRUSTED_PUBLISHING == 'true'
         id: preflight_auth
         uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
       - name: Prove authentication before version writes or publishing
         working-directory: .
         env:
           RELEASE_MODE: ${{ inputs.release_mode }}
-          CARGO_REGISTRY_TOKEN: ${{ github.event_name != 'pull_request' && (steps.preflight_auth.outputs.token || secrets.CARGO_TOKEN) || '' }}
+          CARGO_REGISTRY_TOKEN: ${{ vars.CRATES_IO_TRUSTED_PUBLISHING != 'true' && (secrets.CARGO_REGISTRY_TOKEN || secrets.CARGO_TOKEN) || steps.preflight_auth.outputs.token }}
         run: node .github/scripts/release-preflight.mjs crates
 
   # Authenticate without a version commit, tag, or package upload. This lets
   # maintainers verify the registry policy before retiring the token fallback.
   verify-trusted-publishing:
     name: Verify crates.io trusted publishing
-    if: github.event_name == 'workflow_dispatch' && github.event.inputs.release_mode == 'verify-trusted-publishing'
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.release_mode == 'verify-trusted-publishing'
+    environment: release
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
@@ -107,13 +132,14 @@ jobs:
     steps:
       - name: Authenticate with crates.io (trusted publishing)
         id: auth
+        if: vars.CRATES_IO_TRUSTED_PUBLISHING == 'true'
         uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
 
       - name: Confirm short-lived credential
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
         run: |
-          test -n "$CARGO_REGISTRY_TOKEN"
+          : "${CARGO_REGISTRY_TOKEN:?Set CRATES_IO_TRUSTED_PUBLISHING=true in the release environment and check the crates.io exchange}"
           echo 'crates.io OIDC authentication succeeded; the action revokes its temporary token when this job ends.' >> "$GITHUB_STEP_SUMMARY"
 
   # === DETECT CHANGES - determines which jobs should run ===
@@ -663,12 +689,7 @@ jobs:
         if: steps.check.outputs.should_release == 'true'
         run: cargo build --locked --manifest-path rust/Cargo.toml --release
 
-      # Trusted publishing runs only once it is configured on crates.io and
-      # the CRATES_IO_TRUSTED_PUBLISHING repository variable is 'true'.
-      # Attempting it unconditionally with continue-on-error left a red
-      # "No Trusted Publishing config found" annotation on every green
-      # release (issue #134). Without the variable the publish step uses the
-      # CARGO_REGISTRY_TOKEN/CARGO_TOKEN secret and fails when it is missing.
+      # Exchange just before upload. Only a disabled gate permits a stored token.
       - name: Authenticate with crates.io (trusted publishing)
         uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
         id: prm_auth
@@ -678,9 +699,13 @@ jobs:
         id: publish_crate
         if: steps.check.outputs.should_release == 'true' && steps.check.outputs.crate_published != 'true'
         env:
-          CARGO_REGISTRY_TOKEN: ${{ steps.prm_auth.outputs.token || secrets.CARGO_REGISTRY_TOKEN || secrets.CARGO_TOKEN }}
+          CARGO_REGISTRY_TOKEN: ${{ vars.CRATES_IO_TRUSTED_PUBLISHING != 'true' && (secrets.CARGO_REGISTRY_TOKEN || secrets.CARGO_TOKEN) || steps.prm_auth.outputs.token }}
+          AUTH_METHOD: ${{ vars.CRATES_IO_TRUSTED_PUBLISHING == 'true' && 'OIDC' || 'stored token' }}
           RUST_ROOT: rust
-        run: rust-script rust/scripts/publish-crate.rs
+        run: |
+          : "${CARGO_REGISTRY_TOKEN:?Missing crates.io credential for $AUTH_METHOD}"
+          rust-script rust/scripts/publish-crate.rs
+          echo "Published link-cli to crates.io using $AUTH_METHOD." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Wait for Crate availability on Crates.io
         if: steps.check.outputs.should_release == 'true'
@@ -709,7 +734,7 @@ jobs:
   manual-release:
     name: Manual Release
     needs: [release-preflight, javascript, lint, test, build]
-    if: ${{ !cancelled() && needs.release-preflight.result == 'success' && needs.javascript.result == 'success' && github.event_name == 'workflow_dispatch' && github.event.inputs.release_mode == 'instant' && needs.lint.result == 'success' && needs.test.result == 'success' && needs.build.result == 'success' }}
+    if: ${{ !cancelled() && needs.release-preflight.result == 'success' && needs.javascript.result == 'success' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.release_mode == 'instant' && needs.lint.result == 'success' && needs.test.result == 'success' && needs.build.result == 'success' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     # Writer group: never cancel a release that may already have published a
@@ -761,12 +786,7 @@ jobs:
         if: steps.version.outputs.version_committed == 'true' || steps.version.outputs.already_released == 'true'
         run: cargo build --locked --manifest-path rust/Cargo.toml --release
 
-      # Trusted publishing runs only once it is configured on crates.io and
-      # the CRATES_IO_TRUSTED_PUBLISHING repository variable is 'true'.
-      # Attempting it unconditionally with continue-on-error left a red
-      # "No Trusted Publishing config found" annotation on every green
-      # release (issue #134). Without the variable the publish step uses the
-      # CARGO_REGISTRY_TOKEN/CARGO_TOKEN secret and fails when it is missing.
+      # Exchange just before upload. Only a disabled gate permits a stored token.
       - name: Authenticate with crates.io (trusted publishing)
         uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
         id: prm_auth
@@ -776,9 +796,13 @@ jobs:
         id: publish_crate
         if: steps.version.outputs.version_committed == 'true' || steps.version.outputs.already_released == 'true'
         env:
-          CARGO_REGISTRY_TOKEN: ${{ steps.prm_auth.outputs.token || secrets.CARGO_REGISTRY_TOKEN || secrets.CARGO_TOKEN }}
+          CARGO_REGISTRY_TOKEN: ${{ vars.CRATES_IO_TRUSTED_PUBLISHING != 'true' && (secrets.CARGO_REGISTRY_TOKEN || secrets.CARGO_TOKEN) || steps.prm_auth.outputs.token }}
+          AUTH_METHOD: ${{ vars.CRATES_IO_TRUSTED_PUBLISHING == 'true' && 'OIDC' || 'stored token' }}
           RUST_ROOT: rust
-        run: rust-script rust/scripts/publish-crate.rs
+        run: |
+          : "${CARGO_REGISTRY_TOKEN:?Missing crates.io credential for $AUTH_METHOD}"
+          rust-script rust/scripts/publish-crate.rs
+          echo "Published link-cli to crates.io using $AUTH_METHOD." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Wait for Crate availability on Crates.io
         if: steps.version.outputs.version_committed == 'true' || steps.version.outputs.already_released == 'true'
@@ -870,6 +894,7 @@ jobs:
     name: Pipeline Status (rust)
     needs:
       - javascript
+      - release-advisory
       - release-preflight
       - verify-trusted-publishing
       - detect-changes

@@ -16,15 +16,16 @@ test('PRs and metadata dispatches are advisory without touching credentials or r
       }),
       /PR advisory/,
     );
-    assert.match(
-      await preflight(registry, {
-        env: { RELEASE_MODE: 'changeset-pr' },
-        crates: forbidden,
-        nuget: forbidden,
-        npm: forbidden,
-      }),
-      /metadata/,
-    );
+    for (const RELEASE_MODE of ['changeset-pr', 'changelog-pr'])
+      assert.match(
+        await preflight(registry, {
+          env: { RELEASE_MODE },
+          crates: forbidden,
+          nuget: forbidden,
+          npm: forbidden,
+        }),
+        /metadata/,
+      );
   }
 });
 
@@ -63,4 +64,15 @@ test('main fails on denied or unknown authentication and validates both NuGet pa
     }),
     /policy missing/,
   );
+});
+
+test('a missing selected crates.io token fails without trying a legacy credential', async () => {
+  for (const CARGO_REGISTRY_TOKEN of [undefined, '']) {
+    await assert.rejects(
+      preflight('crates', {
+        env: { GITHUB_EVENT_NAME: 'push', CARGO_REGISTRY_TOKEN, CARGO_TOKEN: 'unused' },
+      }),
+      /missing crate name or publish credential.*CRATES_IO_TRUSTED_PUBLISHING=true in the release environment/,
+    );
+  }
 });
