@@ -1,0 +1,8 @@
+[unacquired-jobs] run: gh api --paginate --slurp repos/link-foundation/link-cli/actions/runs/52714504440/attempts/1/jobs?per_page=100
+[unacquired-jobs] run: gh api --paginate --slurp repos/link-foundation/link-cli/check-runs/163144626834/annotations?per_page=100
+[unacquired-jobs] Unit tests on macos-26 with Node.js 20, 22, 26: ['The job was not acquired by Runner of type hosted even after multiple attempts', 'Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times.']
+[unacquired-jobs] run: gh api --paginate --slurp repos/link-foundation/link-cli/check-runs/163152565622/annotations?per_page=100
+[unacquired-jobs] Pipeline Status (js-server): ['Process completed with exit code 1.', 'Pipeline jobs did not succeed: portability (abandoned)']
+[unacquired-jobs] run: gh api repos/link-foundation/link-cli/actions/runs/52714504440
+[unacquired-jobs] the triggering attempt is no longer current
+::notice title=Hosted runner not acquired::Unit tests on macos-26 with Node.js 20, 22, 26 (attempt 1); the run or attempt is no longer current, so it is not rerun.

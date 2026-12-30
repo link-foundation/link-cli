@@ -1,0 +1,29 @@
+ Downloading crates ...
+  Downloaded cast v0.3.0
+  Downloaded wasm-bindgen-test-macro v0.3.81
+  Downloaded wasm-bindgen-futures v0.4.81
+  Downloaded wasm-bindgen-test-shared v0.2.131
+  Downloaded nu-ansi-term v0.50.3
+  Downloaded oorandom v11.1.5
+  Downloaded wasm-bindgen-test v0.3.81
+   Compiling libm v0.2.16
+   Compiling num-traits v0.2.19
+   Compiling serde_core v1.0.230
+    Checking platform-num v0.8.0
+   Compiling serde_json v1.0.157
+    Checking serde v1.0.230
+    Checking platform-data v2.0.0
+    Checking platform-trees v0.3.7
+    Checking doublets v0.21.0
+    Checking lino-arguments v0.6.0
+   Compiling clink-wasm v2.4.0 (/tmp/gh-issue-solver-1798618124178/rust/wasm)
+    Checking link-cli v3.8.0 (/tmp/gh-issue-solver-1798618124178/rust)
+    Checking wasm-bindgen-futures v0.4.81
+    Checking console_error_panic_hook v0.1.7
+   Compiling wasm-bindgen-test-macro v0.3.81
+    Checking wasm-bindgen-test-shared v0.2.131
+    Checking cast v0.3.0
+    Checking nu-ansi-term v0.50.3
+    Checking oorandom v11.1.5
+    Checking wasm-bindgen-test v0.3.81
+    Finished `dev` profile [unoptimized] target(s) in 11.29s
