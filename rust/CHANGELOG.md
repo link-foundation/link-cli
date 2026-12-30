@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- changelog-insert-here -->
 
+## [3.8.1] - 2026-12-30
+
+Update links-notation to 0.36.0 and refresh the native and WebAssembly dependencies. Keep the reclamation manifest limit explicit for wasm-bindgen 0.2.131.
+
 ## [3.7.0] - 2026-12-19
 
 Lock side stores during initialization and import. Report torn journal repairs with `--trace` and tolerate failed diagnostic writes. Refuse overlapping journals, unrecognized or partially named legacy stores and interior NUL bytes. Validate interrupted journal imports before cleanup. Add `Engine::fork_and_merge` for one-shot edits.
