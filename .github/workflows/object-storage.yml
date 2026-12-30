@@ -274,6 +274,9 @@ jobs:
   image:
     name: Container image (${{ matrix.target }})
     needs: [javascript]
+    env:
+      CI_VERBOSE: ${{ vars.CI_VERBOSE }}
+      PYTHONUNBUFFERED: '1'
     strategy:
       fail-fast: false
       matrix:

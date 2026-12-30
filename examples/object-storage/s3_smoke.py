@@ -111,7 +111,7 @@ def main():
     context = None
     if url.startswith("https://"):
         context = ssl.create_default_context(cafile=os.environ.get("AWS_CA_BUNDLE"))
-    with urllib.request.urlopen(url, context=context) as response:
+    with urllib.request.urlopen(url, context=context, timeout=60) as response:
         check(response.read() == b"hello links", "presigned GET")
 
     deleted = s3.delete_objects(
