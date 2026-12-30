@@ -1,0 +1,17 @@
+Node.js and npm used by the local DeepClient integration
+v26.15.1
+11.21.3
+version = '0.0.620'
+engines = { node: '^18' }
+npm lock resolution, excluding the root: 1004 packages
+CI_VERBOSE=true examples/deep-client/run.sh (C# debug)
+npm warn EBADENGINE Unsupported engine {
+npm warn EBADENGINE   package: '@deep-foundation/deeplinks@0.0.620',
+npm warn EBADENGINE   required: { node: '^18' },
+npm warn EBADENGINE   current: { node: 'v26.15.1', npm: '11.21.3' }
+npm warn EBADENGINE }
+npm info ok
+E2E OK
+npm_config_offline=true examples/deep-client/run.sh (C# debug, warm cache)
+Installing DeepClient dependencies
+E2E OK
