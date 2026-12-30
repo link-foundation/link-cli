@@ -25,7 +25,7 @@ export async function preflight(
     const result = await crates({ packageName: 'link-cli', token: env.CARGO_REGISTRY_TOKEN });
     if (result.verdict !== 'verified')
       throw Error(
-        `${result.message}. Configure crates.io trusted publishing for rust.yml and CRATES_IO_TRUSTED_PUBLISHING=true, or renew CARGO_TOKEN with link-cli publish scope.`,
+        `${result.message}. Check the crates.io publisher for link-foundation/link-cli, rust.yml and environment release. Set CRATES_IO_TRUSTED_PUBLISHING=true in the release environment. When disabled, renew CARGO_REGISTRY_TOKEN or CARGO_TOKEN with link-cli publish scope.`,
       );
     return result.message;
   }

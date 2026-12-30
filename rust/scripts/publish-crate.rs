@@ -166,30 +166,8 @@ fn main() {
             eprintln!();
             eprintln!("Failed to publish due to missing or invalid authentication token.");
             eprintln!();
-            eprintln!(
-                "SOLUTION: Configure one of these secrets in your repository or organization:"
-            );
-            eprintln!(
-                "  1. CARGO_REGISTRY_TOKEN - Cargo's native environment variable (preferred)"
-            );
-            eprintln!("  2. CARGO_TOKEN - Alternative name for backwards compatibility");
-            eprintln!();
-            eprintln!(
-                "If using organization secrets with a different name, map it in your workflow:"
-            );
-            eprintln!("  - name: Publish to Crates.io");
-            eprintln!("    env:");
-            eprintln!("      CARGO_REGISTRY_TOKEN: ${{{{ secrets.YOUR_SECRET_NAME }}}}");
-            eprintln!();
-            eprintln!(
-                "Alternatively, configure crates.io trusted publishing for this repository and"
-            );
-            eprintln!("workflow, then set the CRATES_IO_TRUSTED_PUBLISHING repository variable to 'true'.");
-            eprintln!();
-            eprintln!("See: https://doc.rust-lang.org/cargo/reference/publishing.html");
-            eprintln!();
             println!(
-                "::error title=crates.io credentials are missing::{}@{} could not be published. Add a crates.io API token with publish access as the CARGO_REGISTRY_TOKEN repository secret, or configure crates.io trusted publishing for this repository and set the CRATES_IO_TRUSTED_PUBLISHING repository variable to 'true', then re-run this job.",
+                "::error title=crates.io authentication failed::{}@{} could not be published. Check the crates.io publisher for link-foundation/link-cli, rust.yml and environment release. Set CRATES_IO_TRUSTED_PUBLISHING=true in the release environment and verify the exchange on main. With trusted publishing disabled, renew CARGO_REGISTRY_TOKEN or CARGO_TOKEN with publish scope.",
                 name, version
             );
             set_output("publish_result", "auth_failed");

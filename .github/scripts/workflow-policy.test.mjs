@@ -242,28 +242,27 @@ for (const workflow of workflows) {
   // Trusted publishing that is not configured on crates.io fails with
   // "No Trusted Publishing config found", so it must only run once it is.
   test(`${workflow.name}: crates.io trusted publishing runs only when enabled`, () => {
-    const releaseJobs = readJobs(workflow.text).filter(
-      ({ name }) => name !== 'verify-trusted-publishing',
-    );
-    for (const step of releaseJobs
-      .flatMap(({ body }) => readSteps(body))
-      .filter((s) => trustedPublishingAuth.test(s.text))) {
-      assert.match(
-        step.text,
-        /^\s*if: vars\.CRATES_IO_TRUSTED_PUBLISHING == 'true' && /m,
-        `${workflow.name}:${step.first} exchanges a trusted publishing token without checking that it is configured`,
-      );
-      const id = /^\s*id:\s*(\S+)\s*$/m.exec(step.text)?.[1];
-      assert.ok(id, `${workflow.name}:${step.first}: the trusted publishing step needs an id`);
-      const consumers = workflow.text
-        .split('\n')
-        .filter((other) => other.includes(`steps.${id}.outputs.token`));
-      assert.ok(consumers.length > 0, `${workflow.name}: nothing reads steps.${id}.outputs.token`);
-      for (const consumer of consumers) {
+    for (const job of readJobs(workflow.text)) {
+      for (const step of readSteps(job.body).filter((s) => trustedPublishingAuth.test(s.text))) {
+        const where = `${workflow.name}:${job.name}`;
         assert.match(
-          consumer,
-          new RegExp(`steps\\.${id}\\.outputs\\.token \\|\\| secrets\\.`),
-          `${workflow.name}: "${consumer.trim()}" has no token secret for runs without trusted publishing`,
+          step.text,
+          /^ +if: vars\.CRATES_IO_TRUSTED_PUBLISHING == 'true'(?: && .+)?$/m,
+          where,
+        );
+        const id = /^\s*id:\s*(\S+)\s*$/m.exec(step.text)?.[1];
+        assert.ok(id, `${where}: the trusted publishing step needs an id`);
+        const output = `steps.${id}.outputs.token`;
+        const consumers = job.body.split('\n').filter((line) => line.includes(output));
+        // The auth-only dispatch must prove OIDC. Everywhere else both legacy
+        // secrets are available only when the environment gate is disabled.
+        const fallback =
+          "vars.CRATES_IO_TRUSTED_PUBLISHING != 'true' && (secrets.CARGO_REGISTRY_TOKEN || secrets.CARGO_TOKEN) || ";
+        const prefix = job.name === 'verify-trusted-publishing' ? '' : fallback;
+        assert.deepEqual(
+          consumers.map((line) => line.trim()),
+          [`CARGO_REGISTRY_TOKEN: \${{ ${prefix}${output} }}`],
+          where,
         );
       }
     }

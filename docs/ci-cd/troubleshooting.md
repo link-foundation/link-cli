@@ -71,6 +71,40 @@ STACK_PATHS_DEBUG=1 GITHUB_EVENT_NAME=pull_request GITHUB_BASE_SHA="$(git merge-
 The required checks then never report. Close and reopen the pull request, or
 push a commit to it, to start CI.
 
+### Verify crates.io authentication on main
+
+The crates.io trusted publisher for `link-cli` must match repository
+`link-foundation/link-cli`, workflow `rust.yml` and GitHub environment
+`release`. Restrict that environment to the `main` branch. Set the Actions
+variable `CRATES_IO_TRUSTED_PUBLISHING=true` **in that environment only**.
+A repository variable cannot give a job the required environment claim.
+
+Run the authentication-only dispatch from the repository root once the
+workflow is on `main`:
+
+```bash
+gh workflow run rust.yml --ref main -f release_mode=verify-trusted-publishing
+```
+
+Require a successful **Verify crates.io trusted publishing** job and the
+short-lived credential confirmation in its summary. The job only requests
+`id-token: write`. It cannot pass with a disabled gate, a failed exchange
+or an empty token. It performs no checkout, version change or upload.
+
+On pushes to `main` and instant releases from `main`, preflight also checks
+publish scope for `link-cli` with the archive omitted. A failure blocks
+version writes and publication. PRs and changelog requests run a read-only
+advisory without registry credentials. Each publisher exchanges a fresh
+token immediately before upload. Check the **Publish to Crates.io** step
+and the summary for `Published link-cli to crates.io using OIDC.` A skipped
+upload or a successful preflight alone cannot confirm a release.
+
+With the gate disabled, preflight and publication both require
+`CARGO_REGISTRY_TOKEN` or, secondarily, `CARGO_TOKEN`. Keep this fallback
+until a real OIDC upload succeeds. Before retiring either secret, check
+other workflows, scripts and any repositories sharing the secret.
+See the [issue 264 investigation](../case-studies/issue-264/README.md).
+
 ### "A release push was declined"
 
 The release jobs (`auto-release` and `manual-release` in `rust.yml`,
