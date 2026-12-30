@@ -14,9 +14,9 @@ import { asOperand, gunzip, isCompressed, isTarball, readTarEntries } from './ch
 const script = new URL('./check-secrets.mjs', import.meta.url).pathname;
 const secretlint = new URL('../../js/node_modules/secretlint/bin/secretlint.js', import.meta.url)
   .pathname;
-// A GitHub token pattern the recommended preset flags, assembled at runtime
-// so this file itself does not contain one.
-const leakedToken = `ghp_${'A'.repeat(36)}`;
+// Use a synthetic fine-grained token. Secretlint 15 validates the checksum
+// of classic tokens, so a repeated-letter classic token no longer trips the rule.
+const leakedToken = `github_pat_${'fakeX7aD'.repeat(10)}99`;
 
 function tarball(files) {
   const dir = mkdtempSync(join(tmpdir(), 'check-secrets-test-'));
