@@ -10,6 +10,8 @@ on:
       - 'rust/**'
       - 'csharp/**'
       - 'js/client/**'
+      - 'js/server/**'
+      - '.github/workflows/js-server.yml'
   pull_request:
     branches: [main]
     paths:
@@ -19,6 +21,8 @@ on:
       - 'rust/**'
       - 'csharp/**'
       - 'js/client/**'
+      - 'js/server/**'
+      - '.github/workflows/js-server.yml'
   workflow_dispatch:
 
 permissions:
@@ -45,6 +49,10 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-26.04, windows-2025, macos-26]
+        include:
+          - os: macos-26
+            compat20: '20.x'
+            compat22: '22.x'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     concurrency:
@@ -55,6 +63,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/setup-node@v7
+        id: node26
         with:
           node-version: '26.x'
       - name: Setup Rust
@@ -80,6 +89,37 @@ jobs:
         run: |
           export CLINK_BIN="$GITHUB_WORKSPACE/rust/target/debug/clink"
           node --test --test-concurrency=1 --test-timeout=120000 test/ipc.test.mjs
+
+      # Keep the server's arm64 coverage without queueing a separate
+      # macOS arm64 host for each Node version. Run older versions last.
+      - name: Unit tests on Node.js 26
+        if: ${{ !cancelled() && runner.os == 'macOS' && steps.node26.outcome == 'success' }}
+        working-directory: js/server
+        run: npm ci && npm test
+
+      - name: Setup Node.js 20 on macOS
+        if: ${{ !cancelled() && runner.os == 'macOS' }}
+        id: mac20
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.compat20 }}
+          package-manager-cache: false
+      - name: Unit tests on Node.js 20
+        if: ${{ !cancelled() && steps.mac20.outcome == 'success' }}
+        working-directory: js/server
+        run: npm ci && npm test
+
+      - name: Setup Node.js 22 on macOS
+        if: ${{ !cancelled() && runner.os == 'macOS' }}
+        id: mac22
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.compat22 }}
+          package-manager-cache: false
+      - name: Unit tests on Node.js 22
+        if: ${{ !cancelled() && steps.mac22.outcome == 'success' }}
+        working-directory: js/server
+        run: npm ci && npm test
 
   pipeline-status:
     name: Pipeline Status (ipc)

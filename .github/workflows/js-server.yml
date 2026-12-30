@@ -195,7 +195,7 @@ jobs:
   # skip with the reason the port reports there.
   portability:
     if: inputs.verify_trusted_publishing != true
-    name: Unit tests on ${{ matrix.os }} with Node.js ${{ matrix.os == 'macos-26' && '20, 22, 26' || matrix.node }}
+    name: Unit tests on ${{ matrix.os }} with Node.js ${{ matrix.compat20 && '20, 22, 26' || matrix.node }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     concurrency:
@@ -211,8 +211,9 @@ jobs:
           - os: ubuntu-26.04
             node: '26.x'
         include:
-          # Share one scarce macOS arm64 allocation across all three versions.
-          - os: macos-26
+          # Use the Intel pool for the release gate. IPC runs the same
+          # versions on its existing arm64 host (issue #261).
+          - os: macos-26-intel
             node: '26.x'
             compat20: '20.x'
             compat22: '22.x'
