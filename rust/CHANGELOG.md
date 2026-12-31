@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- changelog-insert-here -->
 
+## [3.8.2] - 2026-12-31
+
+Use the main-only `release` environment for crates.io preflight, verification and publication. Require a successful OIDC exchange when trusted publishing is enabled.
+
+Update the Rust CLI and WebAssembly packages to serde_json 1.0.158 and refresh their syn 3 locks to 3.0.14.
+
 ## [3.8.1] - 2026-12-30
 
 Update links-notation to 0.36.0 and refresh the native and WebAssembly dependencies. Keep the reclamation manifest limit explicit for wasm-bindgen 0.2.131.
